@@ -17,6 +17,7 @@ run 4-rounds --headless --fixed-fps 60 $play -- rounds 4 7 &
 run 4-rounds-b --headless --fixed-fps 60 $play -- rounds 8 10 &
 run 5-controls --headless $edit -- controls &
 run 6-layout --headless $edit -- layout &
+run 6-online --headless $edit -- online &
 run 6-rules --headless $score -- rules &
 run 6-cheat-a --headless $score -- attack 0 2 &
 run 6-cheat-b --headless $score -- attack 1 2 &

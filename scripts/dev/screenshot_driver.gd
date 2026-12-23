@@ -7,9 +7,10 @@ var out := ""
 
 
 func _ready() -> void:
+	add_child(preload("res://scripts/dev/hidden_window.gd").new())
 	var args := OS.get_cmdline_user_args()
 	out = args[0]
-	var wanted := args.slice(1)
+	var wanted := Array(args).slice(1).filter(func(a: String) -> bool: return not a.begins_with("--"))
 	DirAccess.make_dir_recursive_absolute(out)
 	Settings.use_scratch()
 	Graphics.dynamic_resolution = false
@@ -149,7 +150,7 @@ func shot_capture() -> void: # a finished round of real photos, then mid-round H
 
 ## A real round, edited like a player would, sent in and counted. Stops the reveal at `at` seconds.
 func _result(count := 5, seed_value := 11, at := INF) -> ResultsScreen:
-	var ed := await _edit_round(count, seed_value, 12.4)
+	var ed := await _edit_round(count, seed_value, 52.4)
 	for v: Array in [["exposure", 0.5], ["shadows", 20], ["saturation", 10]]:
 		ed.session.adjust(v[0], v[1])
 	await _press_key(KEY_2)
@@ -193,7 +194,7 @@ func shot_results_motion() -> void: # the whole reveal as single frames; run wit
 		i += 1
 
 ## A real round with real photos, then the editor. `count` = how many objectives get a photo.
-func _edit_round(count := 5, seed_value := 11, seconds := 24.0) -> EditScreen:
+func _edit_round(count := 5, seed_value := 11, seconds := 84.0) -> EditScreen:
 	_begin(seed_value)
 	await _play_round(count)
 	main.director.enter(MatchDirector.Phase.EDITING, 600.0)
@@ -222,13 +223,13 @@ func shot_edit() -> void: # the same slider values as target picture 14
 	await _wait(0.6)
 
 func shot_edit_presets() -> void:
-	var ed := await _edit_round(5, 11, 17.0)
+	var ed := await _edit_round(5, 11, 71.0)
 	await _press_key(KEY_E)
 	await _press_key(KEY_6)
 	await _wait(0.5)
 
 func shot_edit_tools() -> void:
-	var ed := await _edit_round(5, 11, 15.0)
+	var ed := await _edit_round(5, 11, 62.0)
 	ed.panel.open_tab(2)
 	ed.session.shape("Crop", func(e: PhotoEdit) -> void:
 		e.set_crop(Rect2(0.12, 0.08, 0.7, 0.7))
@@ -236,14 +237,14 @@ func shot_edit_tools() -> void:
 	await _wait(0.5)
 
 func shot_edit_inventory() -> void:
-	var ed := await _edit_round(4, 23, 12.0)
+	var ed := await _edit_round(4, 23, 108.0)
 	await _press_key(KEY_7)
 	await _press_key(KEY_ENTER)
 	await _press_key(KEY_TAB)
 	await _wait(0.4)
 
 func shot_edit_missed() -> void:
-	var ed := await _edit_round(3, 42, 21.0)
+	var ed := await _edit_round(3, 42, 92.0)
 	await _press_key(KEY_5)
 	await _wait(0.4)
 
@@ -261,7 +262,7 @@ func shot_edit_submitted() -> void:
 func shot_edit_worst() -> void: # longest names, a long key, the widest numbers, one missed photo
 	for i in 3:
 		Settings.presets[i].name = ["Wintermorgen", "Moody Forest", "J"][i]
-	var ed := await _edit_round(4, 23, 12.0)
+	var ed := await _edit_round(4, 23, 108.0)
 	ed._titles.fill("The standing stones")
 	for id: String in PhotoEdit.ADJUSTMENTS:
 		ed.session.adjust(id, 33.0 if id != "exposure" else -1.9)
@@ -271,7 +272,7 @@ func shot_edit_worst() -> void: # longest names, a long key, the widest numbers,
 	Settings.presets = Presets.defaults()
 
 func shot_edit_zoom() -> void:
-	var ed := await _edit_round(5, 11, 22.0)
+	var ed := await _edit_round(5, 11, 82.0)
 	await _press_key(KEY_3)
 	ed.stage.zoom_by(2.4, ed.stage.size * Vector2(0.6, 0.4))
 	await _wait(0.4)
@@ -283,7 +284,7 @@ func shot_settings() -> void:
 
 ## Frames for a short recording. Run with EXTRA="--fixed-fps 20" so they are evenly spaced.
 func shot_edit_motion() -> void:
-	var ed := await _edit_round(5, 11, 22.0)
+	var ed := await _edit_round(5, 11, 82.0)
 	await _press_key(KEY_3)
 	await _wait(1.6)
 	for i in 64:
@@ -301,7 +302,7 @@ func shot_edit_motion() -> void:
 		img.save_jpg(out.path_join("motion_%02d.jpg" % i), 0.92)
 
 func shot_edit_pause() -> void:
-	await _edit_round(5, 11, 14.0)
+	await _edit_round(5, 11, 55.0)
 	main._pause()
 	for i in 3:
 		await get_tree().process_frame
@@ -329,7 +330,7 @@ func shot_pause() -> void:
 	main._pause()
 
 func shot_edit_perf() -> void:
-	var ed := await _edit_round(5, 11, 20.0)
+	var ed := await _edit_round(5, 11, 80.0)
 	await _press_key(KEY_3)
 	for c in main._ui.get_children():
 		if c is PerfOverlay:
@@ -461,3 +462,94 @@ func _keep_sample(rows: Array[Dictionary], tag: String, p: Photo, o: Objective) 
 	for s in p.sightings:
 		seen.append({"kind": s.kind, "label": s.label, "issue": s.issue, "sharp": s.sharp, "clear": s.clear, "rect": [s.rect.position.x, s.rect.position.y, s.rect.size.x, s.rect.size.y]})
 	rows.append({"id": id, "objective": o.title if o else "", "kind": o.kind if o else "", "rule": o.rule if o else 0, "subject": p.sightings.find(p.subject), "mirror": [p.mirror.x, p.mirror.y], "sightings": seen})
+
+
+# --- online ---------------------------------------------------------------------------------
+
+## A match with four other windows, started by tools/shots_online.sh. They play by themselves.
+func shot_online() -> void:
+	var on := main.online
+	var lobby := on.lobby
+	main.unattended = true
+	main.open_online()
+	await _wait(0.4)
+	lobby._name.text = "Ana"
+	await _save("online-enter")
+	lobby._go("")
+	while on.net.room.is_empty():
+		await get_tree().process_frame
+	FileAccess.open(out.path_join("code"), FileAccess.WRITE).store_string(on.net.room.code)
+	while on.net.room.players.size() < 5:
+		await get_tree().process_frame
+	await _wait(2.5)
+	await _save("online-lobby")
+	lobby._ready_button.pressed.emit()
+	while main.director.phase != MatchDirector.Phase.PHOTOGRAPHY:
+		await get_tree().process_frame
+	await _wait(0.9)
+	await _save("online-others")
+	main.camera.set_raised(true)
+	main.camera.targeting = true
+	await _wait(0.4)
+	for i in 90:
+		var near: RemotePlayer
+		for p: RemotePlayer in on._others.values():
+			if p.visible and (near == null or p.position.distance_to(main.player.position) < near.position.distance_to(main.player.position)):
+				near = p
+		_turn_to(near.chest())
+		await get_tree().process_frame
+	await _save("online-aim")
+	on.flash_player()
+	await _wait(0.5)
+	await _save("online-hit")
+	main.camera.set_raised(false)
+	while not main.dazzle.visible and main.director.left() > 60.0:
+		await get_tree().process_frame
+	for i in 3:
+		await _save("online-flashed-%d" % (i + 1))
+		await _wait(1.2)
+	var up: Dictionary = main.power_ups._items[1]
+	main.power_ups.carried.assign(["golden_lens"])
+	main.power_ups.running["subject_compass"] = main.director.now + 15.0
+	main.power_ups.changed.emit()
+	await _stand(-27.0, 27.0, up.node.position)
+	await _save("online-power-ups")
+	for o in main.round_state.objectives:
+		for s in main._all:
+			if o.accepts(s.kind) and not o.done() and main.director.left() > 4.0:
+				var away := Vector3(7.0 if s.half.length() < 1.5 else 15.0, 0, 0)
+				var from := main.player.position
+				await _stand(s.global_position.x + away.x, s.global_position.z, s.global_position)
+				await _wait(from.distance_to(main.player.position) / 12.0) # the server refuses photos from people who jump across the park
+				for i in 12:
+					var at := s.global_position + away.rotated(Vector3.UP, TAU * i / 12.0)
+					if main.park.data.height_at(at.x, at.z) > 0.15:
+						await _stand(at.x, at.z, s.global_position, 2.0)
+						if main._finder.look(main.camera.pose(), main._all).any(func(x: Dictionary) -> bool: return o.judge(x, main.camera.pose(), main.park.data.is_water) == ""):
+							await main.shoot()
+							break
+	main.camera.set_raised(false)
+	while not main.editor.visible:
+		await get_tree().process_frame
+	var ed := main.editor.session
+	for i in 5:
+		if ed.photos[i]:
+			ed.edits[i].set_look(Settings.presets[i % 3].look)
+	await _wait(1.0)
+	main.submit()
+	while main.director.phase != MatchDirector.Phase.REVIEW or main.results.revealing():
+		await get_tree().process_frame
+	await _wait(0.6)
+	await _save("online-waiting")
+	while not on.ranking.has("list"):
+		await get_tree().process_frame
+	on.open_board()
+	await _wait(3.0)
+	await _save("online-ranking")
+	on.leave()
+
+
+func _turn_to(p: Vector3) -> void:
+	var d := p - main.camera.global_position
+	main.player.yaw = atan2(-d.x, -d.z)
+	main.player.pitch = atan2(d.y, Vector2(d.x, d.z).length())

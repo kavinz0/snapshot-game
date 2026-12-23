@@ -18,6 +18,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _ready() -> void:
+	add_child(preload("res://scripts/dev/hidden_window.gd").new())
 	Settings.use_scratch()
 	_view.size = Vector2i(W, H)
 	_view.transparent_bg = true

@@ -3,7 +3,9 @@ extends "res://tests/play_test.gd"
 ## these with a local match server and compares what each of them saw.
 ##   -- <role> <report file> <shared folder> --server=ws://... [--speed=4]
 ## Roles: host never submits by hand, drop loses the line for a while, quit closes the game while
-## editing, late comes 9 s into photography, wait comes too late and plays the second match.
+## editing, late comes 9 s into photography, wait comes too late and plays the second match. guest
+## and hunter are company for tools/shots_online.sh; hunter flashes the first player. With a window
+## the photos are real ones.
 
 var net: NetClient
 var role := ""
@@ -14,6 +16,7 @@ var _tracking := true
 
 
 func _ready() -> void:
+	add_child(preload("res://scripts/dev/hidden_window.gd").new())
 	var args := OS.get_cmdline_user_args()
 	role = args[0]
 	shared = args[2]
@@ -23,11 +26,13 @@ func _ready() -> void:
 			Engine.time_scale = NetClient.speed
 	Settings.use_scratch()
 	main = load("res://scenes/main/main.tscn").instantiate()
-	main.headless_bot = true
+	main.headless_bot = DisplayServer.get_name() == "headless"
 	add_child(main)
 	while not main.ready_to_play:
 		await get_tree().process_frame
 	player = main.player
+	main.set_process_unhandled_input(false) # the real mouse stays out of it
+	main.unattended = true
 	net = main.online.net
 	for s in preload("res://tests/sample_photos.gd").load_all():
 		_pictures.append(s.photo.small)
@@ -50,7 +55,7 @@ func _ready() -> void:
 
 
 func _wait_for(what: Callable, limit := 60.0) -> bool:
-	var until := Time.get_ticks_msec() + limit * 1000.0
+	var until := Time.get_ticks_msec() + limit * 1000.0 * maxf(4.0 / NetClient.speed, 1.0) # limits suit four times speed
 	while not what.call():
 		if Time.get_ticks_msec() > until:
 			report.stuck = "%s, %s" % [role, MatchDirector.Phase.keys()[main.director.phase]]
@@ -65,7 +70,7 @@ func _file(file: String) -> String:
 
 func _enter() -> void:
 	main.open_online()
-	main.online.lobby._name.text = role.capitalize()
+	main.online.lobby._name.text = {"guest": "Ben", "hunter": "Mira"}.get(role, role.capitalize())
 	if role == "host":
 		main.online.lobby._go("")
 		await _wait_for(func() -> bool: return net.online and not net.room.is_empty())
@@ -106,7 +111,7 @@ func _play() -> void:
 		report.seed = main.round_state.seed_value
 		report.slot = net.slot
 		report.objectives = main.round_state.objectives.map(func(o: Objective) -> String: return o.title)
-		if role == "host":
+		if role in ["host", "hunter"]:
 			await _flash_someone()
 		await _photograph()
 		await _wait_for(func() -> bool: return main.director.phase == P.EDITING)
@@ -132,6 +137,8 @@ func _play() -> void:
 		main.online.board.to_lobby.emit()
 		await get_tree().process_frame
 		report.lobby_again = main.online.lobby.visible and not main.online.board.visible and main.director.phase == P.TITLE
+	if role in ["guest", "hunter"]:
+		return
 	# A second match straight afterwards, with the one who had to wait.
 	await _ready_up(4)
 	if await _wait_for(func() -> bool: return main.director.phase == P.COUNTDOWN):
@@ -152,10 +159,10 @@ func _process(_delta: float) -> void:
 
 ## Turns to the nearest player and flashes them, twice: the second one has to be refused.
 func _flash_someone() -> void:
-	await _tick(int(60 * NetClient.speed * 0.5))
+	await _tick(int(60 * NetClient.speed * (0.5 if role == "host" else 4.0)))
 	var near: RemotePlayer
 	for p: RemotePlayer in main.online._others.values():
-		if p.visible and (near == null or p.position.distance_to(player.position) < near.position.distance_to(player.position)):
+		if p.visible and (role != "hunter" or p.slot == 0) and (near == null or p.position.distance_to(player.position) < near.position.distance_to(player.position)):
 			near = p
 	main.camera.set_raised(true, true)
 	main.camera.targeting = true
@@ -209,6 +216,9 @@ func _photograph() -> void:
 			main.wildlife.settle()
 			(shot[0] as Photo).sightings = main._finder.look(shot[0].pose, main._all)
 			report.offline_shots += 1
+		if not main.headless_bot:
+			await _real_photo(shot[0].pose)
+			continue
 		var photo: Photo = shot[0]
 		photo.small = _pictures[(net.slot * 3 + main.round_state.photos.size()) % _pictures.size()]
 		photo.image = photo.small
@@ -222,6 +232,20 @@ func _photograph() -> void:
 		main.power_ups.carried.assign(["time_fragment"])
 		main.power_ups.use(0)
 	report.objectives_done = main.round_state.objectives.filter(func(o: Objective) -> bool: return o.done()).size()
+
+
+## Raises the camera and presses the shutter, so the picture is what the game really draws.
+func _real_photo(pose: Framing.Pose) -> void:
+	var turn := pose.xform.basis.get_euler()
+	player.yaw = turn.y
+	player.pitch = turn.x
+	main.camera.set_raised(true)
+	main.camera.zoom_goal = pose.zoom
+	await get_tree().create_timer(0.55).timeout
+	await main.shoot()
+	await get_tree().create_timer(0.25).timeout
+	main.camera.set_raised(false)
+	player.pitch = 0.0
 
 
 func _note_animals() -> void:
@@ -243,5 +267,5 @@ func _edit() -> void:
 			s.edits[i].set_crop_size(0.85)
 	report.photos_sent = main.round_state.photos.size()
 	await get_tree().create_timer(5.0 if role == "quit" else 8.0).timeout
-	if role in ["drop", "late"]:
+	if role in ["drop", "late", "guest", "hunter"]:
 		main.submit()

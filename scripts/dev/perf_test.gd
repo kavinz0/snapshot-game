@@ -4,6 +4,8 @@ extends Node
 ## half of them, and three real photos. Prints one JSON line. Development only.
 ##   native:  tools/perf.sh [performance|balanced|quality]
 ##   browser: open the game with ?perf or ?perf=performance
+## Seven other players run circles around the camera, like the busiest online match. Add "alone"
+## (native: a third word, browser: &alone) to leave them out and see what they cost.
 
 const STOPS := [
 	["spawn", -6.0, 47.0, false], ["dock", -7.0, 22.0, true], ["garden", 51.0, 6.0, false],
@@ -13,6 +15,9 @@ const SECONDS_PER_STOP := 1.2
 
 var main: Main
 var report := {}
+var _others: Array[RemotePlayer] = []
+var _clock := 0.0
+var _next_move := 0.0
 
 
 func _init(m: Main) -> void:
@@ -26,6 +31,12 @@ static func _option() -> String:
 		if a.begins_with("perf="):
 			return a
 	return ""
+
+
+static func _alone() -> bool:
+	if OS.has_feature("web"):
+		return bool(JavaScriptBridge.eval("new URLSearchParams(location.search).has('alone')", true))
+	return "alone" in OS.get_cmdline_user_args()
 
 
 static func requested() -> bool:
@@ -42,6 +53,10 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main._had_mouse = false
 	main.player.active = false
+	if not _alone():
+		for i in 7:
+			_others.append(RemotePlayer.new(i + 1, "Player %d" % (i + 2), load(EvergreenPark.DIR + "light.res")))
+			main.world.add_child(_others[i])
 	await _settle(40)
 	var all := PackedFloat32Array()
 	var stops := []
@@ -82,7 +97,7 @@ func _ready() -> void:
 	var results := await _results()
 	var total := PerfOverlay.stats(all)
 	report = {
-		"profile": Graphics.profile, "internal": str(Graphics.internal_size()), "window": str(get_window().size),
+		"profile": Graphics.profile, "players": _others.size() + 1, "internal": str(Graphics.internal_size()), "window": str(get_window().size),
 		"gpu": RenderingServer.get_video_adapter_name(), "os": OS.get_name(), "frames": all.size(),
 		"average_fps": snappedf(total.average_fps, 0.1), "low_1_fps": snappedf(total.low_1_fps, 0.1), "worst_ms": snappedf(total.worst_ms, 0.1),
 		"peak_draw_calls": peak_calls, "peak_triangles": peak_tris,
@@ -92,6 +107,20 @@ func _ready() -> void:
 	print("[perf] ", JSON.stringify(report))
 	if not OS.has_feature("web"):
 		get_tree().quit()
+
+
+## The others report where they are ten times a second, as in a match.
+func _process(delta: float) -> void:
+	_clock += delta
+	if _clock >= _next_move:
+		_next_move = _clock + 0.1
+		for i in _others.size():
+			var turn := _clock * 5.0 / (4.0 + i * 1.4) + i * 0.9
+			var here := main.player.position + Vector3(cos(turn), 0, sin(turn)) * (4.0 + i * 1.4)
+			here.y = main.park.data.height_at(here.x, here.z)
+			_others[i].heard({"time": _clock, "at": here, "yaw": -turn + PI, "pitch": 0.0, "flags": 1 if i % 3 == 0 else 0})
+	for r in _others:
+		r.draw_at(_clock, delta)
 
 
 ## The editor under load: a slider moving on every frame, then a new photo or preset every few.

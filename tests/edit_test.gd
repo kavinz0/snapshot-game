@@ -35,6 +35,8 @@ func _ready() -> void:
 		_standing()
 	if args.is_empty() or args[0] == "layout":
 		await _layout()
+	if args.is_empty() or args[0] == "online":
+		await _online()
 	print("[edit] %d failed" % _failed)
 	get_tree().quit(1 if _failed else 0)
 
@@ -557,6 +559,54 @@ func _fit_problems(root: Control, size: Vector2i) -> PackedStringArray:
 			if w > c.size.x - 4.0:
 				out.append("button text cut: %s" % c.text)
 	return out
+
+
+## The lobby, the ranking and the menu with a full match, the longest names and the widest numbers.
+func _online() -> void:
+	for size: Vector2i in SIZES:
+		if view:
+			view.queue_free()
+		view = SubViewport.new()
+		view.size = size
+		add_child(view)
+		var lobby := LobbyScreen.new()
+		view.add_child(lobby)
+		lobby.open({}, "", "WWWW")
+		lobby.fail("The match server cannot be reached")
+		await _audit_online(lobby, size, "finding a match")
+		var people := []
+		for i in 8:
+			people.append({"id": str(i), "slot": i, "name": "WWWWWWWWWWWWWWWW" if i % 2 == 0 else "Jo", "on": i != 3, "ready": i == 2, "in": i < 6, "done": false})
+		var room := {"code": "WMWM", "open": false, "mode": "platinum", "host": "0", "phase": "lobby", "auto": 0.0, "now": 0.0, "match": 1, "seed": 1, "start": 0.0, "players": people}
+		for phase: String in ["lobby", "match"]:
+			room.phase = phase
+			lobby.open(room, "0")
+			lobby.tick(1.0)
+			await _audit_online(lobby, size, "a full lobby, " + phase)
+		lobby.free()
+		var board := MatchBoard.new()
+		view.add_child(board)
+		for n: int in [8, 2]:
+			var list := []
+			var rounds := {}
+			for i in n:
+				list.append({"slot": i, "name": people[i].name, "place": i + 1, "total": 510 - i, "exact": 0.0, "photos": [100, 100, 100, 100, 100], "sure": i != 1})
+				rounds[i] = {"photos": _photos([2] if i == 1 else [])}
+			board.show_ranking({"list": list}, rounds, 0)
+			await _audit_online(board, size, "ranking of %d" % n)
+		board.free()
+		for live: bool in [false, true]:
+			var menu := PauseMenu.new()
+			view.add_child(menu)
+			menu.open(true, live)
+			await _audit_online(menu, size, "menu in a match" if live else "pause menu")
+			menu.free()
+
+
+func _audit_online(root: Control, size: Vector2i, what: String) -> void:
+	await _frames(4)
+	var wrong := _fit_problems(root, size)
+	check(wrong.is_empty(), "%dx%d %s%s" % [size.x, size.y, what, "" if wrong.is_empty() else ": " + "; ".join(wrong)])
 
 
 ## The Before / After switch belongs on the photo or above it, never across its top edge.

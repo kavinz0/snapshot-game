@@ -12,6 +12,7 @@ var _vaults := 0
 
 
 func _ready() -> void:
+	add_child(preload("res://scripts/dev/hidden_window.gd").new())
 	Settings.use_scratch()
 	main = load("res://scenes/main/main.tscn").instantiate()
 	main.headless_bot = DisplayServer.get_name() == "headless"
@@ -391,12 +392,12 @@ func _aiming() -> void:
 	var put := func(p: Vector3) -> void:
 		other.forget()
 		other.heard({"time": 1.0, "at": Vector3(p.x, main.park.data.height_at(p.x, p.z), p.z), "yaw": 0.0, "pitch": 0.0, "flags": 0})
-		other.draw_at(main.director.since_start(), 0.01)
 		player.place(from, main.park.data.spawn_yaw)
 		_face(p)
 		await _tick(4)
 		await get_tree().process_frame
 		await get_tree().process_frame
+		other.draw_at(main.director.since_start(), 0.01) # as in every frame of a match
 	main.camera.set_raised(true, true)
 	main.camera.targeting = true
 	await put.call(from + ahead * 8.0)
