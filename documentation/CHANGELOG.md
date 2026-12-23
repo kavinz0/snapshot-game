@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0 (23 December 2026): Entries for judging
+
+Added
+- After an online match you can enter one of your photos for judging. The game asks once more first, because the choice is final. The match server saves the photo's recipe from its own records, so a browser can neither upload a picture nor change what it took
+- No name is saved with it, only the fingerprint of a random code that the browser makes up
+- Settings can delete everything you entered. The line appears only after you entered something
+- Without a database key the server offers none of this, and the game does not mention it. The public site has no key yet
+
+Changed
+- The version of the park is in `data/themes.json`, because the match server writes recipes too
+
+Fixed
+- Following an invite and pressing Enter started a quick match with strangers instead of joining the friend
+
 ## 0.8.0 (23 December 2026): Themes
 
 Added

@@ -1,6 +1,6 @@
 # Themed competition: audit and proposal
 
-Written on 23 December 2026 for version 0.6.0. **Steps 1 and 2 are built (0.8.0). Steps 3 to 7 wait for the owner's decisions.** Parts A to F describe the game before step 1.
+Written on 23 December 2026 for version 0.6.0. **Steps 1 and 2 are live (0.8.0). Step 3 is built (0.9.0) and stays closed until its key is set. Steps 4 to 7 wait for the owner.** Parts A to F describe the game before step 1.
 
 ## The five findings that matter
 
@@ -107,7 +107,7 @@ So: under 8 comparisons "not enough votes yet" and no number, from 8 provisional
 | --- | --- | --- |
 | 1 | Draw one photo on two devices from its recipe and compare | **Done.** It works, so recipes are stored and not pictures |
 | 2 | Themes for Evergreen Park, new checks, theme screen before the match | **Done** in 0.8.0. Five of the six themes can be played |
-| 3 | Database, entries, one entry per player and match | Medium |
+| 3 | Database, entries, one entry per player and match | **Built** in 0.9.0, closed for the public. See [below](#step-3-entries) |
 | 4 | Judging: handing out, voting, anonymity tests | Large |
 | 5 | Ranking, results with their state, gallery | Medium |
 | 6 | Weekly challenges, rewards | Medium |
@@ -131,6 +131,30 @@ The one exception is the photo with the strongest film grain, 2.17 instead of 2.
 Four things had to change first, because they made a photo depend on more than its recipe: grass and leaves followed the graphics setting, leaves and water ran on their own clock, the sky moved with the player, and the animals had walked on before the picture was drawn.
 
 A recipe is 224 bytes. A compressed picture of the same photo needs 50,000 or more.
+
+### Step 3: entries
+
+One table, `entries`, in a Supabase project of its own. The five tables proposed in D shrink to one for now; votes and results get theirs with their steps.
+
+| Stored | Why |
+| --- | --- |
+| Identifier and time | Judges will see the identifier and nothing about the player |
+| Match and seat | One photo per seat, and nobody judges a photo from their own match |
+| Fingerprint of a random code | One photo per player and match, and the player can delete it |
+| Map, theme, objective | What the photo is compared with |
+| Recipe | Draws the photo again |
+
+Not stored by the game: name, email, IP address, points. Vercel and Supabase keep technical logs of their own, which have not been examined for this.
+
+- Nobody can read the table with the public key of the project. The server's key may add, read and delete, but not change an entry.
+- The server fills in everything about the photo itself. The browser names only the photo, its objective and its code, and the objective must belong to the theme that was played.
+- Points are not stored, because the server does not count them itself. Technical points for judging have to be counted from the recipe.
+
+**Open before entries open to everybody:**
+
+1. Advice from somebody who knows the law on children's data. The code is random, but it stays the same for a browser until the player deletes their entries.
+2. How long entries are kept. Nothing deletes them by itself today.
+3. The free plan pauses the project after about a week without use. Entering then fails with a clear message; the match itself is not affected.
 
 ## H. Risks for speed
 
@@ -158,7 +182,7 @@ The hardest part is not code. **Without enough players there are not enough vote
 
 ## Decisions for the owner
 
-1. **One photo per player and match for judging, chosen by the player?** Recommended: yes.
-2. **Which database, and whose account?** Recommended: Supabase or Neon on a free plan. Nothing gets created before a yes.
-3. **Who is the game for?** If children under 13 play, rules on children's data apply. No accounts and no uploaded pictures keep this small, but do not replace advice from somebody who knows the law.
+1. **One photo per player and match for judging, chosen by the player?** Yes.
+2. **Which database, and whose account?** Supabase on the free plan, in the owner's account.
+3. **Who is the game for?** Children under 13 may play, so no name and no personal detail is stored. That does not replace advice from somebody who knows the law, which is needed before entries open to everybody.
 4. Start with step 1 and 2? **Yes, done.**

@@ -16,7 +16,7 @@ SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, ma
 
 ## Status
 
-Stages 1 to 4 of 7 and shared objectives work: 90 seconds of photography, 120 seconds of editing, then scores, alone or online for two to eight players, with themes, a main menu, a gallery of your own photos, a daily challenge, six power-ups and contested animals and a way to disrupt rivals. Ranked play, weather and progression do not exist yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
+Stages 1 to 4 of 7 and shared objectives work: 90 seconds of photography, 120 seconds of editing, then scores, alone or online for two to eight players, with themes, a main menu, a gallery of your own photos, a daily challenge, six power-ups, contested animals and a way to disrupt rivals. Entering a photo for judging is built but not open yet, and the judging itself does not exist. Ranked play, weather and progression do not exist yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
 
 It has not been tested on a real Chromebook.
 

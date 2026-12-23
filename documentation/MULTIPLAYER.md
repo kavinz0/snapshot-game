@@ -8,6 +8,7 @@ Two to eight players run through the same park at the same time, share two objec
 | --- | --- | --- |
 | Room | `web/match/room.mjs` | One match: players, clock, phases, camera uses, contested animals, disruptions, ranking. No network code, so tests run whole matches in a moment |
 | Connections | `web/match/hub.mjs` | Room codes, joining, message limits |
+| Entries | `web/match/entries.mjs` | The only file that talks to the database |
 | On Vercel | `web/api/play.js` | Puts the two behind `wss://<site>/api/play` |
 | On a computer | `web/serve.mjs` | The same server plus the website: `node web/serve.mjs 8061` |
 | Client | `scripts/net/net_client.gd` | Keeps the connection and the clock. Knows messages, not the game |
@@ -64,6 +65,21 @@ Rules and numbers: [GAMEPLAY_SYSTEMS.md](GAMEPLAY_SYSTEMS.md). The messages:
 Whoever comes back after a lost connection hears which photos arrived (`kept`), which were lost (`lost`) and what is out of reach (`taken`).
 
 `data/subjects.json` tells the server where each animal lives, so it can refuse a claim from the other end of the park. After moving animals, write it again: `tools/gd.sh 60 --headless res://tests/run_tests.tscn -- write-subjects`.
+
+## Entries for judging
+
+| Message | From | Says |
+| --- | --- | --- |
+| `room` with `entries` | server, to all | Whether photos can be entered at all, true only with a database |
+| `enter` | player | Which of their photos, the objective it was for, and their random code |
+| `entered` | server, to this player only | Saved, or why not |
+| `welcome` with `entered` | server | The number of the photo that was entered before the line dropped |
+
+A player can enter from the moment their photos are submitted until the next match begins. The recipe comes from the server's own record of the photo. The database refuses a second photo for the same seat or the same code in one match, so two server copies or two windows cannot get around it.
+
+Deleting works without a match: a POST with `{"forget": code}` to `/api/play` removes everything entered with that code. The code is the only proof of ownership, so whoever clears their browser data cannot delete their entries any more.
+
+What is stored, and who may read it: [COMPETITION_SYSTEM.md](COMPETITION_SYSTEM.md#step-3-entries).
 
 ## Fairness
 

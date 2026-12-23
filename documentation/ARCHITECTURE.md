@@ -47,6 +47,7 @@ tools/bake  ->  assets/parks/evergreen/*.res  ->  EvergreenPark  ->  the running
 | Objectives | `photography/objective.gd`, `objective_generator.gd` | Whether a photo counts; picks five fair ones, or eight equal sets for a match |
 | Photos | `photography/photo_capture.gd` | Draws one 960 × 540 frame when the shutter fires |
 | Recipes | `photography/photo_recipe.gd`, `Main.redraw()` | Everything needed to draw a photo again: 224 bytes |
+| Entries for judging | `ui/results/entry_question.gd`, `net/online_match.gd`, `net/entries.gd`, `web/match/entries.mjs` | One photo per player and match. The server saves its own record of it. `entries.gd` deletes, and works without a park or a match |
 | Power-ups | `powerups/power_ups.gd` | Where they lie, what is carried, what each changes |
 | Online | `scripts/net/`, `web/match/` | See [MULTIPLAYER.md](MULTIPLAYER.md) |
 | Animals | `scripts/wildlife/` | Position is a formula of the match clock |
@@ -104,4 +105,5 @@ small copy (128 x 72) + PhotoEdit  ->  PhotoReader  ->  PhotoScore  ->  RoundSco
 - **Animals need no network traffic.** Every player works out the same position from the same clock.
 - **Subjects have a photo range** (`PhotoSubject.photo_range()`: 8 m plus 2.5 × size). Before this rule, a test bot finished whole rounds from the start line using zoom.
 - **The server decides who got an animal, the browsers check whether the photo shows it.** The server knows times and distances but never draws the park.
+- **Only the match server reaches the database.** The game has no key and never talks to it. Everything stored about a photo comes from the server's record of the match, and a player is only the fingerprint of a random code.
 - **Objectives are fair by construction.** Each set covers at least two zones, repeats nothing, and has a shortest route between 80 m and 200 m. Both come from `match_modes.json`.

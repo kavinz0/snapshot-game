@@ -11,8 +11,9 @@ Needs Godot 4.7.2 at `/Applications/Godot.app`, or set `GODOT` to its path. Pyth
 | `tools/export_web.sh` | Builds the browser version into `build/web` |
 | `tools/publish_web.sh` | Packs that build and publishes it, see below |
 | `node web/serve.mjs 8061` | The packed website and the match server on this computer |
-| `node tools/net_test.mjs 4` | Five copies of the game play one online match, about a minute. `1` for real speed |
+| `node tools/net_test.mjs 4` | Five copies of the game play one online match, about a minute. `1` for real speed. A theme as the second word plays that theme |
 | `npm test --prefix web` | Tests of the match server |
+| `node tools/stand_in_database.mjs 8095` | A stand-in for the database that forgets everything. Start the server with `SUPABASE_URL=http://127.0.0.1:8095 SUPABASE_SECRET_KEY=test` to try entries on this computer |
 | `tools/perf.sh quality` | Repeatable stress run (`performance`, `balanced`, `quality`) |
 | `tools/shots.sh out 1366x768 vista camera` | Real screenshots; names are the `shot_` functions in `scripts/dev/screenshot_driver.gd`. Set `AT=x,y` to run several side by side |
 | `tools/shots_online.sh out` | Photographs a real five-player match, about four and a half minutes |
@@ -31,7 +32,8 @@ In the game, press the key left of 1 (or F3) for the performance overlay. In a b
 - `tests/edit_test.gd`: sends real key and mouse events to the editing and results screens, presses every button, and checks that nothing overlaps, is cut off or leaves the screen at six window sizes, with the longest texts the game can produce.
 - `tests/menu_test.gd`: startup, every page of the menu with keys and controller, loading with a frame after every step, a missing map file, the album and the daily challenge.
 - `tests/net_test.gd`: one player of an online match, started five times by `tools/net_test.mjs`. It compares objectives, animals, phase times, positions and rankings between them.
-- `web/match/room.test.mjs`: the match server's rules, including attempts to cheat it.
+- `web/match/room.test.mjs`: the match server's rules, including attempts to cheat it. `entries.test.mjs`: what may be entered and what reaches the database.
+- `supabase/tests/entries.sql`: run it in the SQL editor of the database. It checks the rules and access rights of the table and undoes everything it wrote.
 - `tests/redraw_test.gd`: a photo drawn again from its recipe is the same picture, whatever the graphics profile and wherever the player stands.
 - `tests/shader_test.gd`: reads back pixels. An untouched photo must stay identical, and every slider must do what its name says. The scoring's own maths must see the same picture as the shader.
 - `tests/score_test.gd`: `-- rules` checks the scoring on 27 real photos from the park. `-- attack 0 1` tries to cheat on 14 good photos: every slider at each end, all sliders at once, and 160 random edits each.
@@ -65,6 +67,17 @@ Building the game itself needs Godot, which Vercel does not have, so the tested 
 To add a theme, give it an entry in `data/themes.json` with enough objectives for eight equal sets (today 18 to 22) and a picture, then run `tools/test.sh`. It checks that eight equal sets can be drawn and that every objective can be photographed. Change `PROTOCOL` in `scripts/net/net_client.gd` and `web/match/hub.mjs` when messages change, so that old tabs reload.
 
 To change match times or difficulty, edit `data/match_modes.json`. Game and server both read it, so publish both together.
+
+## Database
+
+A Supabase project on the free plan. `supabase/migrations` holds every change to it, in order. Only the match server reads or writes it.
+
+| Variable in Vercel | What it is |
+| --- | --- |
+| `SUPABASE_URL` | The address of the project. Not secret |
+| `SUPABASE_SECRET_KEY` | A secret key from the project's API settings. Only the owner copies it, straight from Supabase into Vercel. It never belongs in a file, a chat or the game |
+
+Without the key nothing can be entered and nothing else changes. New values need a new deployment. The free plan pauses a project after about a week without use and offers no backups to download.
 
 ## Git
 
