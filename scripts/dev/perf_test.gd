@@ -1,15 +1,17 @@
 class_name PerfTest
 extends Node
-## Repeatable stress run over the real game: the same six stops, the same turns, camera raised at
+## Repeatable stress run over the real game: the same seven stops, the same turns, camera raised at
 ## half of them, and three real photos. Prints one JSON line. Development only.
 ##   native:  tools/perf.sh [performance|balanced|quality]
 ##   browser: open the game with ?perf or ?perf=performance
-## Seven other players run circles around the camera, like the busiest online match. Add "alone"
+## Seven other players run circles around the camera and every duck is out of reach, like the
+## busiest online match; at the last stop the camera is disrupted. Add "alone"
 ## (native: a third word, browser: &alone) to leave them out and see what they cost.
 
 const STOPS := [
 	["spawn", -6.0, 47.0, false], ["dock", -7.0, 22.0, true], ["garden", 51.0, 6.0, false],
 	["forest", -45.0, -30.0, true], ["playground", 20.0, 62.0, false], ["hilltop", 66.0, 46.0, true],
+	["disrupted", -7.0, 22.0, true],
 ]
 const SECONDS_PER_STOP := 1.2
 
@@ -57,6 +59,7 @@ func _ready() -> void:
 		for i in 7:
 			_others.append(RemotePlayer.new(i + 1, "Player %d" % (i + 2), load(EvergreenPark.DIR + "light.res")))
 			main.world.add_child(_others[i])
+			main.contest.hear("duck_%d" % i, i + 1, 600.0)
 	await _settle(40)
 	var all := PackedFloat32Array()
 	var stops := []
@@ -65,6 +68,8 @@ func _ready() -> void:
 	for stop: Array in STOPS:
 		main.player.place(Vector3(stop[1], main.park.data.height_at(stop[1], stop[2]) + 0.05, stop[2]), 0.0)
 		main.camera.set_raised(stop[3], true)
+		if stop[0] == "disrupted":
+			main.interference.start(600.0)
 		await _settle(12)
 		var samples := PackedFloat32Array()
 		var script_ms := 0.0
@@ -82,6 +87,7 @@ func _ready() -> void:
 		all.append_array(samples)
 		var s := PerfOverlay.stats(samples)
 		stops.append({"stop": stop[0], "fps": snappedf(s.average_fps, 0.1), "low": snappedf(s.low_1_fps, 0.1), "worst_ms": snappedf(s.worst_ms, 0.1)})
+	main.interference.stop()
 	var shots := []
 	main.camera.set_raised(true, true)
 	for i in 3:

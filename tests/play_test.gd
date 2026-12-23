@@ -470,6 +470,7 @@ func _rivals() -> void:
 	await _back_after_a_drop()
 	await _marks_in_the_park()
 	await _disrupted()
+	await _answers_in_the_editor()
 
 
 ## A photo of this very subject, from wherever it is possible. Moves the player there.
@@ -498,6 +499,8 @@ func _online_match() -> OnlineMatch:
 	on.playing = true
 	on.net.slot = 3
 	on._names = {1: "Lily", 3: "Me"}
+	for until in ["_safe_until", "_jammed_until", "_rest_until"]: # as a real match begins
+		on.set(until, -1.0)
 	return on
 
 
@@ -539,6 +542,39 @@ func _photos_of_contested_ducks() -> void:
 	on._on_message({"t": "refused", "n": 3, "why": "too far away"})
 	check(r.photos.size() == 1 and r.uses_left == 9 and main.contest.is_free("duck_3", main.director.since_start()), "a photo that the match does not accept is given back and locks nothing: %s" % _toast())
 	on.playing = false
+
+
+## Photography ends while a retake waits for the server. The retake was too late: the editor stays
+## open, the earlier photo comes back in its place, and the other photo keeps its edits.
+func _answers_in_the_editor() -> void:
+	var on := _online_match()
+	var r := main.round_state
+	for id: String in ["duck_1", "duck_2"]:
+		var shot := await _photo_of(id)
+		check(main.may_take(shot), "%s is free: %s" % [id, _toast()])
+		main.file_photo(shot)
+		if id == "duck_1":
+			on._on_message({"t": "taken", "id": id, "by": 3, "n": 1, "at": 0.0, "until": main.director.since_start() + 12.0})
+			check(r.objectives[0].done() and r.objectives[1].shared and not r.objectives[1].done(), "one shared objective done, the other one still open")
+	var fountain := await _photo_of(main._all.filter(func(x: PhotoSubject) -> bool: return x.kind == "fountain")[0].id)
+	check(fountain != null and main.may_take(fountain) and fountain.claim == "", "and it can still be completed, without a claim")
+	if fountain:
+		main.file_photo(fountain)
+	check(r.uses_left == 7, "three camera uses")
+	main.director.enter(MatchDirector.Phase.EDITING, 100.0)
+	for i in 120:
+		if not main.editor.visible:
+			await get_tree().process_frame
+	await _tick(2)
+	var ed := main.editor
+	check(ed.visible and ed.session.photos[0].claim == "duck_2" and ed.session.photos[1] == fountain and main.marks.rings().is_empty(), "the editor opens with the retake, and no ring is left in the park: %s %s" % [ed.session.photos[0].claim, main.marks.rings().keys()])
+	ed.session.edits[1].adjust("exposure", 0.5)
+	for i in 2: # the same answer twice changes nothing
+		on._on_message({"t": "lost", "n": 2, "id": "duck_2", "by": 1, "until": 40.0})
+		check(ed.visible and ed.session.photos[0].claim == "duck_1" and main.director.phase == MatchDirector.Phase.EDITING, "it was too late: the earlier duck is back, the editor stays")
+		check(ed.session.photos[1] == fountain and ed.session.edits[1].value("exposure") == 0.5 and r.uses_left == 8, "the other photo keeps its edits, one camera use came back")
+	on.playing = false
+	main.go_title()
 
 
 ## The ring on the ground and the dial above an animal that is out of reach.
