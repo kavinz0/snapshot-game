@@ -127,6 +127,8 @@ func _fill() -> void:
 		b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		b.tooltip_text = _words(_entries[i])
 		b.add_theme_stylebox_override("normal", UiKit.box(UiKit.RAISED, 10, 0, 0))
+		b.add_theme_stylebox_override("hover", UiKit.box(Color("5a616c"), 10, 0, 0))
+		b.add_theme_stylebox_override("pressed", UiKit.box(Color.WHITE, 10, 0, 0))
 		b.add_theme_stylebox_override("focus", UiKit.box(Color.TRANSPARENT, 10, 0, 0, Color.WHITE, 3))
 		b.pressed.connect(_show.bind(i))
 		_grid.add_child(b)
@@ -144,9 +146,12 @@ func _process(_delta: float) -> void:
 	p.image.resize(480, 270, Image.INTERPOLATE_BILINEAR) # forty full pictures would fill a small graphics chip
 	p.texture = ImageTexture.create_from_image(p.image)
 	var v := PhotoView.new()
-	v.corner = 9.0
-	v.show_behind_parent = true
+	v.corner = 7.0
 	v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	for side in ["offset_left", "offset_top"]: # the button's bright ring stays visible around it
+		v.set(side, 3)
+	for side in ["offset_right", "offset_bottom"]:
+		v.set(side, -3)
 	(next[0] as Button).add_child(v)
 	v.show_photo(p, p.edit)
 

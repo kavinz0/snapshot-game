@@ -6,7 +6,9 @@ extends RefCounted
 
 signal moved
 
-const BUDGET := 11000 ## microseconds of work before the next frame is drawn
+## Without a screen Godot uses a stand-in renderer that several threads at once confuse.
+static var _threads := OS.has_feature("threads") and DisplayServer.get_name() != "headless"
+static var budget := 11000 ## microseconds of work before the next frame is drawn
 
 var stage := ""
 var problem := "" ## what went wrong, or empty
@@ -45,7 +47,7 @@ func share() -> float:
 func run() -> bool:
 	_frame_began = Time.get_ticks_usec()
 	for s in _steps: # with threads all files start now; without, asking for one loads it on the spot
-		if s.has("file") and OS.has_feature("threads") and ResourceLoader.exists(s.file):
+		if s.has("file") and _threads and ResourceLoader.exists(s.file):
 			ResourceLoader.load_threaded_request(s.file)
 	for s in _steps:
 		if s.stage != stage:
@@ -63,7 +65,7 @@ func run() -> bool:
 			return false
 		_done += 1
 		moved.emit()
-		if Time.get_ticks_usec() - _frame_began > BUDGET:
+		if Time.get_ticks_usec() - _frame_began > budget:
 			await _next_frame()
 	return true
 
@@ -72,7 +74,7 @@ func _load_file(path: String) -> bool:
 	if not ResourceLoader.exists(path):
 		return false
 	var file: Resource
-	if OS.has_feature("threads"):
+	if _threads:
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			await _next_frame()
 		file = ResourceLoader.load_threaded_get(path)

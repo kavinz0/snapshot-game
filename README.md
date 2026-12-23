@@ -6,6 +6,8 @@ Ninety seconds. Five photographs. One park.
 
 SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, made with Godot 4.7. You run through a park at golden hour, find five subjects, and photograph each one before the clock ends. You have ten camera uses. Then you have two minutes to edit all five, and the game scores them. Play alone, or with up to seven others in the same park.
 
+![The main menu](documentation/screenshots/main_menu/01-main.jpg)
+
 ![Lining up a photo of the dock](documentation/screenshots/03-components/camera.jpg)
 
 ![Editing the photos before the clock runs out](documentation/screenshots/05-animations/editing.gif)
@@ -14,7 +16,7 @@ SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, ma
 
 ## Status
 
-Stages 1 to 4 of 7 and shared objectives work: 90 seconds of photography, 120 seconds of editing, then scores, alone or online for two to eight players, with six power-ups and contested animals and a way to disrupt rivals. Ranked play, weather and progression do not exist yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
+Stages 1 to 4 of 7 and shared objectives work: 90 seconds of photography, 120 seconds of editing, then scores, alone or online for two to eight players, with a main menu, a gallery of your own photos, a daily challenge, six power-ups and contested animals and a way to disrupt rivals. Ranked play, weather and progression do not exist yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
 
 It has not been tested on a real Chromebook.
 
@@ -22,9 +24,9 @@ Repository: https://github.com/kavinz0/snapshot-game
 
 ## Play it
 
-In a browser: https://play-snapshot.vercel.app. The first visit loads about 16 MB, later visits almost nothing.
+In a browser: https://play-snapshot.vercel.app. The first visit loads about 17 MB, later visits almost nothing.
 
-To play with friends, choose Play online, then New private match, and send them the invite or the four letters.
+To play with friends, choose Play, Play online, then New private match, and send them the invite or the four letters.
 
 On your computer you need [Godot 4.7.2](https://godotengine.org/download) (standard version). Open `project.godot` and press F5. [DEVELOPMENT.md](documentation/DEVELOPMENT.md) shows how to build and serve the browser version yourself.
 

@@ -1,6 +1,6 @@
 # Session summary
 
-Last updated 23 December 2026. Shared objectives (part A of the competition plan), version 0.6.0.
+Last updated 23 December 2026. Startup, main menu and loading, version 0.7.0.
 
 ## State
 
@@ -13,10 +13,15 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 - `tools/test.sh`: all parts pass, the full 3:30 match among them. Match server: 28 of 28. The fifteen situations of the brief: [GAMEPLAY_SYSTEMS.md](GAMEPLAY_SYSTEMS.md).
 - `node tools/net_test.mjs 1`: five copies of the game play a real 3:30 match. Same objective sets, animals, captures, phases and ranking everywhere. Late, dropped, quitting and too-late players are handled, and a second match starts clean.
 - A whole online round in the browser build with three simulated players, on this computer. Joining and starting a match on the live site.
-- Speed of 0.6.0 in the browser was not measured again.
+- The whole way in the browser build with the keyboard: startup, menu, loading, first seconds of a round.
+- Menu and loading at 1920 x 1080, 1280 x 720, 1024 x 768 and 844 x 390. The menu test steers it with keys and controller events.
+- Speed of 0.6.0 and 0.7.0 in the browser was not measured.
 - Lag on the live site (MULTIPLAYER.md) and speed with eight players (PERFORMANCE.md).
 
 ## Not checked
+
+- A controller in real hands. A round itself still needs mouse and keyboard.
+- Loading time on a slow connection or a slow computer.
 
 - A real Chromebook, or any Intel or ARM graphics chip.
 - Eight people at eight computers. The most so far is five real copies of the game, or 16 simulated players.
@@ -51,6 +56,6 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 
 ## Next
 
-1. The owner's new brief of 23 December: themed competition with community judging, startup screen, main menu and loading screen. First an audit and a plan, before any competition code.
-2. [PLAN_COMPETITION.md](PLAN_COMPETITION.md) part B, the FIELDLINK wrist device. Part C, the home screen, is replaced by the new main menu.
+1. Themed competition with community judging: [COMPETITION_SYSTEM.md](COMPETITION_SYSTEM.md) waits for the owner's review and four decisions. No code exists. Until then Competitions holds only the daily challenge and online matches.
+2. [PLAN_COMPETITION.md](PLAN_COMPETITION.md) part B, the FIELDLINK wrist device. Part C, the home screen, became the main menu.
 3. Stage 5: wildlife, weather, sound.

@@ -63,7 +63,8 @@ func _wait_for(what: Callable, limit := 60.0) -> bool:
 	var until := Time.get_ticks_msec() + limit * 1000.0 * maxf(4.0 / NetClient.speed, 1.0) # limits suit four times speed
 	while not what.call():
 		if Time.get_ticks_msec() > until:
-			report.stuck = "%s, %s" % [role, MatchDirector.Phase.keys()[main.director.phase]]
+			var from := get_stack().slice(1, 3).map(func(c: Dictionary) -> String: return "%s:%d" % [c.function, c.line])
+			report.stuck = "%s, %s, waiting in %s" % [role, MatchDirector.Phase.keys()[main.director.phase], from]
 			return false
 		await get_tree().process_frame
 	return true

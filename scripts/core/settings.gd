@@ -183,8 +183,7 @@ func use_scratch() -> void:
 	rounds_played = 0
 	challenge_day = ""
 	challenge_best = 0
-	Album.folder = "user://scratch_album/"
-	Album.clear()
+	Album.folder = OS.get_temp_dir().path_join("snapshot_album_%d/" % OS.get_process_id()) # tests run side by side
 	_bind()
 
 

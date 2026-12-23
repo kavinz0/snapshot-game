@@ -268,6 +268,11 @@ func _rounds(from: int, to: int) -> void:
 				for p in _shores(target.global_position).slice(0, 6):
 					if shot[0] == null:
 						await _run_to(p, 12.0, 1.5, look)
+			if shot[0] == null: # too close for the whole subject: step back and try again, as a player would
+				var away := (player.global_position - target.global_position) * Vector3(1, 0, 1)
+				await _run_to(player.global_position + away.normalized() * 9.0, 4.0, 1.0, look)
+				if shot[0] == null:
+					await _run_to(target.global_position, 12.0, 4.0, look)
 			if shot[0] == null:
 				stuck = "%s (%.0f m away), bot is at %s, floor %s, moving %.1f m/s, touching %s" % [pick.title, target.global_position.distance_to(player.global_position), player.global_position.snappedf(0.1), player.is_on_floor(), player.ground_speed(), _touching()]
 				break

@@ -26,6 +26,7 @@ In the game, press the key left of 1 (or F3) for the performance overlay. In a b
 - `tests/run_tests.gd`: framing, focus, objectives, camera uses, clock, objective fairness over many seeds, wildlife.
 - `tests/play_test.gd`: a bot that uses the real controller. It walks the dock, bridge, gazebo and lookout, vaults, slides, climbs out of the lake, tries to leave the park, and plays ten full rounds. With `-- loop` it plays the whole 3:30: photography, editing, submit at zero, results. With `-- extras` it collects and uses every power-up.
 - `tests/edit_test.gd`: sends real key and mouse events to the editing and results screens, presses every button, and checks that nothing overlaps, is cut off or leaves the screen at six window sizes, with the longest texts the game can produce.
+- `tests/menu_test.gd`: startup, every page of the menu with keys and controller, loading with a frame after every step, a missing map file, the album and the daily challenge.
 - `tests/net_test.gd`: one player of an online match, started five times by `tools/net_test.mjs`. It compares objectives, animals, phase times, positions and rankings between them.
 - `web/match/room.test.mjs`: the match server's rules, including attempts to cheat it.
 - `tests/shader_test.gd`: reads back pixels. An untouched photo must stay identical, and every slider must do what its name says. The scoring's own maths must see the same picture as the shader.

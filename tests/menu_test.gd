@@ -15,6 +15,7 @@ func check(ok: bool, what: String) -> void:
 func _ready() -> void:
 	add_child(preload("res://scripts/dev/hidden_window.gd").new())
 	Settings.use_scratch()
+	StepLoader.budget = -1 # a frame after every step, as on a slow computer
 	Album.folder = "user://test_album/"
 	Album.clear()
 	await _loader()
@@ -197,7 +198,7 @@ func _into_the_park() -> void:
 	check(main.title.visible and not main.loading.visible, "and leads back to the menu")
 	MapInfo.named("evergreen").files = real
 
-	main.title.choose("solo")
+	main.title.choose("online")
 	await _frames(1)
 	check(main.loading.visible and not main.title.visible, "the loading screen covers the change")
 	main.title.choose("solo") # a second press must not load a second park
@@ -210,9 +211,16 @@ func _into_the_park() -> void:
 		await get_tree().process_frame
 	check(stages.size() >= 4 and frames >= 8, "it shows %d real stages over %d frames" % [stages.size(), frames])
 	check(main.world.get_children().filter(func(n: Node) -> bool: return n is EvergreenPark).size() == 1, "there is one park")
-	check(main.director.phase == MatchDirector.Phase.COUNTDOWN and main.map_ready, "the round starts when the park is ready")
+	check(main.map_ready and main.online.lobby.visible and not main.title.visible, "the lobby opens when the park is ready")
+	check(not main.results.visible and not main.editor.visible and not main.hud.visible, "with nothing left over behind it")
+	main.online.lobby.back.emit()
+	main.title.choose("solo")
+	await get_tree().create_timer(0.5).timeout
+	check(main.director.phase == MatchDirector.Phase.COUNTDOWN, "a round starts at once now")
 	var before := main.park
+	check(main.title.get_child(0).texture == null and not ResourceLoader.has_cached("res://assets/maps/evergreen.webp"), "during a round the menu's picture takes no memory")
 	main.go_title()
+	check(main.title.get_child(0).texture != null, "and it is back with the menu")
 	await _frames()
 	check(main.title.visible and get_viewport().disable_3d, "back in the menu, the park is not drawn")
 	main.title.choose("challenge")

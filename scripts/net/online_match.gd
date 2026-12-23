@@ -40,6 +40,7 @@ func _init(main: Main) -> void:
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
+	set_process(false) # until build() has made its screens; frames may pass in between
 	add_child(net)
 	net.room_changed.connect(_on_room)
 	net.joined.connect(_on_joined)
@@ -81,6 +82,7 @@ func build(ui: Node) -> void:
 	_badge.visible = false
 	ui.add_child(_badge)
 	UiKit.pin(_badge, Control.PRESET_CENTER_BOTTOM, Vector2(0, 12))
+	set_process(true)
 
 
 func show_lobby() -> void:

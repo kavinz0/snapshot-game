@@ -8,6 +8,18 @@ Low-end Chromebooks cannot light a park in real time, so nothing is lit in real 
 tools/bake  ->  assets/parks/evergreen/*.res  ->  EvergreenPark  ->  the running game
 ```
 
+## From the start to the park
+
+1. `web/shell.html` (browser only) shows the startup picture and counts downloaded bytes for the first 85% of the bar.
+2. `StartupScreen` looks the same and fills the rest while icons, fonts, menu sounds and the menu picture load. No map is touched.
+3. `TitleScreen` draws `assets/maps/evergreen.webp` with one shader (`shaders/backdrop.gdshader`): water ripples, leaves sway, near things drift. 3D is off. `scenes/dev/backdrop_shot.tscn` retakes the picture from the real park.
+4. `Main.enter_map(then)` is the only way into a map. It gives a list of steps to `StepLoader`, shows `LoadingScreen`, then calls `then`. A loaded map is kept.
+
+- `StepLoader` works for about 11 ms, then lets a frame be drawn. The bar is finished steps divided by all steps. Never add a step that only waits.
+- Frames pass between steps, so nothing may run before the step that completes it. `tests/menu_test.gd` forces a frame after every step to catch this.
+- A new map needs an entry in `data/maps.json`, its folder, its scene and a picture with its `_parts` twin (red water, green nearness, blue leaves).
+- Finished photos go into `Album` (40 at most, on this device), the unedited picture and the edit apart. `Challenge` uses the date as seed.
+
 ## Rendering
 
 - Renderer: Compatibility (WebGL 2), the only one Godot can run in a browser.

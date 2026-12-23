@@ -4,6 +4,12 @@ Target: 60 frames per second on a low-end Chromebook.
 
 **This target is not proven. SNAPSHOT has never run on a Chromebook.** Every number here comes from an Apple M2 Mac, which is many times faster. The numbers are good for comparing two builds, and for nothing else.
 
+## Version 0.7.0, 23 December 2026
+
+Desktop build, `tools/perf.sh performance`, 1366 × 768, eight players: 209 FPS, slowest 1% 72 FPS, 331 draw calls, 179,100 triangles, 76 MB. The menu picture leaves the memory when a round starts. The menu itself draws no 3D.
+
+First visit 16.5 MB instead of 16.0, mostly the menu picture. Speed and loading time in a browser were not measured: the browser window was in the background.
+
 ## Version 0.6.0, 23 December 2026
 
 Desktop build, `tools/perf.sh performance`, 1366 × 768, eight players, seven ducks out of reach and a disrupted camera at the last stop: 190 FPS, slowest 1% 74 FPS, 331 draw calls, 179,100 triangles, 72 MB. With the disruption alone 196 FPS. The rings add four draw calls to the peak.
@@ -47,8 +53,8 @@ First visit: 16.0 MB (engine 6.6 MB, game 9.4 MB). Later visits load only the pa
 | Draw calls while editing | 250 | 194 |
 | Draw calls on the results screen | 250 | 98 |
 | Triangles | 200,000 | 179,000 |
-| Video memory | 120 MB | 72 MB (115 MB in the browser on a high-resolution screen) |
-| Download | 25 MB | 16.0 MB |
+| Video memory | 120 MB | 76 MB (0.5.0: 115 MB in the browser on a high-resolution screen) |
+| Download | 25 MB | 16.5 MB |
 
 The budgets are estimates. Change them after the first real Chromebook test.
 

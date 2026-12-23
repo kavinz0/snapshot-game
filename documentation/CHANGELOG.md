@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 (23 December 2026): Startup, main menu and loading
+
+Added
+- Startup screen. In the browser the page shows it at once, and its bar counts downloaded bytes, then loaded files
+- Main menu over a living picture of the park: Play, Competitions, Gallery, Settings, Quit. Mouse, keys and controller
+- Loading screen for maps, filled from `data/maps.json`. The bar counts finished pieces of work
+- Gallery: the photos of your finished rounds, kept only on your device
+- Today's challenge: five objectives that are the same for everybody on that day, with your own best result
+- New mark: a viewfinder
+
+Changed
+- The park loads when somebody starts to play, in small pieces, so the screen never freezes for long. The second time nothing is loaded
+- "Presets" on the title is now Play, Practice editing
+
+
 ## 0.6.0 (23 December 2026): Shared objectives
 
 Added

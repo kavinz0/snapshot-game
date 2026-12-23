@@ -41,7 +41,7 @@ func _ready() -> void:
 	_text = col.get_child(-1)
 	_bar.custom_minimum_size = Vector2(WIDTH, 5)
 	_bar.draw.connect(_draw_bar)
-	if _from == 0.0: # in the browser the page has faded in already
+	if _from == 0.0 and not Settings.reduced_effects: # in the browser the page has faded in already
 		col.modulate.a = 0.0
 		create_tween().tween_property(col, "modulate:a", 1.0, 0.25)
 

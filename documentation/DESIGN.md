@@ -28,6 +28,9 @@ Typeface: Inter, one variable font file cut down to 122 KB.
 - A control that cannot be used is dimmed. It does not disappear.
 - Reduced motion turns off the screen's movement but keeps every message.
 
+- Menu, startup and loading share one mark, wide capitals and white on near-black. Blue stays for the game itself.
+- In the menu exactly one entry is bright: the one that Enter would open. Moving the mouse moves it.
+- A bar only moves for work that is done. A number that cannot be verified, such as players online, is not shown.
 - Online screens use the same panels. A player's colour is a dot beside the name, never the name alone.
 - The viewfinder shows exactly what the photo will show. Other players, names and power-ups disappear from it, except when aiming at a player, which has its own amber frame.
 - A disruption hides only the picture in the viewfinder. It rises once and fades once, without flicker, and there is a softer version in the settings.

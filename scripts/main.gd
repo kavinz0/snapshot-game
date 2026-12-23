@@ -73,7 +73,7 @@ func _ready() -> void:
 	await get_tree().process_frame # the first picture stands before any work begins
 
 	var start := StepLoader.new()
-	start.moved.connect(func() -> void: startup.progress(start.share()))
+	start.moved.connect(_on_start_moved.bind(weakref(start))) # held strongly, it would never leave the memory
 	start.add_files("Loading assets", StepLoader.files_in("res://assets/icons") + Backdrop.files(MapInfo.named("")))
 	for weight: int in [440, 460, 480, 500, 520, 560, 600, 650, 700]:
 		start.add("Loading assets", UiKit.font.bind(weight))
@@ -98,6 +98,10 @@ func _ready() -> void:
 		go_title()
 		title.reveal()
 	ready_to_play = true
+
+
+func _on_start_moved(loader: WeakRef) -> void:
+	startup.progress((loader.get_ref() as StepLoader).share())
 
 
 ## Menu, gallery, settings and loading screen. They need no map.
@@ -190,6 +194,7 @@ func enter_map(then: Callable) -> void:
 		loading.fail(l.problem)
 		return
 	map_ready = true
+	go_title() # clears what the warm-up has drawn
 	then.call()
 	loading.leave()
 

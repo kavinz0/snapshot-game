@@ -17,9 +17,14 @@ func _ready() -> void:
 	Graphics.set_profile("quality")
 	main = load("res://scenes/main/main.tscn").instantiate()
 	main.straight_in = not wanted.any(func(s: String) -> bool: return s.begins_with("menu"))
+	Settings.reduced_effects = wanted.has("menu_startup")
 	add_child(main)
+	var starting := 0
 	while not main.ready_to_play:
 		await get_tree().process_frame
+		if wanted.has("menu_startup") and main.startup and not main.startup.leaving and main.startup._shown > [0.0, 0.5, 9.0][starting] and main.startup._text.is_visible_in_tree() and main.startup.get_child(0).modulate.a >= 1.0:
+			starting += 1
+			await _save("startup-%d" % starting) # real start of the game, with its real share
 	main.set_process_unhandled_input(false) # the real mouse must not turn the view
 	for shot in wanted:
 		await call("shot_" + shot)
@@ -625,6 +630,18 @@ func shot_contest() -> void:
 
 
 # --- startup, menu and loading ---------------------------------------------------------------
+
+func shot_menu_startup() -> void:
+	await get_tree().create_timer(0.25).timeout # the menu while it opens
+
+
+## A map file that is gone: the real error screen.
+func shot_menu_failed() -> void:
+	var map := MapInfo.named("")
+	map.files = "res://assets/parks/missing/"
+	main.title.choose("solo")
+	await get_tree().create_timer(0.6).timeout
+
 
 func shot_menu() -> void:
 	main.title.skip()
