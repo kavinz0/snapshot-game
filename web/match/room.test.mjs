@@ -442,6 +442,40 @@ test('photography ends while an animal is out of reach: the photos go on, the ne
 	assert.deepEqual(a.last('room').taken, {});
 });
 
+test('a match that locks early decides every waiting photo first', () => {
+	const m = contest();
+	const [a, b, c] = m.people;
+	m.wait(m.room.photoEnd() - m.room.time() - 0.05);
+	const at = m.room.time();
+	m.room.hear(c.p, { t: 'submit', left: 100, edits: {} });
+	m.wait(0.3);
+	claim(m, a, 1, 'duck_0', at);
+	claim(m, b, 1, 'duck_0', at + 0.01);
+	for (const q of [a, b]) m.room.hearBinary(q.p, small(1));
+	for (const q of m.people) m.room.hear(q.p, { t: 'submit', left: 100, edits: {} });
+	m.room.tick(); // no time has passed since the photos arrived
+	assert.deepEqual(c.last('locked').players.map((p) => p.shots.length), [1, 0, 0]);
+	assert.equal(b.last('lost').by, 0);
+});
+
+test('a photo from a dead line cannot take an animal that was out of reach when it was taken', () => {
+	const m = contest();
+	const [a, b] = m.people;
+	claim(m, a, 1, 'duck_0');
+	m.wait(5);
+	const at = m.room.time();
+	m.room.drop(b.p, b.link);
+	m.wait(8); // free again by now
+	const back = m.add('back', b.p.token);
+	claim(m, back, 1, 'duck_0', at);
+	m.wait(0.2);
+	assert.equal(back.last('lost')?.by, 0);
+	assert.equal(uses(back), 0);
+	claim(m, back, 2, 'duck_0');
+	m.wait(0.2);
+	assert.equal(a.last('taken').by, 1, 'a photo taken now is fine');
+});
+
 test('a Time Fragment allows photos for three more seconds, for that player only', () => {
 	const m = setup(2);
 	start(m);

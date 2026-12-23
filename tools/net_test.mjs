@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const speed = Number(process.argv[2] ?? 4), port = 8093;
+const speed = Number(process.argv[2] ?? 4), port = 8090 + speed; // so two speeds can run at once
 const root = new URL('..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'snapshot-net-'));
 const server = spawn('node', [join(root, 'web/serve.mjs'), port, dir], { env: { ...process.env, SNAPSHOT_SPEED: speed }, stdio: ['ignore', 'pipe', 'inherit'] });
 await new Promise((ok) => server.stdout.once('data', ok));

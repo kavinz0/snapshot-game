@@ -153,6 +153,7 @@ export class Room {
 	}
 
 	lock() {
+		this.settle(true); // nothing may stay undecided when the points are counted
 		this.phase = 'scoring';
 		this.lockedAt = this.now();
 		for (const p of this.playing()) p.done = true;
@@ -218,7 +219,7 @@ export class Room {
 		if (m.on !== undefined) Object.assign(s, { on: m.on, open: true, heard: this.now(), fair: Math.max(m.at, this.time() - LAG_EXCUSE) });
 		p.number = m.n;
 		p.shots.push(s);
-		if (s.open && !this.isFree(s.on, s.fair)) this.lose(p, s);
+		if (s.open && !this.isFree(s.on, s)) this.lose(p, s);
 	}
 
 	// --- subjects that are out of reach for a while -------------------------------------------
@@ -232,17 +233,22 @@ export class Room {
 			&& Math.hypot(x - at[0], z - at[1]) <= at[2];
 	}
 
-	isFree(id, time) { return !(this.taken.get(id)?.until > time); }
+	// Out of reach at the moment that counts, or when the shutter was really pressed: a photo from a
+	// dead line arrives late, when the animal may be free again.
+	isFree(id, s) {
+		const t = this.taken.get(id);
+		return !t || (t.until <= s.fair && !(s.at >= t.until - modes.competition.exhaust_seconds && s.at < t.until));
+	}
 
 	// A photo of a contested subject waits a blink before it counts, so that the earlier shutter wins
 	// and not the faster connection. An exact tie goes to the lower place.
-	settle() {
+	settle(now = false) {
 		const open = this.playing().flatMap((p) => p.shots.filter((s) => s.open).map((s) => ({ p, s })));
 		for (const id of new Set(open.map((c) => c.s.on))) {
 			const rivals = open.filter((c) => c.s.on === id);
-			if (this.now() < Math.min(...rivals.map((c) => c.s.heard)) + modes.competition.settle_seconds) continue;
+			if (!now && this.now() < Math.min(...rivals.map((c) => c.s.heard)) + modes.competition.settle_seconds) continue;
 			rivals.sort((a, b) => a.s.fair - b.s.fair || a.p.slot - b.p.slot);
-			for (const { p, s } of rivals) if (this.isFree(id, s.fair)) this.take(p, s); else this.lose(p, s);
+			for (const { p, s } of rivals) if (this.isFree(id, s)) this.take(p, s); else this.lose(p, s);
 		}
 	}
 

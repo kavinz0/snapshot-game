@@ -487,7 +487,7 @@ func _photo_of(id: String) -> Photo:
 			player.global_position = Vector3(p.x, main.park.data.height_at(p.x, p.z), p.z)
 			var shot := _try_shot(s, o)
 			if shot and shot.sightings.filter(func(x: Dictionary) -> bool: return x.kind == s.kind and x.issue == "").size() == 1 and shot.sightings[0].id == id:
-				shot.small = Image.create(8, 8, false, Image.FORMAT_RGB8)
+				shot.small = Image.create(PhotoReader.SMALL.x, PhotoReader.SMALL.y, false, Image.FORMAT_RGB8)
 				return shot
 	return null
 
@@ -573,6 +573,8 @@ func _answers_in_the_editor() -> void:
 		on._on_message({"t": "lost", "n": 2, "id": "duck_2", "by": 1, "until": 40.0})
 		check(ed.visible and ed.session.photos[0].claim == "duck_1" and main.director.phase == MatchDirector.Phase.EDITING, "it was too late: the earlier duck is back, the editor stays")
 		check(ed.session.photos[1] == fountain and ed.session.edits[1].value("exposure") == 0.5 and r.uses_left == 8, "the other photo keeps its edits, one camera use came back")
+	on._on_message({"t": "refused", "n": 3, "why": "disrupted"})
+	check(fountain not in ed.session.photos and r.uses_left == 9, "a photo refused after the buzzer leaves the editor too")
 	on.playing = false
 	main.go_title()
 

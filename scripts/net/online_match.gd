@@ -213,11 +213,11 @@ func _on_message(m: Dictionary) -> void:
 				ranking = m
 				_tell_results()
 		"refused":
-			if playing and _main.director.phase == MatchDirector.Phase.PHOTOGRAPHY:
-				if m.get("flash", false):
-					_main.hud.toast({"still safe": "That player is still safe", "too far away": "Too far away", "not ready yet": "Not ready yet", "disrupted": "Your own camera is disrupted"}.get(m.why, "The disruption missed"), false)
-				else: # the match does not know this photo, so it must not stay in the list here either
+			if playing:
+				if not m.get("flash", false): # the match does not know this photo, so it must not stay in the list here either
 					_main.photo_refused(int(m.n), m.why)
+				elif _main.director.phase == MatchDirector.Phase.PHOTOGRAPHY:
+					_main.hud.toast({"still safe": "That player is still safe", "too far away": "Too far away", "not ready yet": "Not ready yet", "disrupted": "Your own camera is disrupted"}.get(m.why, "The disruption missed"), false)
 		"flashed":
 			if playing:
 				_on_flashed(m)
