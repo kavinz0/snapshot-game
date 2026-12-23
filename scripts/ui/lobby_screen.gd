@@ -66,7 +66,7 @@ func _field(hint: String, longest: int, width: float) -> LineEdit:
 func _build_entry() -> Control:
 	var col := UiKit.column(14)
 	col.add_child(UiKit.label("Play online", 28, 720))
-	col.add_child(UiKit.label("Two to eight players, the same park, the same five photographs.", 16, 460, UiKit.MUTED))
+	col.add_child(UiKit.label("Two to eight players, the same park. Two objectives are for everybody, three only for you.", 16, 460, UiKit.MUTED))
 	col.add_child(_gap(4))
 	col.add_child(UiKit.label("Your name", 14, 580, UiKit.MUTED))
 	_name = _field("Photographer", 16, WIDTH)

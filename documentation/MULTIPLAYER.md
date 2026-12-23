@@ -1,12 +1,12 @@
 # Multiplayer
 
-Two to eight players run through the same park at the same time, get the same five objectives and are ranked together. Play it at https://play-snapshot.vercel.app.
+Two to eight players run through the same park at the same time, share two objectives, have three of their own and are ranked together. Play it at https://play-snapshot.vercel.app.
 
 ## Parts
 
 | Part | File | Job |
 | --- | --- | --- |
-| Room | `web/match/room.mjs` | One match: players, clock, phases, camera uses, flashes, ranking. No network code, so tests run whole matches in a moment |
+| Room | `web/match/room.mjs` | One match: players, clock, phases, camera uses, contested animals, disruptions, ranking. No network code, so tests run whole matches in a moment |
 | Connections | `web/match/hub.mjs` | Room codes, joining, message limits |
 | On Vercel | `web/api/play.js` | Puts the two behind `wss://<site>/api/play` |
 | On a computer | `web/serve.mjs` | The same server plus the website: `node web/serve.mjs 8061` |
@@ -44,25 +44,33 @@ Every match is 3 s of countdown, 90 s of photography and 120 s of editing. The s
 | The host leaves | Somebody else becomes host |
 | The server never comes back | You finish the round alone and see your own result |
 
-## Flashing a player
+## Shared objectives and disruption
 
-Press T with the camera, aim at a player and click. It costs one camera use.
+Rules and numbers: [GAMEPLAY_SYSTEMS.md](GAMEPLAY_SYSTEMS.md). The messages:
 
-- The target's screen is overexposed and clears over 5 s. They can still move, and the clock and objectives stay readable.
-- You see where they are for those 5 s, through walls.
-- Nobody can flash them again for another 12 s. Their name says "safe", and they see the time that is left.
-- It is a separate mode with an amber frame, so photographing a duck can never flash somebody.
-- It needs a clear line and at most 30 m. The server checks range, uses and safety itself.
-- "Softer player flashes" in Settings keeps the screen below a third of that brightness. Reduced motion does the same. Both versions rise once and fade once, without flicker.
+| Message | From | Says |
+| --- | --- | --- |
+| `shot` with `on` | player | This photo claims a contested animal |
+| `taken` | server, to all | Who got it, and until when it is out of reach |
+| `lost` | server | Somebody was faster. The camera use is back |
+| `refused` | server | A photo or disruption that does not count, and why |
+| `flash` | player | Disrupt this player |
+| `flashed` | server, to all | Who is locked until when, safe until when, and when the other one is ready |
+
+Whoever comes back after a lost connection hears which photos arrived (`kept`), which were lost (`lost`) and what is out of reach (`taken`).
+
+`data/subjects.json` tells the server where each animal lives, so it can refuse a claim from the other end of the park. After moving animals, write it again: `tools/gd.sh 60 --headless res://tests/run_tests.tscn -- write-subjects`.
 
 ## Fairness
 
-- Same seed, same objectives, same animals at the same second, same power-ups in the same places.
+- Same seed, equally hard objectives, same animals at the same second, same power-ups in the same places.
 - Taking a power-up takes it from nobody else, so a faster connection is no advantage.
 - Other players never appear in photos or in the photo viewfinder, so nobody can block a shot.
 - No client reports its own points alone. A changed client is outvoted from three players on. With two players who disagree, the lower result stands and is marked with a star.
 
-Still open: a changed client could send a nicer small copy than its camera really took. That affects light and colour points. The server never draws the park, so it cannot tell. This has to be settled before ranked play.
+Still open: a changed client could claim animals it never photographed and so block them for others, at one camera use each. The false photo itself scores nothing.
+
+Also open: a changed client could send a nicer small copy than its camera really took. That affects light and colour points. The server never draws the park, so it cannot tell. This has to be settled before ranked play.
 
 ## Lag, measured
 

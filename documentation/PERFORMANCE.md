@@ -4,6 +4,12 @@ Target: 60 frames per second on a low-end Chromebook.
 
 **This target is not proven. SNAPSHOT has never run on a Chromebook.** Every number here comes from an Apple M2 Mac, which is many times faster. The numbers are good for comparing two builds, and for nothing else.
 
+## Version 0.6.0, 23 December 2026
+
+Desktop build, `tools/perf.sh performance`, 1366 × 768, eight players, seven ducks out of reach and a disrupted camera at the last stop: 190 FPS, slowest 1% 74 FPS, 331 draw calls, 179,100 triangles, 72 MB. With the disruption alone 196 FPS. The rings add four draw calls to the peak.
+
+The browser build starts and draws the new shaders without errors. Its speed was not measured again, because the browser window was in the background and drew only a few frames.
+
 ## Measured on 22 December 2026, version 0.5.0 (Apple M2, 8 GB)
 
 Browser build in the Claude desktop app's Chromium pane, 1366 × 768 page, `?perf=performance`. Seven other players run circles around the camera; `&alone` leaves them out:
@@ -37,7 +43,7 @@ First visit: 16.0 MB (engine 6.6 MB, game 9.4 MB). Later visits load only the pa
 
 | | Budget | Now |
 | --- | --- | --- |
-| Draw calls in the park | 350 | 327 with eight players |
+| Draw calls in the park | 350 | 331 with eight players |
 | Draw calls while editing | 250 | 194 |
 | Draw calls on the results screen | 250 | 98 |
 | Triangles | 200,000 | 179,000 |

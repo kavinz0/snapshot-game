@@ -1,6 +1,6 @@
 # Session summary
 
-Last updated 22 December 2026. Stage 4 (Multiplayer), version 0.5.0.
+Last updated 23 December 2026. Shared objectives (part A of the competition plan), version 0.6.0.
 
 ## State
 
@@ -10,9 +10,10 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 
 ## Checked
 
-- `tools/test.sh`: all 14 parts pass, 9,120 unit checks and the full 3:30 match among them. Match server: 13 of 13.
-- `node tools/net_test.mjs 1`: five copies of the game play a real 3:30 match. Same objectives, animals, phases and ranking everywhere. Late, dropped, quitting and too-late players are handled, and a second match starts clean.
+- `tools/test.sh`: all parts pass, the full 3:30 match among them. Match server: 28 of 28. The fifteen situations of the brief: [GAMEPLAY_SYSTEMS.md](GAMEPLAY_SYSTEMS.md).
+- `node tools/net_test.mjs 1`: five copies of the game play a real 3:30 match. Same objective sets, animals, captures, phases and ranking everywhere. Late, dropped, quitting and too-late players are handled, and a second match starts clean.
 - A whole online round in the browser build with three simulated players, on this computer. Joining and starting a match on the live site.
+- Speed of 0.6.0 in the browser was not measured again.
 - Lag on the live site (MULTIPLAYER.md) and speed with eight players (PERFORMANCE.md).
 
 ## Not checked
@@ -22,7 +23,7 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 - School networks. Some block WebSockets; solo rounds work without them.
 - Mouse capture in normal Chrome. The test pane refuses it, so only the fallback was seen working.
 - Sound. The files play without errors, but nobody has listened to them.
-- Whether players agree with the scores.
+- Whether players agree with the scores, whether 12 seconds feels right, and whether being disrupted is fun.
 
 ## Known problems
 
@@ -50,4 +51,6 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 
 ## Next
 
-[PLAN_COMPETITION.md](PLAN_COMPETITION.md): shared objectives and exhausted subjects, the FIELDLINK wrist device, and the new home screen. It waits for the owner's approval. After that comes Stage 5 (wildlife, weather, sound).
+1. The owner's new brief of 23 December: themed competition with community judging, startup screen, main menu and loading screen. First an audit and a plan, before any competition code.
+2. [PLAN_COMPETITION.md](PLAN_COMPETITION.md) part B, the FIELDLINK wrist device. Part C, the home screen, is replaced by the new main menu.
+3. Stage 5: wildlife, weather, sound.

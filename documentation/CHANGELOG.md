@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.0 (23 December 2026): Shared objectives
+
+Added
+- In a match, two objectives are shared by everybody and three are only yours. The three are equally hard for all
+- A photo for the shared animal objective puts that animal out of reach for 12 seconds. A thin ring and a small dial show it, and other animals of the same kind stay free
+- When two players photograph the same animal at nearly the same moment, the earlier shutter wins and the other gets the camera use back
+- Eight new objectives: close-ups and two animals in one photo
+- Five new sounds
+
+Changed
+- The player flash is now a disruption: it locks the other camera for 2 seconds instead of whitening the screen for 5. The target is then safe for 6 seconds, and the attacker waits 8
+- Old browser tabs are asked to reload before they join a match
+
+Fixed
+- A photo that the server refuses is given back instead of staying in the list
+
 ## 0.5.0 (22 December 2026): Stage 4, Multiplayer
 
 Added

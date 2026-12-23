@@ -6,7 +6,7 @@ Taken on 22 December 2026 with version 0.5.0 (Stage 4, Multiplayer), after photo
 
 Frames in `08-final` come from the browser build, the others from the desktop build at the Quality setting. Photos in the solo pictures were taken by a script that jumps to each subject, so some are framed badly and the results say "0 m on foot".
 
-| Folder | Shows | New in Stage 4 | Known visual problems |
+| Folder | Shows | New in Stage 4 and 0.6.0 | Known visual problems |
 | --- | --- | --- | --- |
 | 01-initial-state | First run of the park, first run of the editor | | All fixed since |
 | 02-layout | The park from nine places, the editor, the results | Clocks for the new timing | Dark shade on wood and stone; oily ripples close to water |
@@ -17,6 +17,6 @@ Frames in `08-final` come from the browser build, the others from the desktop bu
 | 07-performance | The developer overlay in the park and the editor | Retaken | Numbers are from an Apple M2, not a Chromebook |
 | 08-final | The browser build: title, lobby, a round with three simulated players, editor, results, ranking | Lobby, other players, ranking. The title is from the live site | Only tested in one Chromium browser |
 | 09-multiplayer | Five copies of the game in one real match: joining, lobby, other players, aiming a flash, being flashed, power-ups, waiting for the others, ranking | All of it | A name tag can overlap the edge of the screen when its player stands very close |
-| competitive-photography | `00-before-*`: how objectives, aiming, being flashed and the title look before the [planned changes](../PLAN_COMPETITION.md) | | |
+| competitive-photography | `00-before-*`: before the change (0.5.0). `01`, `06`, `07`, `12`: a real match between five copies of the game (0.6.0). The others: one copy of the game in which a script plays the server's messages, to catch each state | All but `00` | The five players are scripts, so the ranking shows missed photos. The reflection of the sky on the water is oily |
 
 Compared with the target pictures: [picture 13](../DESIGN.md#compared-with-target-picture-13), [picture 14](../DESIGN.md#compared-with-target-picture-14). There is no target picture for the results. The target pictures are other people's work, so they are not in this repository.

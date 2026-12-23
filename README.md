@@ -14,7 +14,7 @@ SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, ma
 
 ## Status
 
-Stages 1 to 4 of 7 work: 90 seconds of photography, 120 seconds of editing, then scores, alone or online for two to eight players, with six power-ups and a flash to dazzle rivals. Ranked play, weather and progression do not exist yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
+Stages 1 to 4 of 7 and shared objectives work: 90 seconds of photography, 120 seconds of editing, then scores, alone or online for two to eight players, with six power-ups and contested animals and a way to disrupt rivals. Ranked play, weather and progression do not exist yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
 
 It has not been tested on a real Chromebook.
 
@@ -42,7 +42,7 @@ On your computer you need [Godot 4.7.2](https://godotengine.org/download) (stand
 | R | Autofocus; hold and move the mouse to focus by hand |
 | F, G, X | Flash, grid, reset lens |
 | 1, 2 | Use a power-up you carry |
-| T | Aim the flash at another player, then left click |
+| T | Aim at another player, then left click to disrupt their camera |
 | Tab | Photos so far |
 | Esc | Pause and settings |
 

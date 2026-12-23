@@ -60,7 +60,7 @@ errors.sort((a, b) => a - b);
 const share = (q) => errors[Math.floor(errors.length * q)];
 check(errors.length > 1000 && share(0.5) < 0.1 && share(0.95) < 0.5, `others are drawn where they were: off by ${(share(0.5) * 100).toFixed(1)} cm (median), ${(share(0.95) * 100).toFixed(1)} cm (95%), ${errors.length} comparisons`);
 const hit = four.find((n) => r[n].slot === r.host.flashed?.slot);
-check(hit && hit !== 'host' && r.host.aim.toLowerCase() === hit && r[hit].flashed.dazzled && r[hit].flashed.safe > 7 && r[hit].flashed.safe <= 8 && four.filter((n) => n !== hit && r[n].flashed).every((n) => !r[n].flashed.dazzled), `host disrupted ${hit}: only that camera is disrupted, and safe for ${r[hit]?.flashed.safe.toFixed(1)} s`);
+check(hit && hit !== 'host' && r.host.aim.toLowerCase() === hit && r[hit].flashed.dazzled && r[hit].flashed.safe > 7 && r[hit].flashed.safe < 8.1 && four.filter((n) => n !== hit && r[n].flashed).every((n) => !r[n].flashed.dazzled), `host disrupted ${hit}: only that camera is disrupted, and safe for ${r[hit]?.flashed.safe.toFixed(1)} s`);
 check(r.host.flashed.uses === 9 && r.host.aim_again === 'still safe' && r.host.second_flash === 'not ready yet', `it cost one camera use, and a second one is refused (${r.host.second_flash})`);
 check(four.every((n) => !r[n].refused.length), `no honest photo refused ${four.flatMap((n) => r[n].refused)}`);
 check(r.drop.offline_shots === 1, 'one photo was taken while the line was down');

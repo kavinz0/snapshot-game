@@ -1,5 +1,7 @@
 # Plan: competition, FIELDLINK and the home screen
 
+**Status, 23 December 2026: part A is done (0.6.0). Part B waits. Part C is replaced by a newer brief for the main menu.**
+
 Written 22 December 2026 against version 0.5.0. **Status: waiting for the owner's approval. Nothing in here is built yet.**
 
 The owner's full brief and the ten reference pictures are kept outside the repository, because the pictures are other people's work. This file is what we build from.

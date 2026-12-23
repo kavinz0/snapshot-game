@@ -29,8 +29,10 @@ Typeface: Inter, one variable font file cut down to 122 KB.
 - Reduced motion turns off the screen's movement but keeps every message.
 
 - Online screens use the same panels. A player's colour is a dot beside the name, never the name alone.
-- The viewfinder shows exactly what the photo will show. Other players, names and power-ups disappear from it, except in the flash mode, which has its own amber frame.
-- A flash from another player rises once and fades once. No flicker, and a softer version in the settings.
+- The viewfinder shows exactly what the photo will show. Other players, names and power-ups disappear from it, except when aiming at a player, which has its own amber frame.
+- A disruption hides only the picture in the viewfinder. It rises once and fades once, without flicker, and there is a softer version in the settings.
+- Something out of reach is shown where it stands: a thin ring, never a large grey area or an effect over the whole screen. The number appears only for whoever is near.
+- Shared things are ice blue with two people beside them, your own have one person. The icon carries the meaning, the colour only helps.
 
 ## Compared with target picture 13
 
