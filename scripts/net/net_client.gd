@@ -16,6 +16,7 @@ signal closed(why: String) ## for good; a short drop only changes `online`
 const PROTOCOL := 3
 const PING_EVERY := 3.0
 const SILENT := 10.0
+const REFUSED := 4000 ## the code with which the server closes after a "no"
 const TRIES := 12 ## with growing pauses, about a minute and a half
 const KNOCKS := 36 ## for a room that has to exist
 const LOOKS := 6 ## for a public match with a free place, before opening one
@@ -200,7 +201,12 @@ func _process(_delta: float) -> void:
 				_socket.close(-1)
 				_lost()
 		WebSocketPeer.STATE_CLOSED:
-			_lost()
+			# A server that says no hangs up at once. Both can arrive between two frames, in a browser
+			# they usually do, and then only the reason for closing is left to read.
+			if _socket.get_close_code() == REFUSED:
+				_hear({"t": "no", "why": _socket.get_close_reason()})
+			else:
+				_lost()
 		WebSocketPeer.STATE_CONNECTING:
 			if _local() - _heard > SILENT:
 				_lost()

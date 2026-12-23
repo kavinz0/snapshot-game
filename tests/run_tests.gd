@@ -1,5 +1,6 @@
 extends Node
 ## Headless unit tests: tools/gd.sh 60 --headless res://tests/run_tests.tscn
+## Only some of them, by a part of the name: ... res://tests/run_tests.tscn -- only=flowers
 
 var _failed := 0
 var _checks := 0
@@ -7,8 +8,11 @@ var _checks := 0
 
 func _ready() -> void:
 	Settings.use_scratch()
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		only = a.trim_prefix("only=") if a.begins_with("only=") else only
 	for m in get_method_list():
-		if (m.name as String).begins_with("test_"):
+		if (m.name as String).begins_with("test_") and (only == "" or only in m.name):
 			var before := _failed
 			call(m.name)
 			print("%s %s" % ["ok  " if _failed == before else "FAIL", m.name])
@@ -714,6 +718,48 @@ func test_something_close_in_front() -> void:
 	check(_told(R, eye, at, Vector3.ONE, no_water, [{"kind": "butterfly", "coverage": 0.01}]) != "", "nor is something tiny")
 	check(_told(R, eye, at, Vector3.ONE, no_water, [{"clear": 0.17}]) != "", "nor flowers behind a hill")
 	check(_told(R, eye, at, Vector3.ONE, with.call([], [0.5, 0.0, -3.0, 0.65])) != "", "nor a rock below the edge of the picture")
+
+
+## A server that says something and hangs up at once. In a browser both arrive between two frames.
+func _last_words(words: Dictionary, room: String) -> NetClient:
+	var listener := TCPServer.new()
+	check(listener.listen(0, "127.0.0.1") == OK, "a port is free")
+	var client := NetClient.new()
+	client.url = "ws://127.0.0.1:%d" % listener.get_local_port()
+	client.enter(room, "Ana")
+	var server := WebSocketPeer.new()
+	var greeted := false
+	for i in 400:
+		if listener.is_connection_available():
+			server.accept_stream(listener.take_connection())
+		server.poll()
+		if server.get_available_packet_count() > 0:
+			server.send_text(JSON.stringify(words))
+			server.close(4000, words.why)
+			greeted = true
+			break
+		client._process(0.0)
+		OS.delay_msec(2)
+	check(greeted, "the client said hello")
+	for i in 20: # the client draws a slow frame meanwhile
+		server.poll()
+		OS.delay_msec(2)
+	client.set_meta("said", "")
+	client.closed.connect(func(why: String) -> void: client.set_meta("said", why))
+	client._process(0.0)
+	listener.stop()
+	return client
+
+
+func test_the_last_words_of_the_server_are_heard() -> void:
+	var c := _last_words({"t": "no", "why": "old"}, "ABCD")
+	check(c.get_meta("said") == "There is a newer version. Reload the page.", "an old game is told to reload: \"%s\"" % c.get_meta("said"))
+	check(not c.is_trying(), "and stops knocking")
+	c.free()
+	c = _last_words({"t": "no", "why": "room"}, "*")
+	check(c.get_meta("said") == "" and c.is_trying(), "no public match yet is no reason to give up")
+	check(c._knocks == 1 and c._tries == 0, "it counts as an answer, not as a lost line: %d knocks, %d lost" % [c._knocks, c._tries])
+	c.free()
 
 
 func test_wildlife_is_deterministic_and_in_place() -> void:
