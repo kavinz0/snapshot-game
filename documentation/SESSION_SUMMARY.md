@@ -6,6 +6,8 @@ Last updated 22 December 2026. Stage 1 (Foundation).
 
 A full solo round works on the desktop and in a browser: title, countdown, 30 seconds of photography, review of five photos.
 
+Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds finished milestones, `development` is for daily work.
+
 ## Checked
 
 - `tools/test.sh`: all pass. 757 unit checks, 23 movement checks, 10 of 10 bot rounds.

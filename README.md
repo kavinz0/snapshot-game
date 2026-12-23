@@ -12,7 +12,7 @@ Stage 1 of 7 (Foundation) works, solo only. There is no editing screen, scoring,
 
 It has not been tested on a real Chromebook.
 
-Repository: not on GitHub yet.
+Repository: https://github.com/kavinz0/snapshot-game
 
 ## Play it
 
@@ -43,6 +43,8 @@ Then open http://localhost:8061.
 | F, G, X | Flash, grid, reset lens |
 | Tab | Photos so far |
 | Esc | Pause and settings |
+
+On a trackpad: V raises the camera, Enter takes the photo, and - and = zoom.
 
 Browsers reserve Ctrl+W for closing the tab, so crouch is C there.
 

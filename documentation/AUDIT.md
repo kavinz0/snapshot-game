@@ -12,7 +12,7 @@ feature tables) and all 14 supplied reference images. Anything not verified says
 | Export templates | Missing. Installed only the web ones (41 MB of the 1.28 GB pack) because the disk has about 2.5 GB free. |
 | Target platform | Chrome on ChromeOS, through a web page |
 | Renderer | Compatibility (WebGL 2.0). It is the only renderer Godot can use in a browser. |
-| GitHub | `git` works. `gh` is not installed and no GitHub sign-in was available to create the repository. |
+| GitHub | `git` works. `gh` is not installed and no GitHub sign-in was available at the time. The repository was created later the same day. |
 | Missing functionality | Everything in the spec; section 12 orders it. |
 
 ## Conflicts between the spec and the platform
@@ -77,7 +77,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md).
 ## 13. Testing strategy
 
 - `tests/run_tests.gd`: headless unit tests for rules, framing maths, objective fairness, wildlife determinism.
-- `scenes/dev/perf_test.tscn`: fixed camera flight that prints a JSON report, runs in the browser with `?perf`.
+- `scripts/dev/perf_test.gd`: fixed camera path that prints a JSON report, runs in the browser with `?perf`.
 - `scripts/dev/screenshot_driver.gd`: plays a scripted round and saves real frames.
 - Every stage is exported and played in Chrome, not only in the editor.
 
