@@ -4,44 +4,45 @@ Target: 60 frames per second on a low-end Chromebook.
 
 **This target is not proven. SNAPSHOT has never run on a Chromebook.** Every number here comes from an Apple M2 Mac, which is many times faster. The numbers are good for comparing two builds, and for nothing else.
 
-## Measured on 22 December 2026, version 0.3.0 (Apple M2, 8 GB)
+## Measured on 22 December 2026, version 0.5.0 (Apple M2, 8 GB)
 
-Browser build in the Claude desktop app's Chromium pane, 1366 × 641 page, `?perf=performance`:
+Browser build in the Claude desktop app's Chromium pane, 1366 × 768 page, `?perf=performance`. Seven other players run circles around the camera; `&alone` leaves them out:
 
-| | Average | Slowest 1% | Worst frame |
-| --- | --- | --- | --- |
-| Park | 60.0 FPS (screen limit) | 56.3 FPS | 18.0 ms |
-| Pressing the shutter | | | 18 to 20 ms |
-| Editing, moving sliders without a pause | 60.0 FPS | 56.5 FPS | 17.7 ms |
-| Editing, switching photos and presets | 60.0 FPS | 56.2 FPS | 17.8 ms |
-| Results, counting up | 60.0 FPS | 45.2 FPS | 25.3 ms |
+| | Eight players | Alone |
+| --- | --- | --- |
+| Park, average | 60.0 FPS (screen limit) | 60.0 FPS (screen limit) |
+| Park, slowest 1% | 56.0 FPS | 53.0 FPS |
+| Park, worst frame | 17.9 ms | 21.5 ms |
+| Pressing the shutter, worst frame | 37.5 ms | 29.3 ms |
+| Editing, moving sliders without a pause, worst frame | 17.7 ms | 18.1 ms |
+| Editing, switching photos and presets, worst frame | 21.2 ms | 35.2 ms |
+| Results, counting up, worst frame | 39.1 ms | 43.3 ms |
 
-Two earlier runs of nearly the same build had single frames of up to 32 ms at the shutter and 27 ms while moving sliders, so expect some spread.
+One run each. The differences between the columns are ordinary spread, not a gain from having company. The first photo of a round and the moment the results open can each drop a frame or two.
 
-Scoring all five photos takes about 65 ms in the browser and about 41 ms on the desktop. It is spread over the 1.1 seconds of the "Submitted" message, at most 8 ms per frame. That leaves room for a device about eight times slower before the results open late.
+Desktop build, `tools/perf.sh performance`, 1366 × 768 window, no frame limit:
 
-Desktop build, `tools/perf.sh`, 1366 × 768 window, no frame limit:
+| | Park FPS | Slowest 1% | Peak draw calls | Peak triangles | Video memory |
+| --- | --- | --- | --- | --- | --- |
+| Eight players | 186 | 73 | 327 | 179,100 | 72 MB |
+| Alone | 199 | 72 | 319 | 173,300 | 71 MB |
 
-| Profile | 3D size | Park FPS | Slowest 1% | Editing FPS | Slowest 1% | Peak draw calls | Peak triangles | Video memory |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Performance | 853 × 480 | 218 | 77 | 201 to 215 | 72 to 75 | 315 | 173,000 | 70 MB |
-| Balanced (0.2.0) | 1024 × 576 | 183 | 76 | 229 to 244 | 81 | 341 | 228,000 | 74 MB |
-| Quality (0.1.0) | 1366 × 768 | 115 | 53 | not measured | | 439 | 367,000 | 88 MB |
+Earlier, for comparison: Balanced 183 FPS, 341 draw calls, 228,000 triangles (0.2.0). Quality 115 FPS, 439 draw calls, 367,000 triangles (0.1.0).
 
 Frame rates on this Mac moved by a third between identical runs, because the chip changes its own speed and macOS limits windows. Treat draw calls, triangles and memory as the reliable columns.
 
-Download size: 18.7 MB compressed (engine 9.6 MB, game 9.0 MB).
+First visit: 16.0 MB (engine 6.6 MB, game 9.4 MB). Later visits load only the page until the next version.
 
 ## Budgets for the Performance profile
 
 | | Budget | Now |
 | --- | --- | --- |
-| Draw calls in the park | 350 | 319 |
+| Draw calls in the park | 350 | 327 with eight players |
 | Draw calls while editing | 250 | 194 |
 | Draw calls on the results screen | 250 | 98 |
 | Triangles | 200,000 | 179,000 |
-| Video memory | 120 MB | 70 MB (106 MB in the browser on a high-resolution screen) |
-| Download | 25 MB | 18.7 MB |
+| Video memory | 120 MB | 72 MB (115 MB in the browser on a high-resolution screen) |
+| Download | 25 MB | 16.0 MB |
 
 The budgets are estimates. Change them after the first real Chromebook test.
 

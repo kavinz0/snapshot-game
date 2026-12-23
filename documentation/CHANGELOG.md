@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.5.0 (22 December 2026): Stage 4, Multiplayer
+
+Added
+- Online matches for two to eight players: quick match, private match with a four-letter code, invite link
+- Lobby with names, a small picture of every player's photographer, ready states, host, map, match mode and countdown
+- Everybody runs through the same park with the same objectives and the same animals
+- Ranking with all photos of all players, and the way back to the lobby for the next match
+- Flash another player: a separate camera mode, costs one use, five seconds, then the target is safe for a while. A softer version in the settings
+- Six power-ups, in fixed places and the same for everyone
+- Lost connections come back by themselves, and photos taken meanwhile still count
+- Every device counts everybody's points, and the server takes the result most agree on
+- Tests with five real copies of the game in one match
+
+Changed
+- The keys 1 and 2 use power-ups in the park, T aims at a player. All three can be changed
+- The settings are arranged in two columns, because the list had outgrown small windows
+
+Not included yet
+- Wildlife Whisperer and Lucky Moment. Both change how animals behave for everybody, so they come with wildlife behaviour in Stage 5
+- Ranked play. The tiers and their times are in the match configuration, closed
+
+## 0.4.0 (22 December 2026): New match times, website
+
+Changed
+- A match is now 90 seconds of photography and 120 seconds of editing
+- All times and difficulty values live in one file, `data/match_modes.json`
+- The clocks count in minutes, and their colours, sounds and pulses follow the new lengths
+- Objectives lie a little further apart, to fit the longer round
+
+Added
+- The game is a website: https://play-snapshot.vercel.app
+- Compressed downloads with a progress bar, about 16 MB on the first visit
+
 ## 0.3.0 (22 December 2026): Stage 3, Scoring
 
 Added

@@ -1,32 +1,105 @@
-# Multiplayer plan
+# Multiplayer
 
-Nothing here is built yet. Stage 4 builds it. This file records the choices the earlier stages already make for it.
+Two to eight players run through the same park at the same time, get the same five objectives and are ranked together. Play it at https://play-snapshot.vercel.app.
 
-## Shape
+## Parts
 
-- Browsers can only be clients, so matches need a hosted server. It runs the same Godot project without graphics and talks over WebSocket (`wss://`).
-- 2 to 8 players per match. The server owns the clock, objectives, camera uses, photo checks, disruptions and scores.
-- Players send movement 15 times a second. Everyone else is drawn slightly in the past, between two known positions.
+| Part | File | Job |
+| --- | --- | --- |
+| Room | `web/match/room.mjs` | One match: players, clock, phases, camera uses, flashes, ranking. No network code, so tests run whole matches in a moment |
+| Connections | `web/match/hub.mjs` | Room codes, joining, message limits |
+| On Vercel | `web/api/play.js` | Puts the two behind `wss://<site>/api/play` |
+| On a computer | `web/serve.mjs` | The same server plus the website: `node web/serve.mjs 8061` |
+| Client | `scripts/net/net_client.gd` | Keeps the connection and the clock. Knows messages, not the game |
+| Match | `scripts/net/online_match.gd` | Starts rounds, sends moves, photos and edits, counts everybody's points |
+| Others | `scripts/net/remote_player.gd` | Draws one other player, one draw call each |
+| Screens | `scripts/ui/lobby_screen.gd`, `match_board.gd` | Lobby and ranking |
 
-## What the server checks for each photo
+The server is plain JavaScript and never loads the game. It reads the same `data/match_modes.json`, so timing has one source.
 
-The client sends position, direction, zoom, focus and match time. The server then:
+## Timing
 
-1. Checks the time is inside the round and the position is reachable from the last one.
-2. Takes one camera use.
-3. Moves the animals to that moment (their position is a formula of the clock).
-4. Runs the same `SubjectFinder` and `Objective` code and answers.
+Every match is 3 s of countdown, 90 s of photography and 120 s of editing. The server picks one start time and sends it to everybody. Each game then works out every phase from its copy of the server's clock, so nothing drifts and no phase can be repeated or skipped:
 
-Pictures are not needed for this.
+- The client asks for the time five times when it joins and every 3 s after that. It trusts the quickest answer.
+- Phases only move forward. A browser tab that was asleep jumps to the right moment when it wakes.
+- At zero the client submits by itself. The server takes the last edits it received 1.5 s after zero, even from someone who is gone.
 
-## What the server does for the score
+## A match
 
-`scripts/scoring/` needs no screen and no graphics card, so the server can run it as it is. For each photo it needs the edit (a short list of numbers) and the 128 × 72 copy, about 27 KB.
+1. **Lobby.** Quick match, a new private match, or a friend's four-letter code. An invite link carries the code. It starts when everybody is ready, when the host presses Start now, or in a quick match after 20 s.
+2. **Photography.** Ten positions a second, 13 bytes each. Others are drawn a quarter of a second in the past, between two known positions, so uneven arrival does not show.
+3. **Each photo** sends its time, position, direction, zoom and focus, and a 128 × 72 copy. The server checks the time, the number of uses, the pace and the distance from the last known position.
+4. **Editing.** Edits are short lists of numbers, saved on the server every 2 s. Small copies of the photos go out now, when nobody is running.
+5. **Points.** When everybody is done, all games get all photos and edits, put the animals back to the moment of each photo and count everybody's points with the same rules as a solo round. The server takes the result that most of them agree on.
 
-One gap is left: that small copy comes from the player's device, so a changed client could send a nicer one. It decides light and colour, not the subject, focus or objective. Stage 4 has to pick an answer: accept it for casual play, compare copies with a render on the server, or limit ranked play to checked clients.
+## Late, dropped and gone
 
-Equal totals are separated by the unrounded score (`RoundScore.exact`).
+| What happens | What the game does |
+| --- | --- |
+| Joining in the first 15 s of photography | You play, with the time that is left |
+| Joining later | You wait in the lobby and see when the next match starts |
+| The line drops | You keep playing. The game comes back by itself, and photos taken meanwhile still count |
+| You close the game | Your photos and last saved edits still count. Nobody waits for you once the time is up |
+| The host leaves | Somebody else becomes host |
+| The server never comes back | You finish the round alone and see your own result |
 
-## Decision needed before Stage 4
+## Flashing a player
 
-Where the server runs, and what it may cost. A small always-on machine is usually a few dollars a month. A home computer is free but is only online when it is on.
+Press T with the camera, aim at a player and click. It costs one camera use.
+
+- The target's screen is overexposed and clears over 5 s. They can still move, and the clock and objectives stay readable.
+- You see where they are for those 5 s, through walls.
+- Nobody can flash them again for another 12 s. Their name says "safe", and they see the time that is left.
+- It is a separate mode with an amber frame, so photographing a duck can never flash somebody.
+- It needs a clear line and at most 30 m. The server checks range, uses and safety itself.
+- "Softer player flashes" in Settings keeps the screen below a third of that brightness. Reduced motion does the same. Both versions rise once and fade once, without flicker.
+
+## Fairness
+
+- Same seed, same objectives, same animals at the same second, same power-ups in the same places.
+- Taking a power-up takes it from nobody else, so a faster connection is no advantage.
+- Other players never appear in photos or in the photo viewfinder, so nobody can block a shot.
+- No client reports its own points alone. A changed client is outvoted from three players on. With two players who disagree, the lower result stands and is marked with a star.
+
+Still open: a changed client could send a nicer small copy than its camera really took. That affects light and colour points. The server never draws the park, so it cannot tell. This has to be settled before ranked play.
+
+## Lag, measured
+
+Against the real site, 22 December 2026, from one home connection in the western United States:
+
+| | Eight players in one match, 22 s |
+| --- | --- |
+| Round trip | median 28 ms, 95% under 86 ms, worst 111 ms |
+| Age of a movement when it arrives | median 60 ms, 95% under 126 ms, worst 259 ms |
+| Data received by each player | 1.6 kB a second |
+| Connections lost | 0 |
+
+What a player sees, from five copies of the game on one computer at real speed: others are drawn 0.5 cm (median) and 11 cm (95%) from where they were, phases start within 7 ms of each other, and no honest photo was refused.
+
+Joining took 0.9 s (median). With four matches opened at once, Vercel put each on a different copy of the server, and the unluckiest player needed 23 tries and 6.3 s to find their friends.
+
+A browser stops a page that is not visible. After 15 s without a sign of life the server marks that player as away. When the page is shown again the game reconnects by itself with the right clock. This was seen twice in one test match.
+
+Not measured: school networks, slow Wi-Fi, players far from San Francisco, and more than 16 players at once.
+
+## One room, several servers
+
+Vercel runs several copies of the server when many people connect, and a room lives in the memory of one copy. A player who reaches a copy without their room knocks again until they reach the right one. That works, but gets slower the more copies there are, and a quick match may miss an open room on another copy.
+
+The lasting fix is a small shared store (Redis) where copies look each other's rooms up. Vercel offers one with a free plan. It needs the owner's yes, because it creates another account.
+
+Two more limits of the free plan: a connection is cut after 300 s, which the game bridges by itself, and heavy use would pause the site until the next month.
+
+## Ranked play
+
+Not built, on purpose. `match_modes.json` already holds the six proposed tiers and their times, all closed. Neither the game nor the server lets anyone start one. See [SPEC.md](SPEC.md).
+
+## Testing
+
+| Command | What it does |
+| --- | --- |
+| `cd web && npm test` | Whole matches in the room code, on a clock the test moves |
+| `node tools/net_test.mjs 4` | Five real copies of the game play one match at four times speed, about a minute. One loses the line, one quits, one is late, one is too late. `1` plays it in real time |
+| `node tools/net_load.mjs wss://… 8 20` | Simulated players against any server: lag, loss, data |
+| `tools/shots_online.sh out` | Five windows play a real match and it is photographed |

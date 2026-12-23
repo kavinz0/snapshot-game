@@ -1,8 +1,10 @@
 # SNAPSHOT
 
-Thirty seconds. Five photographs. One park.
+Ninety seconds. Five photographs. One park.
 
-SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, made with Godot 4.7. You run through a park at golden hour, find five subjects, and photograph each one before the clock ends. You have ten camera uses. Then you have thirty more seconds to edit all five, and the game scores them.
+**Play it: https://play-snapshot.vercel.app**
+
+SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, made with Godot 4.7. You run through a park at golden hour, find five subjects, and photograph each one before the clock ends. You have ten camera uses. Then you have two minutes to edit all five, and the game scores them. Play alone, or with up to seven others in the same park.
 
 ![Lining up a photo of the dock](documentation/screenshots/03-components/camera.jpg)
 
@@ -12,7 +14,7 @@ SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, ma
 
 ## Status
 
-Stages 1 to 3 of 7 work, solo only: 30 seconds of photography, 30 seconds of editing, then scores. There is no multiplayer and there are no power-ups yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
+Stages 1 to 4 of 7 work: 90 seconds of photography, 120 seconds of editing, then scores, alone or online for two to eight players, with six power-ups and a flash to dazzle rivals. Ranked play, weather and progression do not exist yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
 
 It has not been tested on a real Chromebook.
 
@@ -20,17 +22,11 @@ Repository: https://github.com/kavinz0/snapshot-game
 
 ## Play it
 
-You need [Godot 4.7.2](https://godotengine.org/download) (standard version). Open `project.godot` and press F5, or build for the browser:
+In a browser: https://play-snapshot.vercel.app. The first visit loads about 16 MB, later visits almost nothing.
 
-```bash
-tools/export_web.sh
-```
+To play with friends, choose Play online, then New private match, and send them the invite or the four letters.
 
-```bash
-python3 -m http.server 8061 --bind 127.0.0.1 --directory build/web
-```
-
-Then open http://localhost:8061.
+On your computer you need [Godot 4.7.2](https://godotengine.org/download) (standard version). Open `project.godot` and press F5. [DEVELOPMENT.md](documentation/DEVELOPMENT.md) shows how to build and serve the browser version yourself.
 
 ## Controls
 
@@ -45,6 +41,8 @@ Then open http://localhost:8061.
 | Wheel | Zoom |
 | R | Autofocus; hold and move the mouse to focus by hand |
 | F, G, X | Flash, grid, reset lens |
+| 1, 2 | Use a power-up you carry |
+| T | Aim the flash at another player, then left click |
 | Tab | Photos so far |
 | Esc | Pause and settings |
 
@@ -71,6 +69,19 @@ Change any key in Settings, under "Change keys". Make your own three presets fro
 
 Browsers reserve Ctrl+W for closing the tab, so crouch is C there.
 
+## Power-ups
+
+Six lie beside the paths, in the same places every round and the same for every player. Walk over one to take it; carry two at most. None gives points, and what is left ends with the photography.
+
+| Power-up | What it does |
+| --- | --- |
+| Golden Lens | Focus locks three times as fast, 20 s |
+| Focus Battery | Quicker zoom, and focus follows your subject, 20 s |
+| Speed Burst | Run a third faster, 7 s |
+| Prism Filter | Photos start with the Prism look in the editor, 20 s. You can change or reset it |
+| Subject Compass | Points to the nearest open objective, 20 s |
+| Time Fragment | Three more seconds of photography, taken from your editing |
+
 ## How points work
 
 | Per photo | Points | What counts |
@@ -92,7 +103,7 @@ Browsers reserve Ctrl+W for closing the tab, so crouch is C there.
 - [ARCHITECTURE.md](documentation/ARCHITECTURE.md): how the pieces fit together
 - [DEVELOPMENT.md](documentation/DEVELOPMENT.md): commands, tests, how to change the park
 - [PERFORMANCE.md](documentation/PERFORMANCE.md): budgets, measurements and what they do not prove
-- [MULTIPLAYER.md](documentation/MULTIPLAYER.md): the plan for Stage 4
+- [MULTIPLAYER.md](documentation/MULTIPLAYER.md): how matches, lag and disconnects are handled
 - [DESIGN.md](documentation/DESIGN.md): colours, type and interface rules
 - [SPEC.md](documentation/SPEC.md): the game brief, condensed
 - [AUDIT.md](documentation/AUDIT.md): what was checked before the first line of code

@@ -1,5 +1,7 @@
 # Project audit and implementation plan
 
+> Written before the first line of code and kept as it was. Match times are now 90 s and 120 s ([SPEC.md](SPEC.md)), and the match server became a small JavaScript program instead of a Godot one ([MULTIPLAYER.md](MULTIPLAYER.md)).
+
 Date: 2026-12-22. Method: inspected this Mac, the Godot 4.7 docs (web export, renderer
 feature tables) and all 14 supplied reference images. Anything not verified says so.
 

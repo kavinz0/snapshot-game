@@ -1,8 +1,8 @@
 # Game brief (condensed)
 
-Condensed from the original brief on 22 December 2026. The brief wins if the two disagree.
+Condensed from the original brief on 22 December 2026, with the timing update of the same day. The brief wins if the two disagree.
 
-**The game.** Competitive multiplayer photography speedrun for browsers, low-end Chromebooks first. 2 to 8 players. 30 seconds of photography, then a separate 30 seconds of editing. Five required photos, ten camera uses, no refills. An incomplete objective scores zero for that objective. First person; other players are seen in third person.
+**The game.** Competitive multiplayer photography speedrun for browsers, low-end Chromebooks first. 2 to 8 players. 90 seconds of photography, then a separate 120 seconds of editing: 3:30 in all. At zero everything is submitted and locked. Five required photos, ten camera uses, no refills. An incomplete objective scores zero for that objective. First person; other players are seen in third person.
 
 **Movement.** WASD, Shift sprint, Space jump or vault, Ctrl crouch, Ctrl while sprinting slides, E interact, Q ping, Tab photo inventory, Esc pause, M map. Arcade feel, no stamina bar, mild head bob, shortcuts.
 
@@ -15,6 +15,8 @@ Condensed from the original brief on 22 December 2026. The brief wins if the two
 **Scoring.** Deterministic and decided by the server. Per photo, 100 points: composition 25, lighting 20, colour grading 20, technical 15, creative editing 10, objective 10. Small capped time bonus. Explain the score. Extreme sliders must not win; light edits can score high. AI is secondary at most.
 
 **Power-ups.** Golden Lens, Wildlife Whisperer, Speed Burst, Prism Filter, Subject Compass, Focus Battery, Lucky Moment, Time Fragment (casual only). Carry two at most, fixed spawn points, never direct points.
+
+**Ranked (later, needs separate approval).** Same rules, harder rounds, identical timers for everyone in a match, no advantage for a higher rank. Proposed times, never treated as balanced: Bronze 90/120, Silver 80/110, Gold 70/100, Platinum 60/90, Diamond 50/80, Elite 40/70. Difficulty may change subject distance, movement, objective complexity, composition, surroundings and how predictable animals are, and has to reward skill, not luck. All numbers live in `data/match_modes.json`.
 
 **World.** Evergreen Park, about 250 m, 5 to 7 landmarks, 3 to 4 zones. Weather: sunny, overcast, rain, fog, sunset, wind. Ducks, squirrels, birds, butterflies, deer. Later maps: Coastal Bay, Autumn Valley, Sakura Gardens, Alpine Reserve, Glasshouse.
 

@@ -24,13 +24,16 @@ tools/bake  ->  assets/parks/evergreen/*.res  ->  EvergreenPark  ->  the running
 | Part | File | Job |
 | --- | --- | --- |
 | Wiring | `scripts/main.gd` | Decides who talks to whom. No rules here |
-| Clock | `match/match_director.gd` | Phases end at a time, not after a number of frames |
+| Timing | `data/match_modes.json`, `match/match_config.gd` | The only place for match times, tiers and difficulty |
+| Clock | `match/match_director.gd` | Phases end at a time, not after a number of frames. Online it follows the server's clock |
 | Round | `match/photo_round.gd`, `round_rules.gd` | Camera uses, which photo fills which objective |
 | Player | `player/player_controller.gd` | Run, slide, vault, climb out of water |
 | Camera | `photography/handheld_camera.gd` | Raise, zoom, focus, flash, grid |
 | Seeing | `photography/framing.gd`, `subject_finder.gd` | What is in the photo, how big, how sharp, hidden or not |
 | Objectives | `photography/objective.gd`, `objective_generator.gd` | Whether a photo counts; picks five fair ones |
 | Photos | `photography/photo_capture.gd` | Draws one 960 × 540 frame when the shutter fires |
+| Power-ups | `powerups/power_ups.gd` | Where they lie, what is carried, what each changes |
+| Online | `scripts/net/`, `web/match/` | See [MULTIPLAYER.md](MULTIPLAYER.md) |
 | Animals | `scripts/wildlife/` | Position is a formula of the match clock |
 | Screens | `scripts/ui/` | Built from `ui_kit.gd` |
 
@@ -49,7 +52,7 @@ Photo (picture + facts)  +  PhotoEdit (numbers)  ->  develop.gdshader  ->  previ
 | Screen | `ui/editor/edit_screen.gd` | Layout, keys, messages. Also the preset editor |
 | Parts | `ui/editor/` | Preview, slider, clock, photo card, side panel, all-photos view |
 
-- **The picture is never changed.** An edit is a short list of numbers beside it. Undo, before and after, copy and paste all follow from that, and Stage 4 only has to send the numbers.
+- **The picture is never changed.** An edit is a short list of numbers beside it. Undo, before and after, copy and paste all follow from that, and online play only has to send the numbers.
 - **One shader draws every version of a photo**, so a preset card always matches what the preset does.
 - **A new adjustment** needs one line in `PhotoEdit.ADJUSTMENTS`, one uniform in the shader and one icon. The slider, undo, presets, copy and paste, and the results pick it up. `PhotoReader` needs the same line of maths, or the shader test fails. Curves, colour ranges and masks hold more than one number, so they also need their own control.
 - **Presets and paste carry the ten adjustments, not crop or rotation.** A crop fits one photo.
@@ -70,7 +73,7 @@ small copy (128 x 72) + PhotoEdit  ->  PhotoReader  ->  PhotoScore  ->  RoundSco
 | Results | `ui/results/results_screen.gd`, `category_row.gd` | Shows it. Contains no rules |
 | Preview | `ui/editor/score_preview.gd` | Stars and one tip while editing |
 
-- **No screen code and no graphics card.** A server without either can run all of `scripts/scoring/`. In solo play the player's own device does the counting, so solo scores can be faked. That matters only once others see them, in Stage 4.
+- **No screen code and no graphics card.** In solo play the player's own device does the counting, so solo scores can be faked. Online, every device counts everybody's points and the server takes the result most agree on.
 - **Two kinds of evidence.** Where the subject is, how sharp and how covered comes from the capture's geometry. Light and colour come from the picture. Neither guesses what is in the image.
 - **The shader and the reader must agree.** `tests/shader_test.gd` compares them for nine edits. The largest gap is 0.009 on a scale of 0 to 1.
 - **Counting is split over frames.** It runs while the "Submitted" message is up, at most 8 ms per frame.
@@ -81,8 +84,8 @@ small copy (128 x 72) + PhotoEdit  ->  PhotoReader  ->  PhotoScore  ->  RoundSco
 
 ## Decisions that later stages rely on
 
-- **Whether a photo meets its objective is judged by geometry, not by looking at pixels.** The same position, zoom and clock always give the same answer. A server can repeat the check without a graphics card.
+- **Whether a photo meets its objective is judged by geometry, not by looking at pixels.** The same position, zoom and clock always give the same answer. Every other device repeats the check, even while its park is switched off.
 - **Photos are the same on every device.** They are always drawn at 960 × 540 with the same blur, whatever the graphics setting.
 - **Animals need no network traffic.** Every player works out the same position from the same clock.
 - **Subjects have a photo range** (`PhotoSubject.photo_range()`: 8 m plus 2.5 × size). Before this rule, a test bot finished whole rounds from the start line using zoom.
-- **Objectives are fair by construction.** Each set covers at least two zones, repeats nothing, and has a shortest route of 122 m or less.
+- **Objectives are fair by construction.** Each set covers at least two zones, repeats nothing, and has a shortest route between 80 m and 200 m. Both come from `match_modes.json`.

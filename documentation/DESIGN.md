@@ -28,6 +28,10 @@ Typeface: Inter, one variable font file cut down to 122 KB.
 - A control that cannot be used is dimmed. It does not disappear.
 - Reduced motion turns off the screen's movement but keeps every message.
 
+- Online screens use the same panels. A player's colour is a dot beside the name, never the name alone.
+- The viewfinder shows exactly what the photo will show. Other players, names and power-ups disappear from it, except in the flash mode, which has its own amber frame.
+- A flash from another player rises once and fades once. No flicker, and a softer version in the settings.
+
 ## Compared with target picture 13
 
 Same: golden light over a lake, gazebo, dock, arched bridge, pines, flowers; HUD layout, corner frame, focus panel, shutter button, thumbnail.
@@ -45,7 +49,7 @@ Different, on purpose:
 - **The photos are of our park**, which is stylised. This is the largest visible difference.
 - **Undo, redo and Paste are visible.** The picture shows Copy but no way to paste.
 - **Cards carry their number key**, so keyboard players do not need a list.
-- **The clock bar empties honestly.** The picture shows 24 of 30 seconds with the bar at about a third.
+- **The clock bar empties honestly.** The picture shows 24 of 30 seconds with the bar at about a third. Our clock counts from 2:00.
 - **Sharpness and Grain start at the left**, because they have no negative side. The picture puts them mid-track.
 - **The chosen slider has a highlighted row**, so arrow keys show where they act.
 - **The objective's name sits under "Photo 2 of 5".**
