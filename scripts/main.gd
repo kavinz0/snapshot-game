@@ -337,6 +337,7 @@ func _develop(photo: Photo, pose: Framing.Pose) -> void:
 	photo.pose = pose
 	photo.image = await capture.expose(pose)
 	photo.image.generate_mipmaps() # small versions for the filmstrip, without shimmer
+	photo.small = PhotoReader.shrink(photo.image)
 	photo.texture = ImageTexture.create_from_image(photo.image)
 
 

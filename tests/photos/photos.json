@@ -1,0 +1,1677 @@
+[
+	{
+		"id": "00-good-butterfly",
+		"kind": "butterfly",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph a butterfly",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "butterfly",
+				"label": "Butterfly",
+				"rect": [
+					-1.90689861774445,
+					-1.64565873146057,
+					1.82716619968414,
+					2.24520492553711
+				],
+				"sharp": 0.864861977072242
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "01-good-duck",
+		"kind": "duck",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Close-up of a duck",
+		"rule": 2,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "duck",
+				"label": "Duck",
+				"rect": [
+					-1.18209230899811,
+					-1.14997828006744,
+					1.80981385707855,
+					2.03554582595825
+				],
+				"sharp": 0.937532143943683
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "02-good-swing",
+		"kind": "playground",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph the playground",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "playground",
+				"label": "the playground",
+				"rect": [
+					-0.662307679653168,
+					-0.551269292831421,
+					1.3610577583313,
+					1.15615010261536
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 0.666666666666667,
+				"issue": "",
+				"kind": "bridge",
+				"label": "the stone bridge",
+				"rect": [
+					-0.282865524291992,
+					-0.175462439656258,
+					0.293947786092758,
+					0.120192930102348
+				],
+				"sharp": 0.688379319026185
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					-0.487338840961456,
+					-0.285814613103867,
+					0.200564026832581,
+					0.0829706788063049
+				],
+				"sharp": 0.823789419707901
+			},
+			{
+				"clear": 0.333333333333333,
+				"issue": "Something is in the way",
+				"kind": "bench",
+				"label": "a park bench",
+				"rect": [
+					0.453952759504318,
+					-0.24383544921875,
+					0.159514874219894,
+					0.146143645048141
+				],
+				"sharp": 0.880275476400669
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "03-good-fountain",
+		"kind": "fountain",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph the fountain",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "fountain",
+				"label": "the fountain",
+				"rect": [
+					-0.600122034549713,
+					-0.628882169723511,
+					1.20024335384369,
+					1.19131064414978
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 0.833333333333333,
+				"issue": "",
+				"kind": "flower_violet",
+				"label": "violet flowers",
+				"rect": [
+					-0.720813632011414,
+					-0.31327486038208,
+					0.388957351446152,
+					0.149384349584579
+				],
+				"sharp": 0.816796427078005
+			},
+			{
+				"clear": 0.5,
+				"issue": "",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					0.0284066554158926,
+					-0.24975922703743,
+					0.308632045984268,
+					0.130728155374527
+				],
+				"sharp": 0.79982636143905
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_gold",
+				"label": "golden flowers",
+				"rect": [
+					0.658582508563995,
+					-0.317761033773422,
+					0.531900227069855,
+					0.17303691804409
+				],
+				"sharp": 0.857972736204206
+			},
+			{
+				"clear": 0.166666666666667,
+				"issue": "Something is in the way",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					-0.128244981169701,
+					-0.181581974029541,
+					0.2039814889431,
+					0.0928206294775009
+				],
+				"sharp": 0.750227204266213
+			},
+			{
+				"clear": 1.0,
+				"issue": "Fit more of it in the frame",
+				"kind": "bench",
+				"label": "a park bench",
+				"rect": [
+					0.941675543785095,
+					-0.469799190759659,
+					0.209940671920776,
+					0.307955205440521
+				],
+				"sharp": 0.998918022683999
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "butterfly",
+				"label": "Butterfly",
+				"rect": [
+					-0.528910934925079,
+					-0.122081637382507,
+					0.0471754372119904,
+					0.0403769835829735
+				],
+				"sharp": 0.822636165144176
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "butterfly",
+				"label": "Butterfly",
+				"rect": [
+					0.0775723457336426,
+					-0.10057420283556,
+					0.029933288693428,
+					0.034636452794075
+				],
+				"sharp": 0.791600815740983
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "04-good-flower",
+		"kind": "flower_violet",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph violet flowers",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_violet",
+				"label": "violet flowers",
+				"rect": [
+					-0.522020280361176,
+					-0.396443694829941,
+					1.04404056072235,
+					0.658435702323914
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "fountain",
+				"label": "the fountain",
+				"rect": [
+					-1.26332974433899,
+					0.267023622989655,
+					0.989169478416443,
+					0.832994163036346
+				],
+				"sharp": 0.661191020339387
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_pink",
+				"label": "pink flowers",
+				"rect": [
+					0.317220270633698,
+					0.224113434553146,
+					0.58816397190094,
+					0.263452768325806
+				],
+				"sharp": 0.698288831193886
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_gold",
+				"label": "golden flowers",
+				"rect": [
+					0.0955924391746521,
+					0.473621785640717,
+					0.326441437005997,
+					0.143960297107697
+				],
+				"sharp": 0.573155448570586
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					-0.403397053480148,
+					0.529929161071777,
+					0.272955417633057,
+					0.114888966083527
+				],
+				"sharp": 0.534283434200588
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_gold",
+				"label": "golden flowers",
+				"rect": [
+					0.47044175863266,
+					0.531455099582672,
+					0.301856458187103,
+					0.117318630218506
+				],
+				"sharp": 0.547985979506031
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "bench",
+				"label": "a park bench",
+				"rect": [
+					0.0173772592097521,
+					0.36550959944725,
+					0.192657545208931,
+					0.227094382047653
+				],
+				"sharp": 0.656387657426223
+			},
+			{
+				"clear": 0.333333333333333,
+				"issue": "Something is in the way",
+				"kind": "flower_violet",
+				"label": "violet flowers",
+				"rect": [
+					-1.05107152462006,
+					0.476844698190689,
+					0.372369885444641,
+					0.127460151910782
+				],
+				"sharp": 0.545466982341593
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "05-good-duck",
+		"kind": "duck",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Close-up of a duck",
+		"rule": 2,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "duck",
+				"label": "Duck",
+				"rect": [
+					-0.434643030166626,
+					-1.03018593788147,
+					0.855866968631744,
+					1.7851734161377
+				],
+				"sharp": 0.889557431218219
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "06-good-gazebo",
+		"kind": "gazebo",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph the gazebo",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "gazebo",
+				"label": "the gazebo",
+				"rect": [
+					-0.512486338615417,
+					-0.796006679534912,
+					1.20771384239197,
+					1.71441102027893
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					0.541023373603821,
+					-0.558640420436859,
+					0.440199196338654,
+					0.0960582494735718
+				],
+				"sharp": 0.894116300692078
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					-0.643708109855652,
+					-0.170807033777237,
+					0.13628476858139,
+					0.0336263030767441
+				],
+				"sharp": 0.784488827115168
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "flower_pink",
+				"label": "pink flowers",
+				"rect": [
+					0.413914620876312,
+					-0.216116279363632,
+					0.0911981463432312,
+					0.0310245305299759
+				],
+				"sharp": 0.774697622598648
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					-0.748756170272827,
+					-0.167499512434006,
+					0.0722655653953552,
+					0.106409385800362
+				],
+				"sharp": 0.791483319823588
+			},
+			{
+				"clear": 0.166666666666667,
+				"issue": "Something is in the way",
+				"kind": "bench",
+				"label": "a park bench",
+				"rect": [
+					0.0262743700295687,
+					-0.265883922576904,
+					0.0670920684933662,
+					0.0737462788820267
+				],
+				"sharp": 0.817726532300891
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					-0.581095278263092,
+					-0.150707721710205,
+					0.0494561195373535,
+					0.0863664001226425
+				],
+				"sharp": 0.773773181689914
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "07-good-bridge",
+		"kind": "bridge",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph the stone bridge",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "bridge",
+				"label": "the stone bridge",
+				"rect": [
+					-0.464422345161438,
+					-0.392106741666794,
+					1.23101878166199,
+					0.827484369277954
+				],
+				"sharp": 1.0
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "08-good-lily",
+		"kind": "lily",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph water lilies",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					-0.332390993833542,
+					-0.055052075535059,
+					0.664782285690308,
+					0.0953608900308609
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "bridge",
+				"label": "the stone bridge",
+				"rect": [
+					-0.732874572277069,
+					0.0787681341171265,
+					0.613707184791565,
+					0.280657440423965
+				],
+				"sharp": 0.754464930425157
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "09-good-duck",
+		"kind": "duck",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Close-up of a duck",
+		"rule": 2,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "duck",
+				"label": "Duck",
+				"rect": [
+					-0.277634620666504,
+					-0.736016511917114,
+					0.641621947288513,
+					1.31476807594299
+				],
+				"sharp": 0.939034808489353
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "10-good-deer",
+		"kind": "deer",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph a deer",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					-0.776217401027679,
+					-2.73528456687927,
+					1.82929563522339,
+					5.10738563537598
+				],
+				"sharp": 1.0
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "11-good-swing",
+		"kind": "playground",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph the playground",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "playground",
+				"label": "the playground",
+				"rect": [
+					-0.662307679653168,
+					-0.551269292831421,
+					1.3610577583313,
+					1.15615010261536
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 0.666666666666667,
+				"issue": "",
+				"kind": "bridge",
+				"label": "the stone bridge",
+				"rect": [
+					-0.282865524291992,
+					-0.175462439656258,
+					0.293947786092758,
+					0.120192930102348
+				],
+				"sharp": 0.688379319026185
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					-0.487338840961456,
+					-0.285814613103867,
+					0.200564026832581,
+					0.0829706788063049
+				],
+				"sharp": 0.823789419707901
+			},
+			{
+				"clear": 0.333333333333333,
+				"issue": "Something is in the way",
+				"kind": "bench",
+				"label": "a park bench",
+				"rect": [
+					0.453952759504318,
+					-0.24383544921875,
+					0.159514874219894,
+					0.146143645048141
+				],
+				"sharp": 0.880275476400669
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "12-good-gazebo",
+		"kind": "gazebo",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph the gazebo",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "gazebo",
+				"label": "the gazebo",
+				"rect": [
+					-0.512486338615417,
+					-0.796006679534912,
+					1.20771384239197,
+					1.71441102027893
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					0.541023373603821,
+					-0.558640420436859,
+					0.440199196338654,
+					0.0960582494735718
+				],
+				"sharp": 0.894116300692078
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					-0.643708109855652,
+					-0.170807033777237,
+					0.13628476858139,
+					0.0336263030767441
+				],
+				"sharp": 0.784488827115168
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					-0.596449911594391,
+					-0.175855472683907,
+					0.0660489797592163,
+					0.100361607968807
+				],
+				"sharp": 0.786171948045526
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "flower_pink",
+				"label": "pink flowers",
+				"rect": [
+					0.413914620876312,
+					-0.216116279363632,
+					0.0911981463432312,
+					0.0310245305299759
+				],
+				"sharp": 0.774697622598648
+			},
+			{
+				"clear": 0.166666666666667,
+				"issue": "Something is in the way",
+				"kind": "bench",
+				"label": "a park bench",
+				"rect": [
+					0.0262743700295687,
+					-0.265883922576904,
+					0.0670920684933662,
+					0.0737462788820267
+				],
+				"sharp": 0.817726532300891
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					-0.603414833545685,
+					-0.148287206888199,
+					0.0507892966270447,
+					0.0879030227661133
+				],
+				"sharp": 0.77506010695435
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "13-good-bench",
+		"kind": "bench",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph a park bench",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "bench",
+				"label": "a park bench",
+				"rect": [
+					-0.314420223236084,
+					-0.557304978370667,
+					0.697995185852051,
+					0.952802002429962
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "Fit more of it in the frame",
+				"kind": "gazebo",
+				"label": "the gazebo",
+				"rect": [
+					-0.59122222661972,
+					0.199217364192009,
+					1.06565654277802,
+					1.50387215614319
+				],
+				"sharp": 0.115195315349336
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					0.415685921907425,
+					0.340012162923813,
+					0.37192365527153,
+					0.0794599950313568
+				],
+				"sharp": 0.0227875320113851
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					-0.670041620731354,
+					0.685534417629242,
+					0.134985625743866,
+					0.0335591435432434
+				],
+				"sharp": 0.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					0.877795219421387,
+					0.485532194375992,
+					0.266788601875305,
+					0.0374012291431427
+				],
+				"sharp": 0.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "flower_pink",
+				"label": "pink flowers",
+				"rect": [
+					0.370294332504272,
+					0.639609754085541,
+					0.0877078175544739,
+					0.0306617617607117
+				],
+				"sharp": 0.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					-0.7023104429245,
+					0.684161484241486,
+					0.071246862411499,
+					0.103584468364716
+				],
+				"sharp": 0.0
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "14-good-deer",
+		"kind": "deer",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph a deer",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					-0.390503853559494,
+					-1.29627180099487,
+					1.28208601474762,
+					2.34239387512207
+				],
+				"sharp": 0.943816153448597
+			},
+			{
+				"clear": 1.0,
+				"issue": "Fit more of it in the frame",
+				"kind": "butterfly",
+				"label": "Butterfly",
+				"rect": [
+					0.866505444049835,
+					-0.799459338188171,
+					0.428871929645538,
+					0.375784516334534
+				],
+				"sharp": 0.531674519082792
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "15-good-butterfly",
+		"kind": "butterfly",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph a butterfly",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "butterfly",
+				"label": "Butterfly",
+				"rect": [
+					-0.452268153429031,
+					-0.882862508296967,
+					0.621171116828918,
+					0.737939476966858
+				],
+				"sharp": 0.803507884037847
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "16-good-stones",
+		"kind": "stones",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph the standing stones",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "stones",
+				"label": "the standing stones",
+				"rect": [
+					-0.706411957740784,
+					-0.297069936990738,
+					1.41282391548157,
+					0.753625750541687
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 0.833333333333333,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "flower_violet",
+				"label": "violet flowers",
+				"rect": [
+					0.826702833175659,
+					-0.313692152500153,
+					0.136381447315216,
+					0.0404022932052612
+				],
+				"sharp": 0.821467317134233
+			},
+			{
+				"clear": 0.166666666666667,
+				"issue": "Something is in the way",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					-0.0657407566905022,
+					-0.178894340991974,
+					0.039667122066021,
+					0.068109892308712
+				],
+				"sharp": 0.784281495684594
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "17-good-dock",
+		"kind": "dock",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph the dock",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "dock",
+				"label": "the dock",
+				"rect": [
+					-0.70779412984848,
+					-0.429376482963562,
+					1.10914778709412,
+					0.618409991264343
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 0.833333333333333,
+				"issue": "Fit more of it in the frame",
+				"kind": "flower_pink",
+				"label": "pink flowers",
+				"rect": [
+					0.448286652565002,
+					-0.804501056671143,
+					1.17425918579102,
+					0.631868362426758
+				],
+				"sharp": 0.41762979074545
+			},
+			{
+				"clear": 0.333333333333333,
+				"issue": "Something is in the way",
+				"kind": "bridge",
+				"label": "the stone bridge",
+				"rect": [
+					0.368482321500778,
+					0.164170578122139,
+					0.470375508069992,
+					0.177432909607887
+				],
+				"sharp": 0.766063679610054
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					-0.82348370552063,
+					0.043381929397583,
+					0.311774671077728,
+					0.0492432564496994
+				],
+				"sharp": 0.837138271467555
+			},
+			{
+				"clear": 1.0,
+				"issue": "Fit more of it in the frame",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					-1.32363283634186,
+					-0.150651022791862,
+					0.636831700801849,
+					0.123653203248978
+				],
+				"sharp": 0.952791292956995
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					0.0519337430596352,
+					0.120638027787209,
+					0.160559445619583,
+					0.026941105723381
+				],
+				"sharp": 0.787404024698921
+			},
+			{
+				"clear": 0.166666666666667,
+				"issue": "Something is in the way",
+				"kind": "duck",
+				"label": "Duck",
+				"rect": [
+					0.205110922455788,
+					-0.0308824069797993,
+					0.0624824017286301,
+					0.0901177227497101
+				],
+				"sharp": 0.891600899147095
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "duck",
+				"label": "Duck",
+				"rect": [
+					0.81745970249176,
+					-0.121457137167454,
+					0.137259840965271,
+					0.114795789122581
+				],
+				"sharp": 0.955370395089837
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "18-good-flower",
+		"kind": "flower_violet",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "Photograph violet flowers",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_violet",
+				"label": "violet flowers",
+				"rect": [
+					-0.52937376499176,
+					-0.335930407047272,
+					1.05874752998352,
+					0.553589344024658
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 0.833333333333333,
+				"issue": "",
+				"kind": "dock",
+				"label": "the dock",
+				"rect": [
+					-0.670044660568237,
+					0.24589230120182,
+					0.718715608119965,
+					0.299688994884491
+				],
+				"sharp": 0.491810908146904
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "bridge",
+				"label": "the stone bridge",
+				"rect": [
+					0.237525328993797,
+					0.525792300701141,
+					0.402695894241333,
+					0.155223608016968
+				],
+				"sharp": 0.371252599063705
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_pink",
+				"label": "pink flowers",
+				"rect": [
+					-0.242376267910004,
+					0.249336957931519,
+					0.271674513816833,
+					0.153044074773788
+				],
+				"sharp": 0.609062138803352
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					-1.05171597003937,
+					0.334864586591721,
+					0.385128557682037,
+					0.0652101635932922
+				],
+				"sharp": 0.473441366736696
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					0.714168429374695,
+					0.280731230974197,
+					0.466803193092346,
+					0.0838840305805206
+				],
+				"sharp": 0.502346839107456
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					-0.777667641639709,
+					0.435369580984116,
+					0.237217247486115,
+					0.0354174673557281
+				],
+				"sharp": 0.417694265393279
+			},
+			{
+				"clear": 0.833333333333333,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					-0.0647415146231651,
+					0.489710479974747,
+					0.12948302924633,
+					0.0222214758396149
+				],
+				"sharp": 0.38636658606997
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "19-edge-none",
+		"kind": "",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "gazebo",
+				"label": "the gazebo",
+				"rect": [
+					-0.357813984155655,
+					-0.784284651279449,
+					1.21311223506927,
+					1.79298710823059
+				],
+				"sharp": 0.995546097206582
+			},
+			{
+				"clear": 0.333333333333333,
+				"issue": "Something is in the way",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					0.478948146104813,
+					-0.239134520292282,
+					0.143204301595688,
+					0.0341807007789612
+				],
+				"sharp": 0.780151920763869
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					0.263919353485107,
+					-0.202125743031502,
+					0.0498051643371582,
+					0.0856957659125328
+				],
+				"sharp": 0.7689735339578
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					0.480204910039902,
+					-0.208555042743683,
+					0.0471827685832977,
+					0.0901101157069206
+				],
+				"sharp": 0.77310199115209
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					0.488869100809097,
+					-0.210052475333214,
+					0.033059686422348,
+					0.0887450501322746
+				],
+				"sharp": 0.771827667076168
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "20-third-none",
+		"kind": "",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "gazebo",
+				"label": "the gazebo",
+				"rect": [
+					-0.458904385566711,
+					-0.579090893268585,
+					0.990204393863678,
+					1.43809795379639
+				],
+				"sharp": 0.999324880075796
+			},
+			{
+				"clear": 0.333333333333333,
+				"issue": "Something is in the way",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					0.240690529346466,
+					-0.145507618784904,
+					0.113227933645248,
+					0.0276656746864319
+				],
+				"sharp": 0.814934765069141
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					0.0672813057899475,
+					-0.114980459213257,
+					0.0402443036437035,
+					0.0704368427395821
+				],
+				"sharp": 0.806747597600827
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					0.242015302181244,
+					-0.120632916688919,
+					0.0371195077896118,
+					0.0733565092086792
+				],
+				"sharp": 0.809401808351034
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					0.248996883630753,
+					-0.121857084333897,
+					0.0259149670600891,
+					0.0721661448478699
+				],
+				"sharp": 0.808353083312348
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "bench",
+				"label": "a park bench",
+				"rect": [
+					0.711672604084015,
+					-0.22675484418869,
+					0.0836560130119324,
+					0.0704444497823715
+				],
+				"sharp": 0.863542185706577
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "21-blurred-none",
+		"kind": "",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "bench",
+				"label": "a park bench",
+				"rect": [
+					-0.826684474945068,
+					-0.82802677154541,
+					1.65336894989014,
+					1.57600569725037
+				],
+				"sharp": 0.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					-0.568339705467224,
+					0.592392921447754,
+					0.802361905574799,
+					0.207815766334534
+				],
+				"sharp": 0.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "lily",
+				"label": "water lilies",
+				"rect": [
+					-0.567596852779388,
+					0.922441780567169,
+					0.473228484392166,
+					0.0941702723503113
+				],
+				"sharp": 0.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "duck",
+				"label": "Duck",
+				"rect": [
+					0.465058833360672,
+					0.880026698112488,
+					0.147579342126846,
+					0.139402985572815
+				],
+				"sharp": 0.0
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "22-far-none",
+		"kind": "",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "fountain",
+				"label": "the fountain",
+				"rect": [
+					-0.166887640953064,
+					-0.119425714015961,
+					0.330046772956848,
+					0.262654304504395
+				],
+				"sharp": 1.0
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_pink",
+				"label": "pink flowers",
+				"rect": [
+					-0.309801876544952,
+					-0.129579171538353,
+					0.303177982568741,
+					0.0816083401441574
+				],
+				"sharp": 0.914474240252294
+			},
+			{
+				"clear": 0.666666666666667,
+				"issue": "",
+				"kind": "flower_gold",
+				"label": "golden flowers",
+				"rect": [
+					-0.192072957754135,
+					-0.12422364205122,
+					0.268743902444839,
+					0.0633575767278671
+				],
+				"sharp": 0.956813786176246
+			},
+			{
+				"clear": 0.5,
+				"issue": "",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					0.21975976228714,
+					-0.0968539863824844,
+					0.240794509649277,
+					0.0582633838057518
+				],
+				"sharp": 0.969155280546211
+			},
+			{
+				"clear": 0.833333333333333,
+				"issue": "",
+				"kind": "flower_pink",
+				"label": "pink flowers",
+				"rect": [
+					-0.517515778541565,
+					-0.152714923024178,
+					0.241687536239624,
+					0.0550245568156242
+				],
+				"sharp": 0.975676190963
+			},
+			{
+				"clear": 0.166666666666667,
+				"issue": "Something is in the way",
+				"kind": "flower_violet",
+				"label": "violet flowers",
+				"rect": [
+					-0.506144881248474,
+					-0.150779888033867,
+					0.193811178207397,
+					0.0443255603313446
+				],
+				"sharp": 0.997250974213774
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "23-sky-none",
+		"kind": "",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "",
+		"rule": 0,
+		"sightings": [],
+		"subject": -1
+	},
+	{
+		"id": "24-ground-none",
+		"kind": "",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "",
+		"rule": 0,
+		"sightings": [],
+		"subject": -1
+	},
+	{
+		"id": "25-forest-none",
+		"kind": "",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "flower_white",
+				"label": "white flowers",
+				"rect": [
+					-1.33899629116058,
+					-0.586877346038818,
+					1.05175459384918,
+					0.423457831144333
+				],
+				"sharp": 0.68352854541246
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					-0.716342449188232,
+					-0.331223040819168,
+					0.139289975166321,
+					0.577983617782593
+				],
+				"sharp": 0.776282044909935
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					-0.821129202842712,
+					-0.131443604826927,
+					0.25225692987442,
+					0.411059856414795
+				],
+				"sharp": 0.900150825364504
+			},
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "deer",
+				"label": "Deer",
+				"rect": [
+					-0.692671120166779,
+					-0.123619489371777,
+					0.102257609367371,
+					0.374959170818329
+				],
+				"sharp": 0.928188085296831
+			},
+			{
+				"clear": 1.0,
+				"issue": "Too small, zoom in or get closer",
+				"kind": "butterfly",
+				"label": "Butterfly",
+				"rect": [
+					-0.857274293899536,
+					-0.223536774516106,
+					0.119267344474792,
+					0.0964252352714539
+				],
+				"sharp": 0.643397180335035
+			}
+		],
+		"subject": 0
+	},
+	{
+		"id": "26-cut-none",
+		"kind": "",
+		"mirror": [
+			-1.0,
+			-1.0
+		],
+		"objective": "",
+		"rule": 0,
+		"sightings": [
+			{
+				"clear": 1.0,
+				"issue": "",
+				"kind": "lookout",
+				"label": "the lookout tower",
+				"rect": [
+					-0.0237541180104017,
+					-1.58555269241333,
+					1.20661950111389,
+					2.7615385055542
+				],
+				"sharp": 0.988840433009492
+			}
+		],
+		"subject": 0
+	}
+]

@@ -1,11 +1,12 @@
 #!/bin/bash
 # Every test, in parallel, in under a minute: rules, movement, ten bot-played rounds, every editor
-# control, editor layout at six sizes, and with a window: the real shader's pixels and the whole
+# control, editor layout at six sizes, scoring rules and attempts to cheat them, and with a window: the real shader's pixels and the whole
 # 60-second loop. Without a graphics card use: tools/test.sh headless
 cd "$(dirname "$0")/.."
 out=$(mktemp -d -t snapshot-tests)
 play="res://tests/play_test.tscn"
 edit="res://tests/edit_test.tscn"
+score="res://tests/score_test.tscn"
 run() { local name=$1; shift; GD_LINES=120 tools/gd.sh 58 "$@" >"$out/$name" 2>&1 || echo "$name" >>"$out/failed"; }
 run 1-unit --headless res://tests/run_tests.tscn &
 run 2-moves --headless --fixed-fps 60 $play -- moves &
@@ -13,6 +14,9 @@ run 3-rounds --headless --fixed-fps 60 $play -- rounds 1 5 &
 run 4-rounds --headless --fixed-fps 60 $play -- rounds 6 10 &
 run 5-controls --headless $edit -- controls &
 run 6-layout --headless $edit -- layout &
+run 6-rules --headless $score -- rules &
+run 6-cheat-a --headless $score -- attack 0 2 &
+run 6-cheat-b --headless $score -- attack 1 2 &
 if [ "$1" != headless ]; then
 	run 7-shader --position 1020,560 res://tests/shader_test.tscn &
 	run 8-loop --fixed-fps 60 --disable-vsync --resolution 960x540 --position 20,40 $play -- loop &

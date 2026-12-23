@@ -148,6 +148,24 @@ func _run() -> void:
 		clear += 1 if m.get_pixelv(p).a < 0.99 else 0
 	check(clear == 0, "a rotated photo has no empty corners")
 
+	# Scoring repeats the shader's sums on the processor. Both must see the same picture.
+	var plans := {"plain": {}, "bright": {"exposure": 0.7, "highlights": -40}, "dark": {"exposure": -0.8, "shadows": 60}, "punchy": {"contrast": 60, "saturation": 50}, "flat": {"contrast": -60, "saturation": -40}, "warm": {"temperature": 60, "tint": 20}, "cold": {"temperature": -70, "tint": -30}, "edges": {"vignette": 70}, "white edges": {"vignette": -60}}
+	for title: String in plans:
+		e = PhotoEdit.new()
+		e.set_look(plans[title])
+		e.set_angle(6.0 if title in ["warm", "punchy"] else 0.0)
+		if title in ["cold", "bright"]:
+			e.set_crop(Rect2(0.15, 0.2, 0.7, 0.7))
+		var counted := PhotoReader.read(PhotoReader.shrink(_photo.image), e)
+		var drawn := await _develop(e)
+		drawn.convert(Image.FORMAT_RGB8)
+		var seen := PhotoReader.read(PhotoReader.shrink(drawn), PhotoEdit.new())
+		var gap := maxf(absf(counted.warmth - seen.warmth), maxf(absf(counted.green - seen.green), absf(counted.colour - seen.colour)))
+		gap = maxf(gap, maxf(absf(counted.clipped - seen.clipped), absf(counted.crushed - seen.crushed)) * 0.5)
+		if not plans[title].has("vignette"): # light is read before the vignette on purpose
+			gap = maxf(gap, maxf(absf(counted.light - seen.light), absf(counted.bright_end - counted.dark_end - seen.bright_end + seen.dark_end) * 0.6))
+		check(gap < 0.02, "scoring sees the %s photo as the shader draws it (largest gap %.3f)" % [title, gap])
+
 	# The filmstrip must look like the preview.
 	for d: Dictionary in Presets.DEFAULTS:
 		e = PhotoEdit.new()
