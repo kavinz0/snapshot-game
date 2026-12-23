@@ -1,13 +1,9 @@
 class_name ObjectiveGenerator
 extends RefCounted
 ## Picks five objectives that are varied and that a player can actually finish in time.
-## Same seed, same park, same clock: same five for everyone.
+## Same seed, same park, same config: same five for everyone.
 
 const COUNT := 5
-const RUN_SPEED := 7.0      ## realistic average while weaving, below the sprint speed
-const SECONDS_PER_SHOT := 1.7
-const MAX_ROUTE := 122.0    ## metres: (30 s - 5 shots) * RUN_SPEED, with a little slack
-const MIN_ROUTE := 45.0
 const GOOD_DISTANCE := 11.0 ## nobody has to touch a subject, only get this close
 
 const CATALOG := [
@@ -33,7 +29,7 @@ const CATALOG := [
 ]
 
 
-static func generate(seed_value: int, spawn: Vector3, subjects: Array[PhotoSubject]) -> Array[Objective]:
+static func generate(seed_value: int, spawn: Vector3, subjects: Array[PhotoSubject], config := MatchConfig.named()) -> Array[Objective]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var places := {}
@@ -45,8 +41,8 @@ static func generate(seed_value: int, spawn: Vector3, subjects: Array[PhotoSubje
 	var best: Array = []
 	var best_penalty := INF
 	for attempt in 60:
-		var pick := _draw(rng, pool)
-		var penalty := _penalty(pick, spawn, places)
+		var pick := _draw(rng, pool, config.living_subjects)
+		var penalty := _penalty(pick, spawn, places, config)
 		if penalty < best_penalty:
 			best_penalty = penalty
 			best = pick
@@ -60,16 +56,18 @@ static func generate(seed_value: int, spawn: Vector3, subjects: Array[PhotoSubje
 		o.icon = c.icon
 		o.difficulty = c.level
 		o.rule = c.get("rule", Objective.Rule.SHOW)
+		o.min_size = config.min_size
 		o.zone = places[c.kind][0].zone
 		out.append(o)
 	return out
 
 
-## Two living things, two landmarks and one detail, never the same subject twice.
-static func _draw(rng: RandomNumberGenerator, pool: Array) -> Array:
+## Some living things, then landmarks and one detail, never the same subject twice.
+static func _draw(rng: RandomNumberGenerator, pool: Array, living: int) -> Array:
 	var pick: Array = []
 	var used := {}
-	for family in ["animal", "animal", "landmark", "landmark", "detail"]:
+	for i in COUNT:
+		var family := "animal" if i < living else ("detail" if i == COUNT - 1 else "landmark")
 		var choices := pool.filter(func(c: Dictionary) -> bool: return c.family == family and not used.has(c.kind))
 		if choices.is_empty():
 			choices = pool.filter(func(c: Dictionary) -> bool: return not used.has(c.kind))
@@ -79,14 +77,15 @@ static func _draw(rng: RandomNumberGenerator, pool: Array) -> Array:
 	return pick
 
 
-static func _penalty(pick: Array, spawn: Vector3, places: Dictionary) -> float:
+static func _penalty(pick: Array, spawn: Vector3, places: Dictionary, config: MatchConfig) -> float:
 	var route := shortest_route(pick, spawn, places)
 	var zones := {}
 	var level := 0
 	for c: Dictionary in pick:
 		zones[places[c.kind][0].zone] = true
 		level += c.level
-	return maxf(route - MAX_ROUTE, 0.0) + maxf(MIN_ROUTE - route, 0.0) + (30.0 if zones.size() < 2 else 0.0) + absf(level - 10.0) * (3.0 if absf(level - 10.0) > 1.0 else 0.0)
+	var off := absf(level - config.complexity)
+	return maxf(route - config.route_limit(), 0.0) + maxf(minf(config.route_min, config.route_limit() * 0.7) - route, 0.0) + (30.0 if zones.size() < 2 else 0.0) + off * (3.0 if off > 1.0 else 0.0)
 
 
 ## Length of the best order to visit all five, going to the nearest example of each kind.

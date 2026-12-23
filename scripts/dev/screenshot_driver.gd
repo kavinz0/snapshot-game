@@ -40,7 +40,7 @@ func _wait(seconds: float) -> void:
 func _begin(seed_value := 7) -> void:
 	main._resume()
 	main.start_round(seed_value)
-	main.director.enter(MatchDirector.Phase.PHOTOGRAPHY, RoundRules.PHOTO_SECONDS)
+	main.director.enter(MatchDirector.Phase.PHOTOGRAPHY, main.director.config.photo_seconds)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main._had_mouse = false
 
@@ -395,7 +395,7 @@ func _play_round(count: int) -> void:
 			main._look()
 			if main.finder_view.wanted and main.finder_view.hint == "":
 				break
-		main.director.ends_at = main.director.now + RoundRules.PHOTO_SECONDS - 6.0 - i * 4.5
+		main.director.ends_at = main.director.now + main.director.config.photo_seconds - 6.0 - i * 4.5
 		await main.shoot()
 		await _wait(0.45)
 	Engine.time_scale = 1.0

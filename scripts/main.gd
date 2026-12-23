@@ -175,11 +175,12 @@ func _go_title() -> void:
 	director.enter(MatchDirector.Phase.TITLE)
 
 
-func start_round(seed_value: int) -> void:
+func start_round(seed_value: int, config := MatchConfig.named()) -> void:
 	round_state = PhotoRound.new()
 	round_state.seed_value = seed_value
 	_show_world(true)
-	round_state.objectives = ObjectiveGenerator.generate(seed_value, park.data.spawn, _all)
+	round_state.objectives = ObjectiveGenerator.generate(seed_value, park.data.spawn, _all, config)
+	wildlife.use(config)
 	wildlife.clock = 0.0
 	player.active = false
 	player.place(park.data.spawn, park.data.spawn_yaw)
@@ -187,11 +188,11 @@ func start_round(seed_value: int) -> void:
 	hud.show_objectives(round_state.objectives)
 	hud.update_round(round_state)
 	hud.clear_photo()
-	hud.set_time(RoundRules.PHOTO_SECONDS)
+	hud.set_time(config.photo_seconds, config.photo_seconds)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_had_mouse = false
 	Sfx.start_ambience()
-	director.start_round()
+	director.start_round(config)
 
 
 func _on_phase(phase: MatchDirector.Phase) -> void:
@@ -235,7 +236,7 @@ func _begin_editing() -> void:
 
 func _open_editor() -> void:
 	_show_world(false)
-	editor.open(EditSession.new(round_state.selection()), round_state.objectives)
+	editor.open(EditSession.new(round_state.selection()), round_state.objectives, director.config)
 	Sfx.start_music()
 
 
@@ -273,7 +274,13 @@ func _on_second(left: int) -> void:
 	if director.phase == MatchDirector.Phase.COUNTDOWN and left > 0:
 		_count.text = str(left)
 		Sfx.play("count", -4.0)
-	elif director.phase in [MatchDirector.Phase.PHOTOGRAPHY, MatchDirector.Phase.EDITING] and left <= 10 and left > 0:
+	elif director.phase not in [MatchDirector.Phase.PHOTOGRAPHY, MatchDirector.Phase.EDITING]:
+		return
+	elif left in MatchConfig.notices(director.full()):
+		Sfx.play("notice", -7.0)
+		if director.phase == MatchDirector.Phase.PHOTOGRAPHY:
+			hud.toast("1 minute left" if left == 60 else "%d seconds left" % left, true)
+	elif left <= 10 and left > 0:
 		Sfx.play("tick", -12.0 if left > 5 else -5.0, 1.0 if left > 5 else 1.0 + (5 - left) * 0.06)
 
 
@@ -356,7 +363,7 @@ func shoot() -> void:
 	wildlife.settle()
 	var photo := Photo.new()
 	photo.pose = camera.pose()
-	photo.taken_at = RoundRules.PHOTO_SECONDS - director.left()
+	photo.taken_at = director.config.photo_seconds - director.left()
 	photo.sightings = _finder.look(photo.pose, _all)
 	Sfx.play("shutter", -1.0)
 	finder_view.close_shutter()
@@ -405,7 +412,7 @@ func _process(delta: float) -> void:
 			player.yaw = park.data.spawn_yaw + sin(_title_angle * 0.09) * 0.10 - 0.02
 			player.pitch = 0.015
 		MatchDirector.Phase.PHOTOGRAPHY:
-			hud.set_time(director.left())
+			hud.set_time(director.left(), director.full())
 			if camera.raised and director.now >= _next_look:
 				_next_look = director.now + LOOK_EVERY
 				_look()

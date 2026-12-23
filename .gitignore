@@ -20,3 +20,8 @@ assets/references/*
 # Secrets
 .env
 .env.*
+
+# Web server
+node_modules/
+web/public/
+web/.vercel/

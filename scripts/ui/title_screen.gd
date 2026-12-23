@@ -47,7 +47,7 @@ func _ready() -> void:
 	word.add_theme_font_override("font", wide)
 	brand.add_child(word)
 	col.add_child(brand)
-	var pitch := UiKit.label("Thirty seconds. Five photographs. One park.", 21, 460, UiKit.TEXT)
+	var pitch := UiKit.label("%d seconds. Five photographs. One park." % MatchConfig.named().photo_seconds, 21, 460, UiKit.TEXT)
 	col.add_child(pitch)
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 12

@@ -125,3 +125,6 @@ b = buf(0.55); add(b, 0, 0.5, bell(523.25, 0.16)); add(b, 0.0, 0.05, click(900, 
 b = buf(2.6)  # result: a warm chord that opens up
 for i, f in enumerate((261.63, 392.0, 523.25, 659.25, 783.99)): add(b, i * 0.07, 2.2, bell(f, 0.75), 0.5 - i * 0.04)
 save("result", b, 0.6)
+b = buf(0.7)  # notice: "one minute left", two soft falling notes
+for i, f in enumerate((783.99, 587.33)): add(b, i * 0.13, 0.5, bell(f, 0.2), 0.45)
+save("notice", b, 0.45)
