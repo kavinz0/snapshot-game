@@ -84,3 +84,4 @@ atm_horizon_sun={"type": "vec3", "value": Vector3(1.2, 0.6, 0.2)}
 atm_fog={"type": "vec4", "value": Vector4(0.006, 0.85, 12, 0)}
 atm_wind={"type": "vec4", "value": Vector4(1, 0.3, 0.6, 1)}
 atm_flash={"type": "vec4", "value": Vector4(0, 0, 0, 0)}
+atm_clock={"type": "float", "value": 0.0}

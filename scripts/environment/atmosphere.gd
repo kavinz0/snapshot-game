@@ -32,6 +32,11 @@ static func apply(mood: String, sun_dir: Vector3) -> void:
 	_global("atm_flash", Vector4.ZERO)
 
 
+## Moves leaves, water and clouds. The same number gives the same picture on every device.
+static func clock(seconds: float) -> void:
+	_global("atm_clock", seconds)
+
+
 static func flash(at: Vector3, power: float) -> void:
 	_global("atm_flash", Vector4(at.x, at.y, at.z, power))
 

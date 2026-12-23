@@ -22,6 +22,7 @@ const NUMBERS = 40; // photo numbers are never used twice, also not after a phot
 const LAG_EXCUSE = 0.4; // how much earlier than its arrival a claim may say it was
 const JAM_GRACE = 0.4; // what a disrupted player does before the news can have reached them counts
 const POSE_FLOATS = 15; // 12 for the transform, zoom, focus, flash
+const ZOOM_MAX = 6; // as in Framing.ZOOM_MAX
 
 export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Photographer';
 const draw = (list) => list[randomInt(list.length)];
@@ -303,7 +304,7 @@ export class Room {
 		const raw = Buffer.from(String(m.pose ?? ''), 'base64');
 		if (raw.length !== POSE_FLOATS * 4) return 'wrong pose';
 		const f = Array.from({ length: POSE_FLOATS }, (_, i) => raw.readFloatLE(i * 4));
-		if (!f.every(Number.isFinite) || f[12] < 0.99 || f[12] > 5.01 || f[13] <= 0) return 'wrong pose';
+		if (!f.every(Number.isFinite) || f[12] < 0.99 || f[12] > ZOOM_MAX + 0.01 || f[13] <= 0) return 'wrong pose';
 		if (p.at && Math.hypot(f[9] - p.at.x, f[11] - p.at.z) > 3 + TOP_SPEED * Math.abs(m.at - p.at.time)) return 'too far away';
 		if (m.on !== undefined && !this.contested(m.on, f[9], f[11])) return 'wrong subject';
 		return '';

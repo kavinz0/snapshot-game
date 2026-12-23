@@ -31,7 +31,7 @@ void fragment() {
 	float depth = 1.5 - baked.a * 3.0;
 
 	vec2 p = v_world.xz;
-	float t = TIME;
+	float t = atm_clock;
 	vec2 a = texture(detail_map, p * 0.045 + vec2(t * 0.012, t * 0.007)).ba;
 	vec2 b = texture(detail_map, p * 0.13 - vec2(t * 0.017, -t * 0.011)).ab;
 	vec2 ripple = (a + b - 1.0);

@@ -13,6 +13,7 @@ global uniform vec3 atm_horizon_sun;
 global uniform vec4 atm_fog;            // density, max amount, start distance, unused
 global uniform vec4 atm_wind;           // direction xz, strength, speed (stored x, y, z, w)
 global uniform vec4 atm_flash;          // camera flash: position xyz, power w
+global uniform float atm_clock;         // seconds; the animals' clock, so a photo can be drawn again
 
 const float PARK_SIZE = 256.0;
 const float PARK_HEIGHT_RANGE = 40.0;
@@ -64,7 +65,7 @@ vec3 flash_light(vec3 albedo, vec3 n, vec3 world_pos) {
 }
 
 vec3 wind_offset(vec3 world_pos, float weight, float phase) {
-	float t = TIME * atm_wind.w;
+	float t = atm_clock * atm_wind.w;
 	float gust = sin(t * 0.9 + world_pos.x * 0.09 + world_pos.z * 0.07) * 0.6 + 0.6;
 	float sway = sin(t * 1.7 + world_pos.x * 0.35 + world_pos.z * 0.28 + phase * 6.28);
 	float flutter = sin(t * 5.3 + phase * 23.0 + world_pos.x) * 0.25;

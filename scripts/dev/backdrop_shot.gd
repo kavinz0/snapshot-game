@@ -21,6 +21,7 @@ func _ready() -> void:
 	add_child(_cam)
 	_cam.current = true
 	_cam.far = 700.0
+	_cam.cull_mask = 0xFFFFF & ~PhotoCapture.NOT_IN_VIEW
 	var animals := Wildlife.new()
 	add_child(animals)
 	animals.populate(_park)

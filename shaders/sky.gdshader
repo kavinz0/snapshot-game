@@ -8,7 +8,10 @@ uniform float cloud_cover : hint_range(0.0, 1.0) = 0.46;
 
 varying vec3 v_dir;
 
-void vertex() { v_dir = VERTEX; }
+void vertex() {
+	v_dir = VERTEX;
+	VERTEX += CAMERA_POSITION_WORLD; // the dome stands around whichever camera is drawing
+}
 
 void fragment() {
 	vec3 dir = normalize(v_dir);
@@ -17,7 +20,7 @@ void fragment() {
 	float veil = 0.0;
 	if (dir.y > 0.02) {
 		vec2 uv = dir.xz / (dir.y + 0.22) * 0.16;
-		vec2 drift = vec2(TIME * 0.0011, TIME * 0.0004);
+		vec2 drift = vec2(atm_clock * 0.0011, atm_clock * 0.0004);
 		float big = texture(cloud_map, uv + drift).b;
 		float small = texture(cloud_map, uv * 2.7 - drift * 1.6).b;
 		float shape = big * 0.72 + small * 0.28;

@@ -1,10 +1,14 @@
 class_name PhotoCapture
 extends Node
 ## Develops photographs. Nothing here renders until the shutter is pressed; then one frame is
-## drawn at a fixed size, so a photo is the same picture on every device and graphics profile.
+## drawn at a fixed size and with fixed detail, so a photo is the same picture on every device and
+## graphics profile. tests/redraw_test.gd compares them.
 
 const EXTRAS_LAYER := 1 << 2 ## other players, their names and power-ups: in the park, never in photos
 const BLUR_LAYER := 1 << 9 ## only the developing camera draws this layer
+const VIEW_LAYER := 1 << 10 ## plants as the graphics profile allows them, never in photos
+const PHOTO_LAYER := 1 << 11 ## the same plants with the detail of every photo, never in the view
+const NOT_IN_VIEW := BLUR_LAYER | PHOTO_LAYER
 
 var _view: SubViewport
 var _cam: Camera3D
@@ -29,7 +33,7 @@ func _ready() -> void:
 	quad.mesh = QuadMesh.new()
 	quad.extra_cull_margin = 16000.0
 	quad.layers = BLUR_LAYER
-	_cam.cull_mask |= BLUR_LAYER
+	_cam.cull_mask |= BLUR_LAYER | PHOTO_LAYER
 	_blur_mat = ShaderMaterial.new()
 	_blur_mat.shader = load("res://shaders/lens.gdshader")
 	_blur_mat.render_priority = 100

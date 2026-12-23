@@ -263,12 +263,16 @@ static func pack_pose(p: Framing.Pose) -> String:
 
 
 static func read_pose(text: String) -> Framing.Pose:
-	var f := Marshalls.base64_to_raw(text).to_float32_array()
-	if f.size() != 15:
+	var raw := Marshalls.base64_to_raw(text)
+	if raw.size() != 15 * 4:
 		return null
+	var f := raw.to_float32_array()
 	var p := Framing.Pose.new()
-	p.xform = Transform3D(Basis(Vector3(f[0], f[1], f[2]), Vector3(f[3], f[4], f[5]), Vector3(f[6], f[7], f[8])).orthonormalized(), Vector3(f[9], f[10], f[11]))
-	p.zoom = clampf(f[12], 1.0, 5.0)
+	var sent := Basis(Vector3(f[0], f[1], f[2]), Vector3(f[3], f[4], f[5]), Vector3(f[6], f[7], f[8]))
+	var straight := sent.orthonormalized()
+	# An honest one stays exactly as it is: rounding it again would move a few pixels.
+	p.xform = Transform3D(sent if sent.is_equal_approx(straight) else straight, Vector3(f[9], f[10], f[11]))
+	p.zoom = clampf(f[12], Framing.ZOOM_MIN, Framing.ZOOM_MAX)
 	p.focus = f[13]
 	p.flash = f[14] > 0.5
 	return p

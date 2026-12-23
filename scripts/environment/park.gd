@@ -4,6 +4,7 @@ extends Node3D
 
 const DIR := "res://assets/parks/evergreen/"
 const SOLID_GROUPS := ["prop"]
+const PHOTO_DETAIL: Dictionary = Graphics.PROFILES.balanced ## what every photo shows, on every device
 
 ## True while the bake renders the reflection panorama: no water, sky, ground cover or colliders.
 @export var bake_mode := false
@@ -17,7 +18,6 @@ var _mats := {}
 var _trees_near: Array[MultiMeshInstance3D] = []
 var _trees_far: Array[MultiMeshInstance3D] = []
 var _cover: Array[MultiMeshInstance3D] = []
-var _sky: MeshInstance3D
 
 
 func _ready() -> void:
@@ -49,13 +49,6 @@ func _prepare() -> void:
 	data = load(DIR + "park.res")
 	Atmosphere.apply("golden_hour", data.sun_dir)
 	_make_materials()
-
-
-func _process(_delta: float) -> void:
-	if _sky:
-		var cam := get_viewport().get_camera_3d()
-		if cam:
-			_sky.global_position = cam.global_position
 
 
 func _make_materials() -> void:
@@ -123,10 +116,13 @@ func _build_batches(slice: int) -> void:
 		if b.group == "tree":
 			_trees_near.append(_add_multimesh(b.mesh, xf, _mats[kind]))
 			_trees_far.append(_add_multimesh(b.mesh + "_far", xf, _mats[kind]))
+			_for_photos(_trees_near[-1], 0.0, PHOTO_DETAIL.tree_lod)
+			_for_photos(_trees_far[-1], PHOTO_DETAIL.tree_lod, 0.0)
 		else:
 			var mi := _add_multimesh(b.mesh, xf, _mats[kind])
 			mi.set_meta("group", b.group)
 			_cover.append(mi)
+			_for_photos(mi, 0.0, _cover_range(b.group, PHOTO_DETAIL), 1.0 if b.group != "grass" else float(PHOTO_DETAIL.density))
 
 
 func _add_multimesh(mesh_name: String, xf: PackedFloat32Array, mat: Material) -> MultiMeshInstance3D:
@@ -142,6 +138,27 @@ func _add_multimesh(mesh_name: String, xf: PackedFloat32Array, mat: Material) ->
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	return mi
+
+
+## The view shows as many plants as the graphics profile allows. A photo always shows the same ones,
+## or a slow device would take other pictures than a fast one. So photos see plants of their own,
+## which the view never draws.
+func _for_photos(plants: MultiMeshInstance3D, from: float, to: float, share := 1.0) -> void:
+	if bake_mode:
+		return
+	var twin := plants.duplicate() as MultiMeshInstance3D
+	if share < 1.0:
+		twin.multimesh = MultiMesh.new()
+		twin.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		twin.multimesh.use_colors = true
+		twin.multimesh.mesh = plants.multimesh.mesh
+		twin.multimesh.instance_count = int(plants.multimesh.instance_count * share)
+		twin.multimesh.buffer = plants.multimesh.buffer.slice(0, twin.multimesh.instance_count * 16)
+	twin.visibility_range_begin = from
+	twin.visibility_range_end = to
+	twin.layers = PhotoCapture.PHOTO_LAYER
+	plants.layers = PhotoCapture.VIEW_LAYER
+	add_child(twin)
 
 
 func _build_landmarks() -> void:
@@ -163,8 +180,7 @@ func _build_sky() -> void:
 	dome.height = 1040.0
 	dome.radial_segments = 32
 	dome.rings = 20
-	_sky = _add_mesh(dome, _mats.sky)
-	_sky.extra_cull_margin = 2000.0
+	_add_mesh(dome, _mats.sky).extra_cull_margin = 2000.0
 
 
 func _on_profile_changed() -> void:
@@ -181,14 +197,19 @@ func _apply_distances(p: Dictionary) -> void:
 		mi.visibility_range_begin_margin = 4.0
 	for mi in _cover:
 		var group: String = mi.get_meta("group")
+		mi.visibility_range_end = _cover_range(group, p)
 		if group == "prop":
-			mi.visibility_range_end = 0.0 if bake_mode else maxf(p.cover * 2.2, 70.0)
 			continue
-		mi.visibility_range_end = p.cover * (1.35 if group == "flower" else 1.0)
 		mi.visibility_range_end_margin = 3.0
 		# Flowers are photo subjects, so every profile shows all of them. Only grass is thinned.
 		var share: float = 1.0 if group == "flower" else float(p.density)
 		mi.multimesh.visible_instance_count = int(mi.multimesh.instance_count * share)
+
+
+func _cover_range(group: String, p: Dictionary) -> float:
+	if group == "prop":
+		return 0.0 if bake_mode else maxf(p.cover * 2.2, 70.0)
+	return p.cover * (1.35 if group == "flower" else 1.0)
 
 
 # --- collision ------------------------------------------------------------------------------

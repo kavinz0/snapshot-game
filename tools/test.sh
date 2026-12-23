@@ -26,6 +26,7 @@ run 6-cheat-a --headless $score -- attack 0 2 &
 run 6-cheat-b --headless $score -- attack 1 2 &
 if [ "$1" != headless ]; then
 	run 7-shader --position 1020,560 res://tests/shader_test.tscn &
+	run 7-redraw --position 1020,60 --resolution 640x360 res://tests/redraw_test.tscn &
 	run 8-loop --fixed-fps 30 --disable-vsync --resolution 960x540 --position 20,40 $play -- loop &
 fi
 wait

@@ -52,7 +52,7 @@ func _ready() -> void:
 	lens.fov = HIP_FOV
 	lens.near = 0.04
 	lens.far = 1100.0
-	lens.cull_mask = 0xFFFFF & ~PhotoCapture.BLUR_LAYER # the 40-tap photo blur is not for live view
+	lens.cull_mask = 0xFFFFF & ~PhotoCapture.NOT_IN_VIEW
 	add_child(lens)
 	lens.current = true
 

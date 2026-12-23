@@ -94,6 +94,9 @@ func _ready() -> void:
 	elif PerfTest.requested():
 		title.skip()
 		enter_map(func() -> void: add_child(PerfTest.new(self)))
+	elif RedrawTest.requested():
+		title.skip()
+		enter_map(func() -> void: add_child(RedrawTest.new(self)))
 	else:
 		go_title()
 		title.reveal()
@@ -556,10 +559,22 @@ func clear_line(from: Vector3, to: Vector3) -> bool:
 
 func _develop(photo: Photo, pose: Framing.Pose) -> void:
 	photo.pose = pose
+	wildlife.hold(photo.taken_at + director.config.countdown) # the picture is drawn a frame after the shutter
 	photo.image = await capture.expose(pose)
+	wildlife.release()
 	photo.image.generate_mipmaps() # small versions for the filmstrip, without shimmer
 	photo.small = PhotoReader.shrink(photo.image)
 	photo.texture = ImageTexture.create_from_image(photo.image)
+
+
+## Draws somebody's photo again from its recipe, unedited. Not while a round is being photographed.
+func redraw(recipe: PhotoRecipe) -> Image:
+	wildlife.use(MatchConfig.named(recipe.mode))
+	wildlife.hold(recipe.at)
+	var image := await capture.expose(recipe.pose)
+	wildlife.release()
+	wildlife.use(director.config)
+	return image
 
 
 func shoot() -> void:
@@ -743,7 +758,8 @@ func _process(delta: float) -> void:
 	if online.lobby.visible:
 		online.lobby.tick(online.net.server_time())
 	if director.phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]:
-		wildlife.clock = maxf(director.since_start(), 0.0)
+		if not wildlife.held:
+			wildlife.clock = director.since_start() # below zero before an online countdown begins
 	match director.phase:
 		MatchDirector.Phase.TITLE:
 			_title_angle += delta

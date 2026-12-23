@@ -1,4 +1,5 @@
 // node --test web/match. Whole matches on a clock that the test moves.
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import modes from '../../data/match_modes.json' with { type: 'json' };
@@ -138,6 +139,20 @@ test('photos that cannot be true are refused', () => {
 	m.wait(90);
 	shoot(m, b, 3);
 	assert.equal(b.last('refused').why, 'wrong time', 'not after the end');
+});
+
+test('every zoom the game offers is accepted', () => {
+	const longest = Number(/ZOOM_MAX := ([\d.]+)/.exec(readFileSync(new URL('../../scripts/photography/framing.gd', import.meta.url), 'utf8'))[1]);
+	const m = setup(2);
+	start(m);
+	m.wait(6);
+	const [a] = m.people;
+	m.room.hear(a.p, { t: 'shot', n: 1, at: m.room.time(), pose: pose(0, 0, longest) });
+	assert.equal(a.last('refused'), undefined);
+	assert.equal(a.p.shots.length, 1);
+	m.wait(1);
+	m.room.hear(a.p, { t: 'shot', n: 2, at: m.room.time(), pose: pose(0, 0, longest + 0.1) });
+	assert.equal(a.last('refused').why, 'wrong pose');
 });
 
 test('nobody can teleport', () => {

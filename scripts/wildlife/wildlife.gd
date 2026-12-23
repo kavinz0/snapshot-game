@@ -6,6 +6,7 @@ const FAR := 55.0
 
 var critters: Array[Critter] = []
 var clock := 0.0
+var held := false ## the park stands still while a photo is drawn
 
 var _tick := 0
 
@@ -55,7 +56,10 @@ func moment(i: int, at := clock) -> float:
 
 
 func _process(delta: float) -> void:
+	if held:
+		return
 	clock += delta
+	Atmosphere.clock(clock)
 	_tick += 1
 	var cam := get_viewport().get_camera_3d()
 	var eye := cam.global_position if cam else Vector3.ZERO
@@ -63,6 +67,18 @@ func _process(delta: float) -> void:
 		var c := critters[i]
 		if c.position.distance_squared_to(eye) < FAR * FAR or (_tick + i) % 4 == 0:
 			c.show_at(moment(i))
+
+
+## Animals, leaves and water at one moment, until release().
+func hold(at: float) -> void:
+	held = true
+	clock = at
+	Atmosphere.clock(at)
+	settle()
+
+
+func release() -> void:
+	held = false
 
 
 ## Exact placement at the moment of a photo, whatever the update rate was.
