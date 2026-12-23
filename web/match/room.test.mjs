@@ -1,10 +1,8 @@
 // node --test web/match. Whole matches on a clock that the test moves.
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import test from 'node:test';
+import modes from '../../data/match_modes.json' with { type: 'json' };
 import { cleanName, Room } from './room.mjs';
-
-const modes = createRequire(import.meta.url)('../../data/match_modes.json');
 
 function setup(n, options = {}) {
 	let clock = 1000;

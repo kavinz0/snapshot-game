@@ -2,9 +2,7 @@
 // ask. No network and no timers in here: time comes in through now(), so tests can run a whole
 // match in a moment. Times are seconds. See documentation/MULTIPLAYER.md for every message.
 import { randomInt, randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
-
-const modes = createRequire(import.meta.url)('../../data/match_modes.json');
+import modes from '../../data/match_modes.json' with { type: 'json' };
 
 export const PLAYERS = 8;
 const CAMERA_USES = 10;
@@ -116,7 +114,7 @@ export class Room {
 		this.tell();
 	}
 
-	// Called ten times a second. Each step can only move the match forward.
+	// Called twenty times a second. Each step can only move the match forward.
 	tick() {
 		const now = this.now();
 		if (this.phase === 'lobby') {
@@ -129,7 +127,7 @@ export class Room {
 			return;
 		}
 		this.sendMoves();
-		this.sendImages();
+		if (now - (this.lastImages ?? 0) >= 0.09) { this.lastImages = now; this.sendImages(); }
 		if (this.phase === 'match') {
 			const people = this.playing();
 			if (this.time() >= this.editEnd() + LOCK_GRACE || (this.time() > this.photoEnd() && people.every((p) => p.done || p.gone))) this.lock();

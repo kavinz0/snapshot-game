@@ -28,7 +28,7 @@ function find(m) {
 	do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
 	const r = new Room(code, { open: wanted === '*', mode: m.mode, now });
 	rooms.set(code, r);
-	timer ??= setInterval(tick, 100);
+	timer ??= setInterval(tick, 50);
 	return r;
 }
 
