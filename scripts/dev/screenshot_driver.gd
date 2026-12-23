@@ -1,0 +1,226 @@
+extends Node
+## Plays the real game from a script and saves real frames. Development only.
+##   tools/shots.sh <folder> [shot names...]
+
+var main: Main
+var out := ""
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	out = args[0]
+	var wanted := args.slice(1)
+	DirAccess.make_dir_recursive_absolute(out)
+	Graphics.dynamic_resolution = false
+	Graphics.set_profile("quality")
+	main = load("res://scenes/main/main.tscn").instantiate()
+	add_child(main)
+	while not main.ready_to_play:
+		await get_tree().process_frame
+	main.set_process_unhandled_input(false) # the real mouse must not turn the view
+	for shot in wanted:
+		await call("shot_" + shot)
+		await _save(shot)
+	get_tree().quit()
+
+
+func _save(shot: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out.path_join(shot + ".png"))
+	print("[shot] ", shot)
+
+
+func _wait(seconds: float) -> void:
+	var until := main.director.now + seconds
+	while main.director.now < until:
+		await get_tree().process_frame
+
+
+func _begin(seed_value := 7) -> void:
+	main._resume()
+	main.start_round(seed_value)
+	main.director.enter(MatchDirector.Phase.PHOTOGRAPHY, RoundRules.PHOTO_SECONDS)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	main._had_mouse = false
+
+
+## Stands somewhere and looks at a point.
+func _stand(x: float, z: float, target: Vector3, zoom := 0.0) -> void:
+	main.player.place(Vector3(x, main.park.data.height_at(x, z), z), 0.0)
+	await _wait(0.15)
+	var d := target - (main.player.global_position + Vector3(0, PlayerController.STAND_EYE, 0))
+	main.player.yaw = atan2(-d.x, -d.z)
+	main.player.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+	main.camera.set_raised(zoom > 0.0, true)
+	if zoom > 0.0:
+		main.camera.zoom_goal = zoom
+	await _wait(0.8)
+
+
+func _subject(id: String) -> PhotoSubject:
+	for s in main._all:
+		if s.id == id or s.kind == id:
+			return s
+	return null
+
+
+func shot_title() -> void:
+	await _wait(0.4)
+
+func shot_vista() -> void:
+	_begin()
+	await _wait(0.6)
+
+func shot_camera() -> void:
+	_begin()
+	await _stand(-8, 44, Vector3(3, 3.0, -10), 1.0)
+
+func shot_gazebo() -> void:
+	_begin()
+	await _stand(-22, 24, _subject("gazebo").global_position)
+
+func shot_bridge() -> void:
+	_begin()
+	await _stand(2, -28, _subject("bridge").global_position)
+
+func shot_lake() -> void:
+	_begin()
+	await _stand(-7, 20, Vector3(6, 1.0, -30))
+
+func shot_garden() -> void:
+	_begin()
+	await _stand(51, 6, Vector3(62, 2, -6))
+
+func shot_forest() -> void:
+	_begin()
+	await _stand(-45, -30, Vector3(-58, 3.4, -42))
+
+func shot_deer() -> void:
+	_begin()
+	var d := _subject("deer")
+	await _stand(d.position.x + 7, d.position.z + 6, d.position, 2.0)
+
+func shot_duck() -> void:
+	_begin()
+	var d := _subject("duck")
+	await _stand(-6, 22, d.position, 3.0)
+	main.player.yaw += 0.0
+	await _aim(d)
+
+func _aim(s: PhotoSubject) -> void:
+	for i in 12:
+		var d := s.global_position - main.camera.global_position
+		main.player.yaw = atan2(-d.x, -d.z)
+		main.player.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+		await get_tree().process_frame
+	main.camera.autofocus()
+	await _wait(0.4)
+
+func shot_butterfly() -> void:
+	_begin()
+	var b := _subject("butterfly")
+	await _stand(b.position.x - 3.0, b.position.z + 3.0, b.position, 2.6)
+	await _aim(b)
+
+func shot_lookout() -> void:
+	_begin()
+	await _stand(48, 62, _subject("lookout").global_position)
+
+func shot_playground() -> void:
+	_begin()
+	await _stand(20, 62, _subject("playground").global_position)
+
+func shot_stones() -> void:
+	_begin()
+	await _stand(-52, 45, _subject("stones").global_position)
+
+func shot_summit() -> void:
+	_begin()
+	main.player.place(Vector3(66, 17.0, 46), 0.0)
+	await _wait(0.4)
+	main.player.yaw = 0.95
+	main.player.pitch = -0.12
+	await _wait(0.6)
+
+func shot_capture() -> void: # a finished round of real photos, then mid-round HUD
+	_begin(7)
+	await _play_round(3)
+
+func shot_review() -> void:
+	_begin(11)
+	await _play_round(5)
+	main.director.enter(MatchDirector.Phase.REVIEW)
+	await _wait(0.4)
+
+## Every photo from three rounds as separate files, with what the game says is in them.
+func shot_photos() -> void:
+	for seed_value: int in [11, 23, 42]:
+		_begin(seed_value)
+		await _play_round(5)
+		for p: Photo in main.round_state.photos:
+			var o := main.round_state.objectives[p.objective].title if p.objective >= 0 else "none"
+			p.image.save_png(out.path_join("photo_%d_%d.png" % [seed_value, p.number]))
+			print("[photo] %d/%d %s | %s" % [seed_value, p.number, o, "; ".join(p.sightings.slice(0, 4).map(func(x: Dictionary) -> String: return "%s seen %.2f span %.2f cov %.3f sharp %.2f clear %s %s" % [x.id, x.seen, x.span, x.coverage, x.sharp, x.clear, x.issue]))])
+
+func shot_pause() -> void:
+	_begin()
+	await _wait(0.3)
+	main._pause()
+
+func shot_perf() -> void:
+	_begin()
+	for c in main._ui.get_children():
+		if c is PerfOverlay:
+			c.visible = true
+	await _wait(3.0)
+
+func shot_roll() -> void:
+	_begin()
+	await _play_round(3)
+	main.camera.set_raised(false, true)
+	main.roll.open(main.round_state)
+	await _wait(0.4)
+
+func shot_sequence() -> void: # raising the camera, then the shutter, as separate frames
+	_begin()
+	await _stand(-22, 24, _subject("gazebo").global_position)
+	main.camera.set_raised(true, true)
+	for i in 4:
+		await _save("sequence_%d" % (i + 1))
+		await _wait(0.06)
+	await _wait(0.5)
+	main.shoot()
+	for i in 4:
+		await _wait(0.03)
+		await _save("sequence_%d" % (i + 5))
+
+func shot_urgent() -> void:
+	_begin()
+	await _play_round(2)
+	main.director.ends_at = main.director.now + 3.6
+	await _wait(0.5)
+
+
+## Walks the objective list with the same shutter the player uses.
+func _play_round(count: int) -> void:
+	for i in count:
+		var o := main.round_state.objectives[i]
+		var s: PhotoSubject
+		var best := INF
+		for c in main._all:
+			if o.accepts(c.kind) and c.position.distance_to(main.player.position) < best:
+				best = c.position.distance_to(main.player.position)
+				s = c
+		var reach := s.size_radius() * 2.2 + 2.2
+		for turn in 6:
+			var a := turn * 0.4 * (1 if turn % 2 == 0 else -1) + PI * 0.5
+			var p := s.position + Vector3(cos(a), 0, sin(a)) * reach
+			if main.park.data.height_at(p.x, p.z) < -0.4:
+				p = s.position + Vector3(cos(a), 0, sin(a)) * reach * 1.6
+			await _stand(p.x, p.z, s.position, clampf(6.0 / s.size_radius(), 1.0, 5.0) if s.moves or s.size_radius() < 1.0 else 1.2)
+			await _aim(s)
+			main._look()
+			if main.finder_view.wanted and main.finder_view.hint == "":
+				break
+		await main.shoot()
+		await _wait(0.45)
