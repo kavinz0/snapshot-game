@@ -5,216 +5,62 @@
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
 		<title>SNAPSHOT</title>
 		<style>
-html, body, #canvas {
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-body {
-	color: white;
-	background-color: black;
-	overflow: hidden;
-	touch-action: none;
-}
-
-#canvas {
-	display: block;
-}
-
-#canvas:focus {
-	outline: none;
-}
-
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
-
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
-}
-
-#status {
-	background-color: #131619;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	visibility: hidden;
-}
-
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
-	width: 100%;
-	object-fit: contain;
-}
-
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
-}
-
-#status-progress, #status-notice {
-	display: none;
-}
-
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
-}
-
-#status-notice {
-	background-color: #5b3943;
-	border-radius: 0.5rem;
-	border: 1px solid #9b3943;
-	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
-	padding: 1rem;
-	text-align: center;
-	z-index: 1;
-}
+/* The same picture as scripts/ui/startup_screen.gd, so the change from page to game is not seen.
+   --u is one unit of the game's 1280 x 720 screen. */
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { background: #0b0c0d; color: #fff; overflow: hidden; touch-action: none; --u: min(100vw / 1280, 100vh / 720); }
+#canvas { display: block; }
+#canvas:focus { outline: none; }
+#status { position: absolute; inset: 0; background: #0b0c0d; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity .15s; }
+#status svg.mark { width: calc(116 * var(--u)); height: calc(116 * var(--u)); animation: in .25s ease-out; }
+#status svg.word { height: calc(39 * var(--u)); margin-top: calc(26 * var(--u)); animation: in .25s ease-out; }
+#bar { width: calc(560 * var(--u)); height: calc(5 * var(--u)); margin-top: calc(54 * var(--u)); background: rgba(255, 255, 255, .2); border-radius: 3px; overflow: hidden; }
+#fill { height: 100%; width: 100%; background: #fff; border-radius: 3px; transform: translateX(-100%); transition: transform .12s linear; }
+#text { margin-top: calc(14 * var(--u)); font: 420 calc(16 * var(--u))/calc(20 * var(--u)) Inter, system-ui, sans-serif; color: #a3a6ab; text-align: center; max-width: 80vw; }
+#text.wrong { color: #ff7a72; }
+@keyframes in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #status svg, #fill { animation: none; transition: none; } }
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 <meta name="description" content="SNAPSHOT: ninety seconds, five photographs, one park. A photography speedrun in your browser.">
-	<link rel="preload" as="fetch" crossorigin href="e/d85698ef7ee6/index.wasm"><link rel="preload" as="fetch" crossorigin href="p/b3ba325fa3f4.pck">
+	<link rel="preload" as="fetch" crossorigin href="e/d85698ef7ee6/index.wasm"><link rel="preload" as="fetch" crossorigin href="p/e125f2017d8b.pck">
 </head>
 	<body>
-		<canvas id="canvas">
-			Your browser does not support the canvas tag.
-		</canvas>
-
-		<noscript>
-			Your browser does not support JavaScript.
-		</noscript>
-
-		<div id="status">
-			<img id="status-splash" class="show-image--false fullsize--true use-filter--true" src="index.png" alt="">
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
+		<canvas id="canvas">Your browser does not support the canvas tag.</canvas>
+		<noscript>SNAPSHOT needs JavaScript.</noscript>
+		<div id="status" role="status">
+			<svg class="mark" viewBox="14 14 100 100" fill="none" stroke="#fff" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M22 48V34a12 12 0 0 1 12-12h14M80 22h14a12 12 0 0 1 12 12v14M106 80v14a12 12 0 0 1-12 12H80M48 106H34a12 12 0 0 1-12-12V80"/><circle cx="64" cy="64" r="14"/></svg>
+			<svg class="word" viewBox="0 0 281.00 39.00" fill="#fff" role="img" aria-label="SNAPSHOT"><path d="M9.70 31.00Q7.20 31.00 5.38 31.80Q3.56 32.61 2.53 34.08Q1.50 35.55 1.50 37.50L4.47 37.50Q4.59 36.17 5.32 35.33Q6.05 34.48 7.20 34.06Q8.36 33.64 9.67 33.64Q11.20 33.64 12.40 34.15Q13.59 34.66 14.30 35.59Q15.02 36.52 15.02 37.72Q15.02 38.83 14.41 39.52Q13.80 40.22 12.78 40.67Q11.77 41.12 10.55 41.47L7.81 42.25Q5.06 43.06 3.53 44.55Q2.00 46.05 2.00 48.38Q2.00 50.38 3.04 51.86Q4.08 53.34 5.88 54.17Q7.67 55.00 9.89 55.00Q12.16 55.00 13.91 54.19Q15.66 53.38 16.66 51.98Q17.66 50.58 17.66 48.81L14.72 48.81Q14.52 50.50 13.16 51.43Q11.80 52.36 9.80 52.36Q8.34 52.36 7.27 51.88Q6.19 51.39 5.59 50.55Q4.98 49.70 4.98 48.62Q4.98 47.42 5.71 46.70Q6.44 45.97 7.45 45.55Q8.45 45.12 9.27 44.91L11.53 44.28Q12.48 44.00 13.60 43.55Q14.72 43.11 15.72 42.39Q16.72 41.67 17.36 40.55Q18.00 39.42 18.00 37.78Q18.00 35.86 17.02 34.32Q16.05 32.78 14.19 31.89Q12.33 31.00 9.70 31.00ZM37.00 31.00L37.00 55.00L40.66 55.00L50.27 40.12Q50.67 39.52 51.22 38.59Q51.77 37.67 52.41 36.50Q53.05 35.33 53.66 34.00L53.23 34.00Q53.00 35.36 53.00 36.62Q53.00 37.88 53.00 38.94Q53.00 40.00 53.00 40.73L53.00 55.00L55.98 55.00L55.98 31.00L52.36 31.00L43.78 44.31Q43.16 45.27 42.55 46.27Q41.95 47.28 41.19 48.64Q40.42 50.00 39.28 52.00L39.98 52.00Q39.98 50.23 39.98 48.73Q39.98 47.23 39.98 46.12Q39.98 45.00 39.98 44.34L39.98 31.00L37.00 31.00ZM71.70 31.00L80.12 55.00L83.77 55.00L92.30 31.00L89.03 31.00L84.16 45.03Q83.69 46.42 83.08 48.44Q82.47 50.45 81.61 53.52L82.22 53.52Q81.39 50.42 80.77 48.38Q80.16 46.33 79.73 45.03L75.00 31.00L71.70 31.00ZM76.00 37.28L76.00 40.00L88.00 40.00L88.00 37.28L76.00 37.28ZM109.00 31.00L109.00 55.00L117.03 55.00Q119.73 55.00 121.50 53.96Q123.27 52.92 124.12 51.16Q124.98 49.39 124.98 47.20Q124.98 45.02 124.12 43.23Q123.25 41.45 121.48 40.41Q119.72 39.36 117.00 39.36L111.31 39.36L111.31 42.00L116.88 42.00Q118.72 42.00 119.84 42.68Q120.97 43.36 121.48 44.54Q122.00 45.72 122.00 47.20Q122.00 48.67 121.48 49.85Q120.97 51.03 119.83 51.70Q118.69 52.36 116.83 52.36L111.98 52.36L111.98 31.00L109.00 31.00ZM148.70 31.00Q146.20 31.00 144.38 31.80Q142.56 32.61 141.53 34.08Q140.50 35.55 140.50 37.50L143.47 37.50Q143.59 36.17 144.32 35.33Q145.05 34.48 146.20 34.06Q147.36 33.64 148.67 33.64Q150.20 33.64 151.40 34.15Q152.59 34.66 153.30 35.59Q154.02 36.52 154.02 37.72Q154.02 38.83 153.41 39.52Q152.80 40.22 151.78 40.67Q150.77 41.12 149.55 41.47L146.81 42.25Q144.06 43.06 142.53 44.55Q141.00 46.05 141.00 48.38Q141.00 50.38 142.04 51.86Q143.08 53.34 144.88 54.17Q146.67 55.00 148.89 55.00Q151.16 55.00 152.91 54.19Q154.66 53.38 155.66 51.98Q156.66 50.58 156.66 48.81L153.72 48.81Q153.52 50.50 152.16 51.43Q150.80 52.36 148.80 52.36Q147.34 52.36 146.27 51.88Q145.19 51.39 144.59 50.55Q143.98 49.70 143.98 48.62Q143.98 47.42 144.71 46.70Q145.44 45.97 146.45 45.55Q147.45 45.12 148.27 44.91L150.53 44.28Q151.48 44.00 152.60 43.55Q153.72 43.11 154.72 42.39Q155.72 41.67 156.36 40.55Q157.00 39.42 157.00 37.78Q157.00 35.86 156.02 34.32Q155.05 32.78 153.19 31.89Q151.33 31.00 148.70 31.00ZM176.00 31.00L176.00 55.00L178.98 55.00L178.98 44.64L191.02 44.64L191.02 55.00L194.00 55.00L194.00 31.00L191.02 31.00L191.02 42.00L178.98 42.00L178.98 31.00L176.00 31.00ZM222.50 31.00Q219.48 31.00 217.11 32.45Q214.73 33.89 213.37 36.59Q212.00 39.28 212.00 42.98Q212.00 46.69 213.37 49.38Q214.73 52.08 217.11 53.54Q219.48 55.00 222.50 55.00Q225.53 55.00 227.90 53.54Q230.27 52.08 231.62 49.38Q232.98 46.69 232.98 42.98Q232.98 39.28 231.62 36.59Q230.27 33.89 227.90 32.45Q225.53 31.00 222.50 31.00ZM222.52 33.64Q224.61 33.64 226.30 34.71Q228.00 35.78 229.00 37.88Q230.00 39.97 230.00 42.98Q230.00 46.05 229.00 48.13Q228.00 50.22 226.30 51.29Q224.61 52.36 222.52 52.36Q220.41 52.36 218.70 51.28Q216.98 50.20 215.98 48.11Q214.98 46.02 214.98 42.98Q214.98 39.97 215.98 37.88Q216.98 35.80 218.70 34.72Q220.41 33.64 222.52 33.64ZM248.00 52.36L248.00 55.00L266.00 55.00L266.00 52.36L258.00 52.36L258.00 31.00L255.02 31.00L255.02 52.36L248.00 52.36Z"/></svg>
+			<div id="bar"><div id="fill"></div></div>
+			<div id="text">Loading assets...</div>
 		</div>
-
 		<script src="e/d85698ef7ee6/index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"e/d85698ef7ee6/index","mainPack":"p/b3ba325fa3f4.pck","experimentalVK":false,"fileSizes":{"p/b3ba325fa3f4.pck":9903228,"e/d85698ef7ee6/index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const GODOT_THREADS_ENABLED = false;
-const engine = new Engine(GODOT_CONFIG);
-
-(function () {
-	const statusOverlay = document.getElementById('status');
-	const statusProgress = document.getElementById('status-progress');
-	const statusNotice = document.getElementById('status-notice');
-
-	let initializing = true;
-	let statusMode = '';
-
-	function setStatusMode(mode) {
-		if (statusMode === mode || !initializing) {
-			return;
-		}
-		if (mode === 'hidden') {
-			statusOverlay.remove();
-			initializing = false;
-			return;
-		}
-		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
-		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
-		statusMode = mode;
-	}
-
-	function setStatusNotice(text) {
-		while (statusNotice.lastChild) {
-			statusNotice.removeChild(statusNotice.lastChild);
-		}
-		const lines = text.split('\n');
-		lines.forEach((line) => {
-			statusNotice.appendChild(document.createTextNode(line));
-			statusNotice.appendChild(document.createElement('br'));
-		});
-	}
-
-	function displayFailureNotice(err) {
-		console.error(err);
-		if (err instanceof Error) {
-			setStatusNotice(err.message);
-		} else if (typeof err === 'string') {
-			setStatusNotice(err);
-		} else {
-			setStatusNotice('An unknown error occurred.');
-		}
-		setStatusMode('notice');
-		initializing = false;
-	}
-
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	});
-
-	if (missing.length !== 0) {
-		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
-			let serviceWorkerRegistrationPromise;
-			try {
-				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
-			} catch (err) {
-				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
-			}
-			// There's a chance that installing the service worker would fix the issue
-			Promise.race([
-				serviceWorkerRegistrationPromise.then((registration) => {
-					if (registration != null) {
-						return Promise.reject(new Error('Service worker already exists.'));
-					}
-					return registration;
-				}).then(() => engine.installServiceWorker()),
-				// For some reason, `getRegistration()` can stall
-				new Promise((resolve) => {
-					setTimeout(() => resolve(), 2000);
-				}),
-			]).then(() => {
-				// Reload if there was no error.
-				window.location.reload();
-			}).catch((err) => {
-				console.error('Error while registering service worker:', err);
-			});
-		} else {
-			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
-			displayFailureNotice(missingMsg + missing.join('\n'));
-		}
-	} else {
-		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
-			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
-	}
-}());
+// The bar counts downloaded bytes. The game then fills the rest itself while it prepares its files.
+const DOWNLOAD = 0.85;
+const status_ = document.getElementById('status'), text = document.getElementById('text'), fill = document.getElementById('fill');
+const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"e/d85698ef7ee6/index","mainPack":"p/e125f2017d8b.pck","experimentalVK":false,"fileSizes":{"p/e125f2017d8b.pck":10341224,"e/d85698ef7ee6/index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+const show = (share) => { window.snapshotShare = share; fill.style.transform = `translateX(${(share - 1) * 100}%)`; };
+const wrong = (why) => {
+	console.error(why);
+	text.className = 'wrong';
+	text.textContent = `${why?.message ?? why}. Check the connection and reload the page.`;
+};
+const missing = Engine.getMissingFeatures({ threads: false });
+if (missing.length) {
+	wrong(`This browser cannot run SNAPSHOT. It lacks: ${missing.join(', ')}`);
+} else {
+	engine.startGame({
+		onProgress(current, total) {
+			if (current > 0 && total > 0) show(DOWNLOAD * Math.min(current / total, 1));
+			if (current === total && total > 0) text.textContent = 'Starting...'; // the engine starts now, and nothing about that can be measured
+		},
+	}).then(() => {
+		status_.style.opacity = 0;
+		setTimeout(() => status_.remove(), 160);
+	}, wrong);
+}
 		</script>
 	</body>
 </html>
