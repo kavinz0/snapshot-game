@@ -23,6 +23,8 @@ var flash_safe := 12.0 ## and how long nobody can repeat it afterwards
 var flash_reach := 30.0 ## metres
 
 var shared: Array = ["animal", "landmark"] ## what kind of thing each shared objective is, one or two
+var exhaust_seconds := 12.0 ## how long a photographed subject is out of reach for everybody
+var recover_seconds := 1.5 ## the last part of it, when it visibly comes back
 var exhaustible: Array = [] ## families of which the park has several, so one can be out of reach for a while
 
 # Difficulty. Each number changes the match in one way and is the same for every player.
@@ -61,6 +63,8 @@ static func named(mode: String = "", difficulty := "") -> MatchConfig:
 	c.flash_reach = float(file().flash.reach)
 	c.shared = file().competition.shared
 	c.exhaustible = file().competition.exhaustible
+	c.exhaust_seconds = float(file().competition.exhaust_seconds)
+	c.recover_seconds = float(file().competition.recover_seconds)
 	c.countdown = float(file().countdown_seconds)
 	c.photo_seconds = maxf(float(m.photo_seconds), 5.0)
 	c.edit_seconds = maxf(float(m.edit_seconds), 5.0)

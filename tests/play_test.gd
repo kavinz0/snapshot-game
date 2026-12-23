@@ -309,11 +309,12 @@ func _try_shot(s: PhotoSubject, o: Objective) -> Photo:
 		pose.xform = Transform3D(Basis.IDENTITY, eye).looking_at(aim)
 		pose.zoom = zoom
 		pose.focus = eye.distance_to(s.global_position)
-		for x in main._finder.look(pose, main._all):
-			if o.judge(x, pose, main.park.data.is_water, main._finder.look(pose, main._all)) == "":
+		var seen := main._finder.look(pose, main._all)
+		for x in seen:
+			if o.judge(x, pose, main.park.data.is_water, seen) == "":
 				var p := Photo.new()
 				p.pose = pose
-				p.sightings = main._finder.look(pose, main._all)
+				p.sightings = seen
 				return p
 	return null
 
@@ -465,6 +466,81 @@ func _titles(list: Array) -> Array:
 
 func _rivals() -> void:
 	await _own_objectives()
+	await _photos_of_contested_ducks()
+	await _back_after_a_drop()
+
+
+## A photo of this very subject, from wherever it is possible. Moves the player there.
+func _photo_of(id: String) -> Photo:
+	main.wildlife.clock = main.director.since_start()
+	main.wildlife.settle()
+	await _tick()
+	var s: PhotoSubject = main._all.filter(func(x: PhotoSubject) -> bool: return x.id == id)[0]
+	var o := Objective.new()
+	o.kind = s.kind
+	for r: float in [5.0, 7.0, 9.0, 4.0]:
+		for i in 24:
+			var p := s.global_position + Vector3(r, 0, 0).rotated(Vector3.UP, TAU * i / 24.0)
+			player.global_position = Vector3(p.x, main.park.data.height_at(p.x, p.z), p.z)
+			var shot := _try_shot(s, o)
+			if shot and shot.sightings.filter(func(x: Dictionary) -> bool: return x.kind == s.kind and x.issue == "").size() == 1 and shot.sightings[0].id == id:
+				shot.small = Image.create(8, 8, false, Image.FORMAT_RGB8)
+				return shot
+	return null
+
+
+## The match as this device sees it, with the server's messages written by hand.
+func _online_match() -> OnlineMatch:
+	_begin_match(3)
+	var on := main.online
+	on.playing = true
+	on.net.slot = 3
+	on._names = {1: "Lily", 3: "Me"}
+	return on
+
+
+func _toast() -> String:
+	return main.hud._toast_label.text
+
+
+func _photos_of_contested_ducks() -> void:
+	var on := _online_match()
+	var r := main.round_state
+	var t := main.director.since_start()
+	on._on_message({"t": "taken", "id": "duck_0", "by": 1, "n": 1, "at": t, "until": t + 12.0})
+	var shot := await _photo_of("duck_0")
+	check(not main.may_take(shot) and r.uses_left == 10 and r.photos.is_empty(), "a duck out of reach: no photo, no camera use")
+	check(_toast().begins_with("Duck unavailable. Try again in 1") and _toast().ends_with(" seconds"), "and the reason: %s" % _toast())
+	shot = await _photo_of("duck_1")
+	check(main.may_take(shot) and shot.claim == "duck_1" and r.uses_left == 9, "another duck is claimed by name")
+	main.file_photo(shot)
+	check(main.hud.done_count() == 0 and not main.contest.is_free("duck_1", main.director.since_start()), "until the server has answered it is neither complete nor free")
+	on._on_message({"t": "taken", "id": "duck_1", "by": 3, "n": 1, "at": t, "until": main.director.since_start() + 12.0})
+	check(main.hud.done_count() == 1 and _toast() == "Shared objective complete", "the server's yes completes the objective")
+	shot = await _photo_of("duck_2")
+	check(main.may_take(shot), "a retake with a third duck")
+	main.file_photo(shot)
+	on._on_message({"t": "lost", "n": 2, "id": "duck_2", "by": 1, "until": main.director.since_start() + 11.9})
+	check(_toast() == "Lily was faster. Your camera use is back" and r.uses_left == 9 and r.photos.size() == 1, "somebody was faster: %s" % _toast())
+	check(main.hud.done_count() == 1 and r.objectives[0].photo.claim == "duck_1", "the earlier photo stays")
+	shot = await _photo_of("duck_3")
+	main.may_take(shot)
+	main.file_photo(shot)
+	on._on_message({"t": "refused", "n": 3, "why": "too far away"})
+	check(r.photos.size() == 1 and r.uses_left == 9 and main.contest.is_free("duck_3", main.director.since_start()), "a photo that the match does not accept is given back and locks nothing: %s" % _toast())
+	on.playing = false
+
+
+func _back_after_a_drop() -> void:
+	var on := _online_match()
+	for id: String in ["duck_1", "duck_2", "duck_4"]:
+		var shot := await _photo_of(id)
+		main.may_take(shot)
+		main.file_photo(shot)
+	var sent := on.missing([1], [{"n": 2, "id": "duck_2", "by": 1}])
+	check(sent.map(func(p: Photo) -> int: return p.number) == [3], "only what never arrived is sent again: %s" % [sent.map(func(p: Photo) -> int: return p.number)])
+	check(main.round_state.photos.map(func(p: Photo) -> int: return p.number) == [1, 3] and main.round_state.uses_left == 8, "and what somebody else took meanwhile is given back")
+	on.playing = false
 
 
 func _own_objectives() -> void:

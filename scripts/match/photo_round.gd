@@ -7,6 +7,8 @@ var objectives: Array[Objective] = []
 var uses_left := RoundRules.CAMERA_USES
 var photos: Array[Photo] = []
 
+var _last_number := 0
+
 
 func use_camera() -> bool:
 	if uses_left <= 0:
@@ -23,45 +25,78 @@ func completed() -> int:
 	return n
 
 
-## Files a photo. Open objectives come first; a second photo of a finished one replaces it.
-## Returns {objective, message, retake}.
-func file(photo: Photo, is_water: Callable) -> Dictionary:
-	photo.number = photos.size() + 1
-	photos.append(photo)
-	for s in photo.sightings: # without an objective, the photo is about whatever shows best
-		if photo.subject.is_empty() or (photo.subject.issue != "" and s.issue == ""):
-			photo.subject = s
-	var hit := -1
+## What a photo would complete, without changing anything. Open objectives come first; a second photo
+## of a finished one would replace it. `free` says whether a contested subject may be taken now.
+## Returns {objective, sighting, retake, message, claim, busy}: `claim` is the contested subject this
+## photo would take from the others, `busy` the one that would have counted if it were not out of reach.
+func aim(photo: Photo, is_water: Callable, free: Callable) -> Dictionary:
 	var hint := ""
-	for pass_index in 2:
+	for retake: bool in [false, true]:
+		var busy := ""
 		for s in photo.sightings:
 			for i in objectives.size():
 				var o := objectives[i]
-				if o.done() != (pass_index == 1) or not o.accepts(s.kind):
+				if o.done() != retake or not o.accepts(s.kind):
 					continue
 				var missing := o.judge(s, photo.pose, is_water, photo.sightings)
-				if missing == "":
-					hit = i
-					photo.subject = s
-					break
-				if hint == "" and pass_index == 0:
+				if missing == "" and o.contested and not free.call(s.id):
+					busy = s.id if busy == "" else busy
+				elif missing == "":
+					return {"objective": i, "sighting": s, "retake": retake, "message": o.title, "claim": s.id if o.contested else "", "busy": ""}
+				elif hint == "" and not retake:
 					hint = missing
-			if hit >= 0:
-				break
-		if hit >= 0:
-			break
-	if hit < 0:
-		return {"objective": -1, "message": hint if hint != "" else "No objective in this photo", "retake": false}
-	var retake := objectives[hit].done()
-	if retake:
-		objectives[hit].photo.objective = -1
-	photo.objective = hit
-	if objectives[hit].rule == Objective.Rule.REFLECTION:
+		if busy != "":
+			return {"objective": -1, "sighting": {}, "retake": false, "message": "Out of reach right now", "claim": "", "busy": busy}
+	return {"objective": -1, "sighting": {}, "retake": false, "message": hint if hint != "" else "No objective in this photo", "claim": "", "busy": ""}
+
+
+## Files a photo. For a contested objective only the subject counts that the photo has claimed.
+## Returns {objective, message, retake}.
+func file(photo: Photo, is_water: Callable) -> Dictionary:
+	_last_number += 1
+	photo.number = _last_number
+	photos.append(photo)
+	return _file(photo, is_water)
+
+
+func _file(photo: Photo, is_water: Callable) -> Dictionary:
+	photo.subject = {}
+	photo.objective = -1
+	for s in photo.sightings: # without an objective, the photo is about whatever shows best
+		if photo.subject.is_empty() or (photo.subject.issue != "" and s.issue == ""):
+			photo.subject = s
+	var hit := aim(photo, is_water, func(id: String) -> bool: return id == photo.claim)
+	if hit.objective < 0:
+		return hit
+	var o := objectives[hit.objective]
+	if hit.retake:
+		o.photo.objective = -1
+	photo.objective = hit.objective
+	photo.subject = hit.sighting
+	if o.rule == Objective.Rule.REFLECTION:
 		var at: Vector3 = photo.subject.subject.global_position
 		var m := Framing.project(photo.pose, Vector3(at.x, -at.y, at.z))
 		photo.mirror = Vector2(m.x * 0.5 + 0.5, 0.5 - m.y * 0.5)
-	objectives[hit].photo = photo
-	return {"objective": hit, "message": objectives[hit].title, "retake": retake}
+	o.photo = photo
+	return hit
+
+
+## Somebody else was faster: the photo disappears as if it had never been taken. The others are
+## filed again in their order, exactly as every other browser will do when it counts the points.
+func undo(number: int, is_water: Callable) -> Photo:
+	var gone: Photo
+	for p in photos:
+		if p.number == number:
+			gone = p
+	if gone == null:
+		return null
+	photos.erase(gone)
+	uses_left += 1
+	for o in objectives:
+		o.photo = null
+	for p in photos:
+		_file(p, is_water)
+	return gone
 
 
 ## The five photos that go on to editing. A missed objective takes an unused shot, one that shows

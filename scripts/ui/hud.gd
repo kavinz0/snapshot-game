@@ -306,10 +306,15 @@ func headings() -> Array:
 func update_round(r: PhotoRound) -> void:
 	_uses.text = str(r.uses_left)
 	_uses.add_theme_color_override("font_color", UiKit.AMBER if r.uses_left <= 2 else UiKit.TEXT)
-	_count.text = "%d / %d" % [r.completed(), r.objectives.size()]
 	for i in _rows.size():
 		var row: Dictionary = _rows[i]
-		var done := r.objectives[i].done()
+		var o := r.objectives[i]
+		var done := o.done() and not o.photo.waiting
+		if row.done and not done: # somebody else got that subject first
+			row.done = false
+			row.icon.texture = load("res://assets/icons/%s.svg" % row.base)
+			row.icon.modulate = UiKit.TEXT
+			row.label.add_theme_color_override("font_color", UiKit.TEXT)
 		if done and not row.done:
 			row.done = true
 			row.icon.texture = load("res://assets/icons/photos.svg")
@@ -319,7 +324,12 @@ func update_round(r: PhotoRound) -> void:
 			var t := create_tween()
 			row.row.scale = Vector2(1.08, 1.08)
 			t.tween_property(row.row, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_count.text = "%d / %d" % [done_count(), r.objectives.size()]
 	_shutter_ring.queue_redraw()
+
+
+func done_count() -> int:
+	return _rows.filter(func(r: Dictionary) -> bool: return r.done).size()
 
 
 ## `total` is the full length of the phase, for the bar.

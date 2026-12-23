@@ -139,6 +139,103 @@ func test_missed_objective_never_counts() -> void:
 	check(s[2] == null, "empty slot stays empty")
 
 
+func _of(ids: Array) -> Photo: # a photo of these subjects, "duck_3" or "bridge", most prominent first
+	var p := Photo.new()
+	p.pose = _pose()
+	for id: String in ids:
+		var s := _sighting(id.get_slice("_", 0))
+		s.id = id
+		p.sightings.append(s)
+	return p
+
+
+func _contest_round() -> PhotoRound:
+	var r := PhotoRound.new()
+	r.objectives = [_open("duck"), _open("bridge"), _open("deer")] as Array[Objective]
+	r.objectives[0].shared = true
+	r.objectives[0].contested = true
+	return r
+
+
+func test_a_contested_subject_is_claimed() -> void:
+	var r := _contest_round()
+	var none_busy := func(_id: String) -> bool: return true
+	var busy := func(id: String) -> bool: return id != "duck_3"
+	var a := r.aim(_of(["duck_3"]), no_water, none_busy)
+	check(a.objective == 0 and a.claim == "duck_3", "a free duck is claimed by its own name")
+	a = r.aim(_of(["duck_3"]), no_water, busy)
+	check(a.objective == -1 and a.busy == "duck_3", "one that is out of reach completes nothing and says which")
+	a = r.aim(_of(["duck_3", "duck_4"]), no_water, busy)
+	check(a.objective == 0 and a.claim == "duck_4", "another duck in the same photo still counts")
+	a = r.aim(_of(["duck_3", "deer_1"]), no_water, busy)
+	check(a.objective == 2 and a.claim == "", "so does another open objective, without a claim")
+	r.file(_of(["bridge"]), no_water)
+	a = r.aim(_of(["duck_3", "bridge"]), no_water, busy)
+	check(a.objective == -1 and a.busy == "duck_3", "but it never replaces a finished photo by accident")
+	a = r.aim(_of(["duck_3"]), no_water, busy)
+	check(r.photos.size() == 1 and r.uses_left == 10, "asking changes nothing")
+	var small := _of(["duck_3"])
+	small.sightings[0].issue = "Too small"
+	a = r.aim(small, no_water, busy)
+	check(a.busy == "" and a.message == "Too small", "a duck that would not count anyway is no reason to refuse the photo")
+
+
+func test_only_the_claimed_subject_counts() -> void:
+	var r := _contest_round()
+	var p := _of(["duck_3", "duck_4"])
+	check(r.file(p, no_water).objective == -1, "without the server's word a contested subject completes nothing")
+	var q := _of(["duck_3", "duck_4"])
+	q.claim = "duck_4"
+	check(r.file(q, no_water).objective == 0 and q.subject.id == "duck_4", "with it, the photo is judged by the claimed one")
+	var liar := _contest_round()
+	var fake := _of(["bridge"])
+	fake.claim = "duck_4"
+	check(liar.file(fake, no_water).objective == 1, "claiming a duck that is not in the photo gains nothing")
+
+
+func test_a_lost_photo_leaves_no_trace() -> void:
+	var r := _contest_round()
+	var first := _of(["duck_1"])
+	first.claim = "duck_1"
+	r.use_camera()
+	r.file(first, no_water)
+	var retake := _of(["duck_3"])
+	retake.claim = "duck_3"
+	r.use_camera()
+	r.file(retake, no_water)
+	var later := _of(["bridge"])
+	r.use_camera()
+	r.file(later, no_water)
+	check(r.objectives[0].photo == retake and retake.number == 2 and later.number == 3, "a retake replaces")
+	check(r.undo(2, no_water) == retake, "somebody was faster")
+	check(r.objectives[0].photo == first and first.objective == 0, "the earlier photo is back")
+	check(r.objectives[1].photo == later and later.number == 3, "other photos keep their objective and number")
+	check(r.uses_left == 8, "the camera use is back")
+	var next := _of(["deer_1"])
+	r.file(next, no_water)
+	check(next.number == 4, "a number is never used twice")
+	check(r.undo(2, no_water) == null and r.uses_left == 8, "it cannot be lost twice")
+
+
+## available, captured, exhausted, recovering, available: all from the one time the server sent.
+func test_states_of_a_contested_subject() -> void:
+	var c := Contest.new(MatchConfig.named())
+	var S := Contest.State
+	check(c.state("duck_1", 20.0) == S.AVAILABLE and c.is_free("duck_1", 20.0), "free at first")
+	c.hear("duck_1", 2, 32.0)
+	check([20.0, 20.4].all(func(t: float) -> bool: return c.state("duck_1", t) == S.CAPTURED), "captured")
+	check([21.0, 30.4].all(func(t: float) -> bool: return c.state("duck_1", t) == S.EXHAUSTED), "exhausted")
+	check([30.6, 31.9].all(func(t: float) -> bool: return c.state("duck_1", t) == S.RECOVERING), "recovering")
+	check(c.state("duck_1", 32.0) == S.AVAILABLE and c.is_free("duck_1", 32.0) and not c.is_free("duck_1", 31.9), "available after exactly twelve seconds")
+	check(c.is_free("duck_2", 25.0), "other ducks stay free")
+	near(c.left("duck_1", 26.0), 6.0, "six seconds left")
+	check(c.busy(25.0) == ["duck_1"] and c.busy(33.0).is_empty(), "the list of busy ones empties by itself")
+	c.sync({"duck_4": {"by": 1, "until": 40.0}})
+	check(c.busy(25.0) == ["duck_4"], "after a drop, the server's list replaces everything")
+	c.clear()
+	check(c.busy(25.0).is_empty(), "a new match starts clean")
+
+
 func test_close_up_and_issue() -> void:
 	var o := _open("duck", Objective.Rule.CLOSE_UP)
 	check(o.judge(_sighting("duck", "", 0.2), _pose(), no_water) != "", "too small for a close-up")
@@ -296,6 +393,47 @@ func test_eight_different_sets_are_equally_hard() -> void:
 	animals.free()
 
 
+## The match server cannot see the park, so it gets a list of everything that can be out of reach
+## for a while: where it is and from how far a photo of it is possible.
+## Written anew with: tools/gd.sh 60 --headless res://tests/run_tests.tscn -- write-subjects
+func test_the_server_knows_the_animals() -> void:
+	const FILE := "res://data/subjects.json"
+	var data: ParkData = load("res://assets/parks/evergreen/park.res")
+	var animals := Wildlife.new()
+	var park := EvergreenPark.new()
+	park.data = data
+	animals.populate(park)
+	var families := {}
+	for c: Dictionary in ObjectiveGenerator.catalog():
+		families[c.kind] = c.family
+	var table := {}
+	for c in animals.critters:
+		var low := Vector2(INF, INF)
+		var high := -low
+		for i in 3000:
+			var at: Vector3 = c.pose_at(i * 0.1).at
+			low = low.min(Vector2(at.x, at.z))
+			high = high.max(Vector2(at.x, at.z))
+		table[c.id] = [(low.x + high.x) * 0.5, (low.y + high.y) * 0.5, (high - low).length() * 0.5 + c.photo_range() + 1.0]
+	for s in data.subjects:
+		if families.get(s.kind) in MatchConfig.named().exhaustible:
+			var p := _subject(s.kind, s.xform.origin, s.zone, s.half)
+			table[s.id] = [p.position.x, p.position.z, p.photo_range() + 1.0]
+			p.free()
+	for id: String in table:
+		table[id] = table[id].map(func(v: float) -> float: return snappedf(v, 0.1))
+	if "write-subjects" in OS.get_cmdline_user_args():
+		var f := FileAccess.open(FILE, FileAccess.WRITE)
+		f.store_string("{\n" + ",\n".join(table.keys().map(func(id: String) -> String: return "\t\"%s\": %s" % [id, JSON.stringify(table[id])])) + "\n}\n")
+		f.close()
+	var known: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FILE))
+	check(known.keys() == table.keys(), "the server's list names every animal, flower and bench")
+	for id: String in table:
+		check(known.has(id) and range(3).all(func(i: int) -> bool: return absf(known[id][i] - table[id][i]) < 0.11), "%s is where the server thinks: %s, %s" % [id, table[id], known.get(id)])
+	animals.free()
+	park.free()
+
+
 func test_two_of_a_kind_in_one_photo() -> void:
 	var o := _open("duck", Objective.Rule.PAIR)
 	var dry := func(_x: float, _z: float) -> bool: return false
@@ -336,6 +474,19 @@ func _five(missing: Array = []) -> EditSession:
 	for i in 5:
 		out.append(null if i in missing else Photo.new())
 	return EditSession.new(out)
+
+
+func test_editing_goes_on_when_a_photo_is_lost() -> void:
+	var s := _five()
+	s.edits[0].adjust("exposure", 0.5)
+	s.edits[3].adjust("contrast", 20)
+	s.confirmed[3] = true
+	s.selected = 3
+	var left := s.photos.duplicate()
+	left[1] = null
+	var next := EditSession.carry_on(left, s)
+	check(next.photos[1] == null and next.edits[0].value("exposure") == 0.5 and next.edits[3].value("contrast") == 20.0, "all other edits are kept")
+	check(next.confirmed[3] and next.selected == 3, "and the player stays where they were")
 
 
 func test_edit_values_are_cleaned() -> void:

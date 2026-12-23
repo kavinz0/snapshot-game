@@ -28,6 +28,8 @@ var online := false
 var room := {} ## the server's latest word on everything
 var id := ""
 var slot := -1
+var kept: Array = [] ## numbers of the photos that the server has, as of the last time we joined
+var lost: Array = [] ## {n, id, by}: photos of a subject that somebody else got first
 var round_trip := 0.0 ## seconds
 
 var _socket: WebSocketPeer
@@ -210,6 +212,8 @@ func _hear(m: Dictionary) -> void:
 			_token = m.token
 			id = m.id
 			slot = int(m.slot)
+			kept = m.kept
+			lost = m.lost
 			_tries = 0
 			_knocks = 0
 			online = true

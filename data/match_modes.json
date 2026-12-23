@@ -2,7 +2,7 @@
 	"about": "The one place for match timing and difficulty. The game and the match server both read this file. Ranked tiers are proposals, not balanced, and closed until ranked play is approved.",
 	"default": "casual",
 	"countdown_seconds": 3,
-	"competition": {"shared": ["animal", "landmark"], "exhaustible": ["animal", "detail"]},
+	"competition": {"shared": ["animal", "landmark"], "exhaustible": ["animal", "detail"], "exhaust_seconds": 12, "recover_seconds": 1.5, "settle_seconds": 0.12},
 	"flash": {"seconds": 5, "safe_seconds": 12, "reach": 30},
 	"modes": {
 		"casual": {"title": "Casual", "photo_seconds": 90, "edit_seconds": 120, "difficulty": "standard", "time_fragment": true, "open": true},

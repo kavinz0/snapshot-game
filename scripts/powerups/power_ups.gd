@@ -187,7 +187,7 @@ func _find_subject(here: Vector3) -> void:
 			continue
 		for s in _main._all:
 			var d := s.global_position.distance_to(here)
-			if d < near and o.accepts(s.kind):
+			if d < near and o.accepts(s.kind) and not (o.contested and not _main.contest.is_free(s.id, _main.director.since_start())):
 				near = d
 				bearing = {"at": s.global_position, "title": o.title}
 

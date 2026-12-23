@@ -43,6 +43,20 @@ func _init(from: Array[Photo] = []) -> void:
 		opened[selected] = true
 
 
+## The same phase with other photos, when one of them turned out not to count.
+static func carry_on(with: Array[Photo], from: EditSession) -> EditSession:
+	var out := EditSession.new(with)
+	for i in with.size():
+		var was := from.photos.find(with[i]) if with[i] else -1
+		if was >= 0:
+			out.edits[i] = from.edits[was]
+			out.opened[i] = from.opened[was]
+			out.confirmed[i] = from.confirmed[was]
+			if was == from.selected:
+				out.selected = i
+	return out
+
+
 func current() -> PhotoEdit:
 	return edits[selected]
 

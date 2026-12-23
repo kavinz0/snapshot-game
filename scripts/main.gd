@@ -17,6 +17,7 @@ var power_ups: PowerUps
 var dazzle: FlashOverlay
 var round_state: PhotoRound
 var sets := [] ## what each place in an online match has to photograph
+var contest := Contest.new(MatchConfig.named()) ## what other players have put out of reach
 
 var hud: Hud
 var finder_view: Viewfinder
@@ -207,6 +208,7 @@ func start_round(seed_value: int, config := MatchConfig.named(), at := director.
 	wildlife.settle() # objectives depend on where animals start, so all devices look at the same moment
 	sets = ObjectiveGenerator.sets(seed_value, park.data.spawn, _all, config, shared) if not shared.is_empty() else []
 	round_state.objectives = ObjectiveGenerator.generate(seed_value, park.data.spawn, _all, config) if sets.is_empty() else sets[place]
+	contest = Contest.new(config)
 	player.active = false
 	player.place(park.data.spawn, park.data.spawn_yaw)
 	camera.reset()
@@ -413,11 +415,6 @@ func _develop(photo: Photo, pose: Framing.Pose) -> void:
 func shoot() -> void:
 	if _exposing or director.now < _next_shot:
 		return
-	if not round_state.use_camera():
-		Sfx.play("empty")
-		hud.toast("No camera uses left", false)
-		return
-	_exposing = true
 	_next_shot = director.now + SHUTTER_GAP
 	wildlife.clock = director.since_start()
 	wildlife.settle()
@@ -426,6 +423,9 @@ func shoot() -> void:
 	photo.taken_at = director.since_start() - director.config.countdown
 	photo.look = PowerUps.PRISM.duplicate() if power_ups.is_on("prism_filter") else {}
 	photo.sightings = _finder.look(photo.pose, _all)
+	if not may_take(photo):
+		return
+	_exposing = true
 	Sfx.play("shutter", -1.0)
 	finder_view.close_shutter()
 	hud.update_round(round_state)
@@ -433,16 +433,84 @@ func shoot() -> void:
 	finder_view.open_shutter()
 	camera.kick()
 	_exposing = false
+	file_photo(photo)
+
+
+## Before the shutter: is there a camera use left, and is the subject within reach? A photo that
+## is refused here costs nothing. One that is allowed has used the camera and names the subject it
+## takes from the others.
+func may_take(photo: Photo) -> bool:
+	if round_state.uses_left <= 0:
+		Sfx.play("empty")
+		hud.toast("No camera uses left", false)
+		return false
+	var now := director.since_start()
+	var a := round_state.aim(photo, park.data.is_water, func(id: String) -> bool: return contest.is_free(id, now))
+	if a.busy != "":
+		Sfx.play("empty")
+		hud.toast(unavailable(a.busy), false)
+		return false
+	photo.claim = a.claim
+	photo.waiting = a.claim != "" and online.playing
+	return round_state.use_camera()
+
+
+func unavailable(id: String) -> String:
+	var s := ceili(contest.left(id, director.since_start()))
+	return "%s unavailable. Try again in %d second%s" % [id.get_slice("_", 0).capitalize(), s, "" if s == 1 else "s"]
+
+
+func file_photo(photo: Photo) -> void:
 	var result := round_state.file(photo, park.data.is_water)
-	hud.update_round(round_state)
-	hud.set_photo(photo.texture)
 	online.photo_taken(photo)
+	hud.update_round(round_state)
+	if photo.texture:
+		hud.set_photo(photo.texture)
+	if photo.waiting:
+		if not online.net.online:
+			hud.toast("No connection. This photo is checked when it is back", false)
+		return # the server answers within a moment, see photo_counts() and photo_lost()
 	if result.objective >= 0:
 		Sfx.play("objective", -4.0)
 		hud.toast("Photo replaced" if result.retake else "Objective complete", true)
 	else:
 		Sfx.play("focus_miss", -6.0)
 		hud.toast(result.message, false)
+
+
+## The server has given the subject to this player.
+func photo_counts(number: int) -> void:
+	for p in round_state.photos:
+		if p.number == number and p.waiting:
+			p.waiting = false
+			hud.update_round(round_state)
+			if hud.visible:
+				Sfx.play("objective", -4.0)
+				hud.toast("Shared objective complete", true)
+
+
+## Somebody else was faster: the photo is gone and its camera use is back.
+func photo_lost(number: int, by: String) -> void:
+	_give_back(number, "%s was faster. Your camera use is back" % by)
+
+
+func photo_refused(number: int, why: String) -> void:
+	var gone := _give_back(number, "That photo did not count (%s). Your camera use is back" % why)
+	if gone and gone.claim != "" and contest.by(gone.claim) == online.net.slot:
+		contest.forget(gone.claim)
+
+
+func _give_back(number: int, reason: String) -> Photo:
+	var gone := round_state.undo(number, park.data.is_water)
+	if gone == null:
+		return null
+	hud.update_round(round_state)
+	if hud.visible:
+		Sfx.play("focus_miss", -4.0)
+		hud.toast(reason, false)
+	if director.phase == MatchDirector.Phase.EDITING and editor.visible and editor.session:
+		editor.open(EditSession.carry_on(round_state.selection(), editor.session), round_state.objectives, director.config)
+	return gone
 
 
 ## What the viewfinder says about the subject in frame right now.
@@ -463,6 +531,9 @@ func _look() -> void:
 		for o in round_state.objectives:
 			if not o.done() and o.accepts(s.kind):
 				finder_view.sighting = s
+				if o.contested and not contest.is_free(s.id, director.since_start()):
+					finder_view.hint = "Unavailable for %d s" % ceili(contest.left(s.id, director.since_start()))
+					return
 				finder_view.wanted = true
 				finder_view.hint = o.judge(s, pose, park.data.is_water, seen)
 				if finder_view.hint == "" and s.sharp < 0.35:

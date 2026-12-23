@@ -29,7 +29,20 @@ for (const n of roles) check(r[n] && !r[n].stuck, `${n} got to the end${r[n]?.st
 if (failed) process.exit(1);
 const four = ['host', 'drop', 'quit', 'late'], three = ['host', 'drop', 'late'];
 const same = (names, key) => new Set(names.map((n) => JSON.stringify(r[n][key]))).size === 1;
-check(same(four, 'seed') && same(four, 'objectives'), `the same five objectives: ${r.host.objectives.join(', ')}`);
+check(same(four, 'seed') && same(four, 'sets') && r.host.sets.length === 8, 'every device works out the same eight sets of objectives');
+check(four.every((n) => r[n].objectives.slice(0, 2).join() === r.host.objectives.slice(0, 2).join()), `shared by all: ${r.host.objectives.slice(0, 2).join(', ')}`);
+check(new Set(four.map((n) => r[n].objectives.slice(2).join())).size === 4, `and different ones for each: ${four.map((n) => r[n].objectives.slice(2).join(', ')).join(' | ')}`);
+const { host: d1, quit: d2 } = { host: r.host.duel, quit: r.quit.duel };
+check(d1.ready && d2.ready && d1.id === d2.id && d1.claim === d1.id && d2.claim === d1.id, `two players photograph ${d1.id} in the same instant`);
+const [winner, loser] = d1.won ? ['host', 'quit'] : ['quit', 'host'];
+check(d1.won !== d2.won && d1.by === d2.by && d1.by === r[winner].slot, `one of them gets it, and both know who: ${winner}`);
+check(r[winner].duel.after === r[winner].duel.before - 1 && r[loser].duel.after === r[loser].duel.before, 'the other one keeps the camera use');
+check(r[loser].lost.some((l) => l[0] === d1.id && l[1] === r[winner].slot) && (r[loser].duel.again ?? false) === false, `and cannot take it again yet: "${r[loser].duel.toast ?? 'moved away'}"`);
+const seen = (n) => r[n].taken.map(String);
+check(r.host.taken.length > 1 && seen('host').join() === seen('quit').join() && seen('late').every((t) => seen('host').includes(t)), `${r.host.taken.length} captures, the same on every device`);
+const again_too_soon = r.host.taken.filter((t, i) => r.host.taken.some((u, j) => j < i && u[0] === t[0] && t[3] - u[3] < 11.99));
+check(!again_too_soon.length, `nobody took a subject that was out of reach ${again_too_soon}`);
+for (const n of three) check(r[n].uses_left === 10 - r[n].photos_sent - (n === 'host' ? 1 : 0), `${n}: ${r[n].photos_sent} photos, ${r[n].uses_left} camera uses left`);
 check(same(four, 'animals') && r.host.animals.length > 8, `${r.host.animals.length / 4} animals in the same places at four moments`);
 const at = (n, phase) => { const p = r[n].phases.find((q) => q[0] === phase); return p && p[1] - p[2]; };
 for (const [phase, due, names] of [['PHOTOGRAPHY', 3, ['host', 'drop', 'quit']], ['EDITING', 93, ['host', 'drop', 'quit']], ['EDITING', 96, ['late']], ['SUBMITTED', 213, ['host']]]) {

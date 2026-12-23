@@ -10,7 +10,7 @@ extends "res://tests/play_test.gd"
 var net: NetClient
 var role := ""
 var shared := ""
-var report := {"phases": [], "refused": [], "own": [], "seen": {}, "offline_shots": 0}
+var report := {"phases": [], "refused": [], "taken": [], "lost": [], "own": [], "seen": {}, "offline_shots": 0}
 var _pictures := []
 var _tracking := true
 
@@ -42,6 +42,10 @@ func _ready() -> void:
 	net.message.connect(func(m: Dictionary) -> void:
 		if m.t == "refused":
 			report.refused.append(m.why)
+		elif m.t == "taken":
+			report.taken.append([m.id, m.by, m.n, m.until])
+		elif m.t == "lost":
+			report.lost.append([m.id, m.by, m.n])
 		elif m.t == "flashed":
 			report.flashed = {"by": m.by, "slot": m.slot, "dazzled": main.dazzle.visible, "safe": main.online.safe_left(), "uses": main.round_state.uses_left})
 	await _play()
@@ -110,6 +114,7 @@ func _play() -> void:
 			f.close()
 		report.seed = main.round_state.seed_value
 		report.slot = net.slot
+		report.sets = main.sets.map(func(l: Array) -> Array: return l.map(func(o: Objective) -> String: return o.id))
 		report.objectives = main.round_state.objectives.map(func(o: Objective) -> String: return o.title)
 		if role in ["host", "hunter"]:
 			await _flash_someone()
@@ -160,17 +165,27 @@ func _process(_delta: float) -> void:
 ## Turns to the nearest player and flashes them, twice: the second one has to be refused.
 func _flash_someone() -> void:
 	await _tick(int(60 * NetClient.speed * (0.5 if role == "host" else 4.0)))
-	var near: RemotePlayer
-	for p: RemotePlayer in main.online._others.values():
-		if p.visible and (role != "hunter" or p.slot == 0) and (near == null or p.position.distance_to(player.position) < near.position.distance_to(player.position)):
-			near = p
+	var pick := func() -> RemotePlayer: # the nearest one in sight
+		var out: RemotePlayer
+		for p: RemotePlayer in main.online._others.values():
+			if p.visible and (role != "hunter" or p.slot == 0) and (out == null or p.position.distance_to(player.position) < out.position.distance_to(player.position)) and main.clear_line(main.camera.global_position, p.chest()):
+				out = p
+		return out
 	main.camera.set_raised(true, true)
 	main.camera.targeting = true
+	var hold: Array = [null]
 	await _wait_for(func() -> bool: # keeps the camera on them, as a player would
+		hold[0] = pick.call()
+		var near: RemotePlayer = hold[0]
+		if near == null:
+			return false
 		var d := near.chest() - main.camera.global_position
 		player.yaw = atan2(-d.x, -d.z)
 		player.pitch = atan2(d.y, Vector2(d.x, d.z).length())
 		return main.online.aim().get("why", "none") == "", 4.0)
+	var near: RemotePlayer = hold[0]
+	if near == null:
+		return
 	report.aim = main.online.aim().get("label", "")
 	main.online.flash_player()
 	await _wait_for(func() -> bool: return report.has("flashed"), 3.0)
@@ -183,55 +198,111 @@ func _flash_someone() -> void:
 
 
 func _photograph() -> void:
-	for o in main.round_state.objectives.duplicate():
-		if main.director.left() < 6.0 or main.director.phase != MatchDirector.Phase.PHOTOGRAPHY:
-			return
-		var target: PhotoSubject
-		for s in main._all:
-			if o.accepts(s.kind) and (target == null or s.global_position.distance_to(player.global_position) < target.global_position.distance_to(player.global_position)):
-				target = s
-		var shot: Array = [null]
-		var look := func() -> bool:
-			if Engine.get_physics_frames() % 6 == 0:
-				main.wildlife.clock = main.director.since_start()
-				main.wildlife.settle()
-				shot[0] = _try_shot(target, o)
-				if shot[0]:
-					(shot[0] as Photo).taken_at = main.director.config.photo_seconds - main.director.left()
-			return shot[0] != null or main.director.left() < 5.0
-		var line_down: bool = role == "drop" and main.round_state.photos.size() == 1
-		await _run_to(target.global_position, 25.0, 0.8, look)
-		if shot[0] == null:
-			continue
-		if line_down: # the connection goes just before this photo and is back a little later
-			var good := net.url
-			net.url = "ws://127.0.0.1:9/"
-			net.cut()
-			await _wait_for(func() -> bool: return not net.online, 5.0)
-			get_tree().create_timer(4.0).timeout.connect(func() -> void:
-				net.url = good
-				net._tries = 1)
-			(shot[0] as Photo).taken_at = main.director.config.photo_seconds - main.director.left()
-			main.wildlife.clock = main.director.since_start()
-			main.wildlife.settle()
-			(shot[0] as Photo).sightings = main._finder.look(shot[0].pose, main._all)
-			report.offline_shots += 1
-		if not main.headless_bot:
-			await _real_photo(shot[0].pose)
-			continue
-		var photo: Photo = shot[0]
-		photo.small = _pictures[(net.slot * 3 + main.round_state.photos.size()) % _pictures.size()]
-		photo.image = photo.small
-		photo.texture = ImageTexture.create_from_image(photo.small)
-		main.round_state.use_camera()
-		main.round_state.file(photo, main.park.data.is_water)
-		main.online.photo_taken(photo)
-		await _tick(54)
+	if role in ["host", "quit"]:
+		await _duel()
+	var list := main.round_state.objectives.duplicate()
+	if role in ["drop", "late"]:
+		list.reverse() # they leave the animals to the two in the duel
+	for o in list:
+		for attempt in 4: # somebody else may be faster
+			if main.director.left() < 6.0 or main.director.phase != MatchDirector.Phase.PHOTOGRAPHY or o.done() or await _go_and_take(o):
+				break
 	if role == "late": # three seconds more than the others
 		await _wait_for(func() -> bool: return main.director.left() < 4.0)
 		main.power_ups.carried.assign(["time_fragment"])
 		main.power_ups.use(0)
 	report.objectives_done = main.round_state.objectives.filter(func(o: Objective) -> bool: return o.done()).size()
+
+
+## The nearest subject for an objective that is not out of reach.
+func _nearest(o: Objective, from: Vector3) -> PhotoSubject:
+	var out: PhotoSubject
+	for s in main._all:
+		if o.accepts(s.kind) and (not o.contested or main.contest.is_free(s.id, main.director.since_start())) and (out == null or s.global_position.distance_to(from) < out.global_position.distance_to(from)):
+			out = s
+	return out
+
+
+## A photo from here, now, if one is possible.
+func _now(target: PhotoSubject, o: Objective) -> Photo:
+	main.wildlife.clock = main.director.since_start()
+	main.wildlife.settle()
+	var shot := _try_shot(target, o)
+	if shot:
+		shot.taken_at = main.director.since_start() - main.director.config.countdown
+	return shot
+
+
+## True when it counted, or will be decided later because the line is down.
+func _go_and_take(o: Objective) -> bool:
+	var target := _nearest(o, player.global_position)
+	if target == null:
+		await _tick(60)
+		return false
+	var shot: Array = [null]
+	var look := func() -> bool:
+		if Engine.get_physics_frames() % 6 == 0:
+			shot[0] = _now(target, o)
+		return shot[0] != null or main.director.left() < 5.0
+	var line_down: bool = role == "drop" and main.round_state.photos.size() == 1
+	await _run_to(target.global_position, 25.0, 0.8, look)
+	if shot[0] == null:
+		return false
+	if line_down: # the connection goes just before this photo and is back a little later
+		var good := net.url
+		net.url = "ws://127.0.0.1:9/"
+		net.cut()
+		await _wait_for(func() -> bool: return not net.online, 5.0)
+		get_tree().create_timer(4.0).timeout.connect(func() -> void:
+			net.url = good
+			net._tries = 1)
+		shot[0] = _now(target, o)
+		if shot[0] == null:
+			return false
+		report.offline_shots += 1
+	return await _take(shot[0])
+
+
+## The same steps as Main.shoot(), with a prepared picture when there is no window to draw one.
+func _take(photo: Photo) -> bool:
+	if not main.headless_bot:
+		await _real_photo(photo.pose)
+		return photo.sightings.size() > 0
+	photo.small = _pictures[(net.slot * 3 + main.round_state.photos.size()) % _pictures.size()]
+	photo.image = photo.small
+	photo.texture = ImageTexture.create_from_image(photo.small)
+	if not main.may_take(photo):
+		return false
+	main.file_photo(photo)
+	await _tick(54)
+	if net.online and photo.waiting:
+		await _wait_for(func() -> bool: return not photo.waiting or photo not in main.round_state.photos, 3.0)
+	return photo in main.round_state.photos
+
+
+## Two players stand at the same animal and press the shutter in the same instant.
+func _duel() -> void:
+	if role == "quit": # stands still for the host's flash first
+		await _wait_for(func() -> bool: return report.has("flashed") or main.director.since_start() > 10.0)
+	var o: Objective = main.round_state.objectives[0]
+	main.wildlife.clock = 28.0
+	main.wildlife.settle()
+	var target := _nearest(o, main.park.data.spawn)
+	await _run_to(target.global_position, 24.0 - main.director.since_start(), 4.5) # where it will be then
+	await _wait_for(func() -> bool: return main.director.since_start() >= 28.0)
+	var photo := _now(target, o)
+	report.duel = {"id": target.id, "ready": photo != null, "before": main.round_state.uses_left}
+	if photo == null:
+		return
+	report.duel.won = await _take(photo)
+	report.duel.claim = photo.claim
+	report.duel.after = main.round_state.uses_left
+	report.duel.by = main.contest.by(target.id)
+	report.duel.free = main.contest.is_free(target.id, main.director.since_start())
+	photo = _now(target, o)
+	if photo and not report.duel.won:
+		report.duel.again = main.may_take(photo)
+		report.duel.toast = main.hud._toast_label.text
 
 
 ## Raises the camera and presses the shutter, so the picture is what the game really draws.
@@ -266,6 +337,7 @@ func _edit() -> void:
 			s.edits[i].set_angle(1.5 * (i - 2))
 			s.edits[i].set_crop_size(0.85)
 	report.photos_sent = main.round_state.photos.size()
+	report.uses_left = main.round_state.uses_left
 	await get_tree().create_timer(5.0 if role == "quit" else 8.0).timeout
 	if role in ["drop", "late", "guest", "hunter"]:
 		main.submit()

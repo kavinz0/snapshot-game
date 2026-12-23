@@ -23,7 +23,6 @@ var _names := {}
 var _next_move := 0.0
 var _next_save := 0.0
 var _saved := ""
-var _unsent: Array[Photo] = []
 var _locked := {}
 var _locked_at := 0.0
 var _jobs: Array[Dictionary] = []
@@ -105,7 +104,6 @@ func _end() -> void:
 	for p: RemotePlayer in _others.values():
 		p.queue_free()
 	_others.clear()
-	_unsent.clear()
 
 
 # --- what the server says -------------------------------------------------------------------
@@ -121,6 +119,8 @@ func _on_room(room: Dictionary) -> void:
 	_show_badge()
 	for p: Dictionary in room.players:
 		_names[int(p.slot)] = p.name
+	if playing and int(room.match) == _number:
+		_main.contest.sync(room.taken)
 	if room.phase == "match" and int(room.match) != _number and _me(room).get("in", false):
 		_begin(room)
 	elif playing or _main.results.visible or board.visible:
@@ -164,16 +164,39 @@ func _begin(room: Dictionary) -> void:
 
 
 func _on_joined() -> void: # again, after a drop: hand over what was missed
-	for p in _unsent:
-		_send_photo(p)
-	_unsent.clear()
+	if playing:
+		for p in missing(net.kept, net.lost):
+			_send_photo(p)
 	_saved = ""
 	if playing and _main.director.phase in [MatchDirector.Phase.SUBMITTED, MatchDirector.Phase.REVIEW]:
 		_send_final()
 
 
+## Photos the server never got. Those that somebody else was faster with are given back.
+func missing(kept: Array, lost: Array) -> Array[Photo]:
+	for l: Dictionary in lost:
+		_main.photo_lost(int(l.n), _faster(int(l.by)))
+	var there := kept.map(func(n: float) -> int: return int(n))
+	for n: int in there:
+		_main.photo_counts(n)
+	return _main.round_state.photos.filter(func(p: Photo) -> bool: return p.number not in there)
+
+
+func _faster(slot: int) -> String:
+	return "Your own photo" if slot == net.slot else _names.get(slot, "Somebody")
+
+
 func _on_message(m: Dictionary) -> void:
 	match m.t:
+		"taken":
+			if playing:
+				_main.contest.hear(m.id, int(m.by), m.until)
+				if int(m.by) == net.slot:
+					_main.photo_counts(int(m.n))
+		"lost":
+			if playing:
+				_main.contest.hear(m.id, int(m.by), m.until)
+				_main.photo_lost(int(m.n), _faster(int(m.by)))
 		"locked":
 			if int(m.match) == _number and _locked.is_empty():
 				_locked = m
@@ -187,8 +210,8 @@ func _on_message(m: Dictionary) -> void:
 			if playing and _main.director.phase == MatchDirector.Phase.PHOTOGRAPHY:
 				if m.get("flash", false):
 					_main.hud.toast({"still safe": "That player is still safe", "too far away": "Too far away"}.get(m.why, "The flash missed"), false)
-				else:
-					_main.hud.toast("The match did not accept that photo (%s)" % m.why, false)
+				else: # the match does not know this photo, so it must not stay in the list here either
+					_main.photo_refused(int(m.n), m.why)
 		"flashed":
 			if playing:
 				_on_flashed(m)
@@ -210,14 +233,18 @@ func _on_closed(why: String) -> void:
 func photo_taken(p: Photo) -> void:
 	if not playing:
 		return
-	if net.online:
+	if p.claim != "": # nobody may press the shutter at it again before the server has answered
+		var c := _main.contest
+		c.hear(p.claim, net.slot, p.taken_at + c.config.countdown + c.config.exhaust_seconds)
+	if net.online: # otherwise it goes out when the connection is back, see missing()
 		_send_photo(p)
-	else:
-		_unsent.append(p)
 
 
 func _send_photo(p: Photo) -> void:
-	net.say({"t": "shot", "n": p.number, "at": p.taken_at + _main.director.config.countdown, "pose": pack_pose(p.pose)})
+	var m := {"t": "shot", "n": p.number, "at": p.taken_at + _main.director.config.countdown, "pose": pack_pose(p.pose)}
+	if p.claim != "":
+		m.on = p.claim
+	net.say(m)
 	net.send_small(p.number, p.small)
 
 
@@ -434,6 +461,7 @@ func _judge_shot(j: Dictionary) -> bool:
 	photo.pose = pose
 	photo.taken_at = s.at - _main.director.config.countdown
 	photo.small = small
+	photo.claim = s.get("on", "")
 	_main.wildlife.clock = s.at
 	_main.wildlife.settle()
 	photo.sightings = _main.look_from(pose)

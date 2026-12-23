@@ -4,6 +4,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import modes from '../../data/match_modes.json' with { type: 'json' };
 import catalog from '../../data/objectives.json' with { type: 'json' };
+import subjects from '../../data/subjects.json' with { type: 'json' };
 
 export const PLAYERS = 8;
 const CAMERA_USES = 10;
@@ -17,6 +18,8 @@ const LOBBY_GRACE = 12; // how long a lost connection keeps its place in the lob
 const TOP_SPEED = 14; // metres a second, well above sprinting downhill
 const MAX_SMALL = 40000;
 const EXTRA_TIME = 3; // a Time Fragment, as in PowerUps.EXTRA_TIME
+const NUMBERS = 40; // photo numbers are never used twice, also not after a photo that did not count
+const LAG_EXCUSE = 0.4; // how much earlier than its arrival a claim may say it was
 const POSE_FLOATS = 15; // 12 for the transform, zoom, focus, flash
 
 export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Photographer';
@@ -37,6 +40,7 @@ export class Room {
 		this.match = 0;
 		this.seed = 0;
 		this.shared = []; // ids of the objectives that everybody has
+		this.taken = new Map(); // subject -> { by, until }: photographed, and out of reach for a while
 		this.emptySince = now();
 	}
 
@@ -65,7 +69,7 @@ export class Room {
 		}
 		p.heard = this.now();
 		if (!this.players.get(this.host)?.link) this.host = p.id;
-		this.send(p, { t: 'welcome', id: p.id, token: p.token, slot: p.slot });
+		this.send(p, { t: 'welcome', id: p.id, token: p.token, slot: p.slot, kept: p.shots.map((s) => s.n), lost: p.lost });
 		this.tell();
 		if (this.phase === 'scoring') this.send(p, this.lockedMessage());
 		else if (this.phase === 'lobby' && this.results) this.send(p, this.results);
@@ -80,7 +84,7 @@ export class Room {
 	}
 
 	enter(p, taking_part) {
-		Object.assign(p, { in: taking_part, ready: false, shots: [], edits: {}, done: false, left: 0, flashes: 0, safe: 0, extra: 0, at: null, moved: false, votes: null, backlog: [] });
+		Object.assign(p, { in: taking_part, ready: false, shots: [], lost: [], number: 0, edits: {}, done: false, left: 0, flashes: 0, safe: 0, extra: 0, at: null, moved: false, votes: null, backlog: [] });
 	}
 
 	drop(p, link) { // the connection is gone; the place stays for a while
@@ -112,6 +116,7 @@ export class Room {
 		this.match++;
 		this.seed = randomInt(1, 2 ** 31 - 1);
 		this.shared = modes.competition.shared.map((family) => draw(catalog.objectives.filter((o) => o.family === family && !o.alone)).id);
+		this.taken.clear();
 		this.start = this.now() + LEAD;
 		this.auto = 0;
 		this.results = null;
@@ -137,6 +142,7 @@ export class Room {
 		this.sendMoves();
 		if (now - (this.lastImages ?? 0) >= 0.09) { this.lastImages = now; this.sendImages(); }
 		if (this.phase === 'match') {
+			this.settle();
 			const people = this.playing();
 			if (this.time() >= this.editEnd() + LOCK_GRACE || (this.time() > this.photoEnd() && people.every((p) => p.done || p.gone))) this.lock();
 		} else if (this.phase === 'scoring') {
@@ -154,7 +160,7 @@ export class Room {
 	}
 
 	lockedMessage() {
-		return { t: 'locked', match: this.match, players: this.playing().map((p) => ({ slot: p.slot, left: p.left, edits: p.edits, shots: p.shots.filter((s) => s.small).map(({ n, at, pose }) => ({ n, at, pose })) })) };
+		return { t: 'locked', match: this.match, players: this.playing().map((p) => ({ slot: p.slot, left: p.left, edits: p.edits, shots: p.shots.filter((s) => s.small).map(({ n, at, pose, on }) => ({ n, at, pose, on })) })) };
 	}
 
 	// Every browser counted every player's points from the same photos and edits. The result most of
@@ -207,7 +213,50 @@ export class Room {
 	shot(p, m) {
 		const why = this.refuse(p, m);
 		if (why) return this.send(p, { t: 'refused', n: m.n, why });
-		p.shots.push({ n: m.n, at: m.at, pose: m.pose });
+		const s = { n: m.n, at: m.at, pose: m.pose };
+		if (m.on !== undefined) Object.assign(s, { on: m.on, open: true, heard: this.now(), fair: Math.max(m.at, this.time() - LAG_EXCUSE) });
+		p.number = m.n;
+		p.shots.push(s);
+		if (s.open && !this.isFree(s.on, s.fair)) this.lose(p, s);
+	}
+
+	// --- subjects that are out of reach for a while -------------------------------------------
+
+	// Is this a subject that everybody is after, in this park, and could the player see it from there?
+	// Whether the photo really shows it is checked by every browser when the points are counted.
+	contested(id, x, z) {
+		if (typeof id !== 'string' || !Object.hasOwn(subjects, id)) return false;
+		const kind = id.slice(0, id.lastIndexOf('_')), at = subjects[id];
+		return this.shared.some((o) => { const c = catalog.objectives.find((q) => q.id === o); return c.kind === kind && modes.competition.exhaustible.includes(c.family); })
+			&& Math.hypot(x - at[0], z - at[1]) <= at[2];
+	}
+
+	isFree(id, time) { return !(this.taken.get(id)?.until > time); }
+
+	// A photo of a contested subject waits a blink before it counts, so that the earlier shutter wins
+	// and not the faster connection. An exact tie goes to the lower place.
+	settle() {
+		const open = this.playing().flatMap((p) => p.shots.filter((s) => s.open).map((s) => ({ p, s })));
+		for (const id of new Set(open.map((c) => c.s.on))) {
+			const rivals = open.filter((c) => c.s.on === id);
+			if (this.now() < Math.min(...rivals.map((c) => c.s.heard)) + modes.competition.settle_seconds) continue;
+			rivals.sort((a, b) => a.s.fair - b.s.fair || a.p.slot - b.p.slot);
+			for (const { p, s } of rivals) if (this.isFree(id, s.fair)) this.take(p, s); else this.lose(p, s);
+		}
+	}
+
+	take(p, s) {
+		s.open = false;
+		const until = s.fair + modes.competition.exhaust_seconds;
+		this.taken.set(s.on, { by: p.slot, until });
+		this.send(null, { t: 'taken', id: s.on, by: p.slot, n: s.n, at: s.fair, until });
+	}
+
+	lose(p, s) { // the photo does not count and its camera use comes back
+		p.shots = p.shots.filter((q) => q !== s);
+		const { by, until } = this.taken.get(s.on);
+		p.lost.push({ n: s.n, id: s.on, by });
+		this.send(p, { t: 'lost', n: s.n, id: s.on, by, until });
 	}
 
 	// One camera use to dazzle another player for a few seconds. The server decides, so nobody can be
@@ -231,7 +280,7 @@ export class Room {
 		if (this.phase !== 'match' || !p.in) return 'no match';
 		if (p.shots.length + p.flashes >= CAMERA_USES) return 'no camera uses left';
 		const last = p.shots.at(-1);
-		if (!Number.isInteger(m.n) || m.n < 1 || m.n > CAMERA_USES || (last && m.n <= last.n)) return 'wrong number';
+		if (!Number.isInteger(m.n) || m.n <= p.number || m.n > NUMBERS) return 'wrong number';
 		// Photos taken while the connection was down arrive together when it is back.
 		const patience = 2.5 + (this.now() - (p.backAt ?? -99) < 5 ? p.away + 5 : 0);
 		if (!Number.isFinite(m.at) || m.at < this.config_countdown() || m.at > this.photoEnd() + p.extra + 0.1 || m.at > this.time() + 0.5 || m.at < this.time() - patience) return 'wrong time';
@@ -241,6 +290,7 @@ export class Room {
 		const f = Array.from({ length: POSE_FLOATS }, (_, i) => raw.readFloatLE(i * 4));
 		if (!f.every(Number.isFinite) || f[12] < 0.99 || f[12] > 5.01 || f[13] <= 0) return 'wrong pose';
 		if (p.at && Math.hypot(f[9] - p.at.x, f[11] - p.at.z) > 3 + TOP_SPEED * Math.abs(m.at - p.at.time)) return 'too far away';
+		if (m.on !== undefined && !this.contested(m.on, f[9], f[11])) return 'wrong subject';
 		return '';
 	}
 
@@ -312,7 +362,7 @@ export class Room {
 	tell() {
 		this.send(null, {
 			t: 'room', code: this.code, open: this.open, mode: this.config.id, host: this.host, phase: this.phase, auto: this.auto, now: this.now(),
-			match: this.match, seed: this.seed, shared: this.shared, start: this.start,
+			match: this.match, seed: this.seed, shared: this.shared, taken: Object.fromEntries([...this.taken].filter(([, v]) => v.until > this.time())), start: this.start,
 			players: [...this.players.values()].filter((p) => !p.gone).map((p) => ({ id: p.id, slot: p.slot, name: p.name, on: Boolean(p.link), ready: p.ready, in: p.in, done: p.done })),
 		});
 	}

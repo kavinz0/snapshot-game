@@ -226,6 +226,137 @@ test('one player can flash another, but not again and again', () => {
 	assert.equal(a.last('refused').why, 'no camera uses left', 'a flash costs a camera use');
 });
 
+// A match in which ducks are contested, already in photography.
+const contest = (n = 3) => {
+	const m = setup(n);
+	start(m);
+	m.room.shared = ['duck', 'fountain'];
+	m.wait(1.5 + 3 + 2);
+	for (const q of m.people) m.room.hearBinary(q.p, move(4, 14));
+	return m;
+};
+const claim = (m, me, n, on, at = m.room.time()) => m.room.hear(me.p, { t: 'shot', n, at, on, pose: pose(4, 14) });
+const uses = (me) => me.p.shots.length + me.p.flashes;
+
+test('a photo takes one animal from everybody for twelve seconds, and only that one', () => {
+	const m = contest();
+	const [a, b] = m.people;
+	const at = m.room.time();
+	claim(m, a, 1, 'duck_0');
+	m.wait(0.2);
+	const told = m.people.map((q) => q.last('taken'));
+	assert.deepEqual(told[2], { t: 'taken', id: 'duck_0', by: 0, n: 1, at, until: at + 12 });
+	assert.deepEqual(told[0], told[2], 'everybody hears the same');
+	m.wait(5);
+	claim(m, b, 1, 'duck_0');
+	assert.deepEqual(b.last('lost'), { t: 'lost', n: 1, id: 'duck_0', by: 0, until: at + 12 });
+	assert.equal(uses(b), 0, 'and it costs no camera use');
+	claim(m, b, 2, 'duck_1');
+	m.wait(0.2);
+	assert.equal(m.people[2].last('taken').id, 'duck_1', 'another duck is free');
+	m.wait(at + 12 - m.room.time() + 0.01);
+	claim(m, b, 3, 'duck_0');
+	m.wait(0.2);
+	assert.deepEqual([m.people[2].last('taken').id, m.people[2].last('taken').by], ['duck_0', 1], 'free again after twelve seconds');
+});
+
+test('two photos of one animal at nearly the same moment: the earlier shutter wins', () => {
+	const m = contest();
+	const [a, b] = m.people;
+	const at = m.room.time();
+	claim(m, a, 1, 'duck_0', at);
+	claim(m, b, 1, 'duck_0', at - 0.03); // pressed first, arrived second
+	assert.equal(a.last('taken'), undefined, 'the server waits a moment before it decides');
+	m.wait(0.2);
+	assert.equal(a.last('taken').by, 1);
+	assert.equal(a.last('lost').by, 1);
+	assert.equal(b.last('lost'), undefined);
+	assert.deepEqual([uses(a), uses(b)], [0, 1], 'the loser gets the camera use back');
+	m.wait(0.3);
+	const again = m.room.time();
+	claim(m, b, 2, 'duck_1', again);
+	claim(m, a, 2, 'duck_1', again);
+	m.wait(0.2);
+	assert.equal(a.last('taken').by, 0, 'an exact tie goes to the lower place, whoever arrives first');
+});
+
+test('nobody wins by claiming an earlier time than the connection explains', () => {
+	const m = contest();
+	const [a, b] = m.people;
+	const at = m.room.time();
+	claim(m, a, 1, 'duck_0', at - 0.5);
+	claim(m, b, 1, 'duck_0', at - 2.4);
+	m.wait(0.2);
+	assert.equal(a.last('taken').by, 0, 'more than 0.4 s back counts as 0.4 s, so this is a tie');
+});
+
+test('what is not contested, not in the park or far away takes nothing', () => {
+	const m = contest();
+	const [a] = m.people;
+	for (const [i, on] of ['deer_0', 'fountain', 'duck_99', 'duck_', '__proto__', 7].entries()) {
+		claim(m, a, i + 1, on);
+		assert.equal(a.got.filter((g) => g.t === 'refused').length, i + 1, `refused: ${on}`);
+		m.wait(0.4);
+	}
+	for (const q of m.people) q.p.at = null;
+	m.room.hear(a.p, { t: 'shot', n: 9, at: m.room.time(), on: 'duck_0', pose: pose(-50, -50) });
+	assert.equal(a.last('refused').why, 'wrong subject', 'the duck is 80 m away');
+	m.wait(0.2);
+	assert.equal(a.last('taken'), undefined);
+	assert.equal(uses(a), 0);
+	claim(m, a, 10, undefined);
+	assert.equal(uses(a), 1, 'an ordinary photo needs no claim');
+});
+
+test('a player who leaves keeps nothing locked and unlocks nothing', () => {
+	const m = contest();
+	const [a, b, c] = m.people;
+	claim(m, a, 1, 'duck_0');
+	m.room.drop(a.p, a.link); // gone before the server has decided
+	m.wait(0.2);
+	const until = b.last('taken').until;
+	const late = m.add('back', a.p.token);
+	assert.deepEqual(b.last('room').taken, { duck_0: { by: 0, until } }, 'the photo counted');
+	assert.deepEqual(late.last('welcome').kept, [1], 'whoever comes back hears which photos arrived');
+	assert.deepEqual(late.last('welcome').lost, []);
+	m.wait(until - m.room.time() + 0.01);
+	claim(m, c, 1, 'duck_0');
+	m.wait(0.2);
+	assert.equal(b.last('taken').by, 2);
+});
+
+test('whoever lost an animal while away hears it on coming back', () => {
+	const m = contest();
+	const [a, b] = m.people;
+	const at = m.room.time();
+	claim(m, a, 1, 'duck_0', at);
+	claim(m, b, 1, 'duck_0', at + 0.01);
+	m.room.drop(b.p, b.link);
+	m.wait(0.2);
+	const back = m.add('back', b.p.token);
+	assert.deepEqual([back.last('welcome').kept, back.last('welcome').lost], [[], [{ n: 1, id: 'duck_0', by: 0 }]]);
+});
+
+test('photography ends while an animal is out of reach: the photos go on, the next match starts clean', () => {
+	const m = contest();
+	const [a, b] = m.people;
+	m.wait(m.room.photoEnd() - m.room.time() - 0.02);
+	claim(m, a, 1, 'duck_0');
+	claim(m, b, 1, 'duck_0', m.room.time() + 0.01);
+	for (const q of m.people) m.room.hearBinary(q.p, small(1));
+	m.wait(1);
+	assert.deepEqual([uses(a), uses(b)], [1, 0]);
+	for (const q of m.people) m.room.hear(q.p, { t: 'submit', left: 100, edits: {} });
+	m.wait(0.1);
+	const shots = b.last('locked').players.map((p) => p.shots);
+	assert.equal(shots[0][0].on, 'duck_0', 'everybody who counts points knows whose duck it was');
+	assert.equal(shots[1].length, 0, 'the lost photo is not counted by anybody');
+	for (const q of m.people) m.room.hear(q.p, { t: 'scores', of: [] });
+	m.wait(0.1);
+	start(m);
+	assert.deepEqual(a.last('room').taken, {});
+});
+
 test('a Time Fragment allows photos for three more seconds, for that player only', () => {
 	const m = setup(2);
 	start(m);
