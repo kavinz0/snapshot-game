@@ -46,6 +46,8 @@ export class Room {
 		if (p) {
 			p.link?.close(4001, 'opened somewhere else');
 			p.link = link;
+			p.backAt = this.now();
+			p.away = this.now() - (p.lostAt ?? this.now());
 			p.backlog = this.imagesFor(p);
 		} else {
 			if (this.players.size >= PLAYERS) return null;
@@ -62,6 +64,7 @@ export class Room {
 		this.send(p, { t: 'welcome', id: p.id, token: p.token, slot: p.slot });
 		this.tell();
 		if (this.phase === 'scoring') this.send(p, this.lockedMessage());
+		else if (this.phase === 'lobby' && this.results) this.send(p, this.results);
 		return p;
 	}
 
@@ -205,7 +208,9 @@ export class Room {
 		if (p.shots.length >= CAMERA_USES) return 'no camera uses left';
 		const last = p.shots.at(-1);
 		if (!Number.isInteger(m.n) || m.n < 1 || m.n > CAMERA_USES || (last && m.n <= last.n)) return 'wrong number';
-		if (!Number.isFinite(m.at) || m.at < this.config_countdown() || m.at > this.photoEnd() + 0.1 || Math.abs(m.at - this.time()) > 2.5) return 'wrong time';
+		// Photos taken while the connection was down arrive together when it is back.
+		const patience = 2.5 + (this.now() - (p.backAt ?? -99) < 5 ? p.away + 5 : 0);
+		if (!Number.isFinite(m.at) || m.at < this.config_countdown() || m.at > this.photoEnd() + 0.1 || m.at > this.time() + 0.5 || m.at < this.time() - patience) return 'wrong time';
 		if (last && m.at - last.at < 0.3) return 'too fast';
 		const raw = Buffer.from(String(m.pose ?? ''), 'base64');
 		if (raw.length !== POSE_FLOATS * 4) return 'wrong pose';
@@ -236,7 +241,7 @@ export class Room {
 
 	hearBinary(p, b) {
 		p.heard = this.now();
-		if (b[0] === 1 && b.length === 11 && this.phase === 'match' && p.in) {
+		if (b[0] === 1 && b.length === 13 && this.phase === 'match' && p.in) {
 			const time = this.time();
 			const x = b.readInt16LE(1) / 100, z = b.readInt16LE(5) / 100;
 			if (p.at && Math.hypot(x - p.at.x, z - p.at.z) > 1.5 + TOP_SPEED * (time - p.at.time)) return; // nobody is that fast
@@ -263,7 +268,7 @@ export class Room {
 		}
 	}
 
-	sendMoves() { // [2, match time in ms, then 11 bytes for each player who moved]
+	sendMoves() { // [2, match time in ms, then 13 bytes for each player who moved]
 		const moved = this.playing().filter((p) => p.moved && p.move);
 		if (!moved.length || this.phase !== 'match') return;
 		const head = Buffer.alloc(5);

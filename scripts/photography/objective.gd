@@ -17,6 +17,13 @@ var min_size := 0.0 ## how much of the frame it must fill, set by the match's di
 var photo: Photo
 
 
+func copy() -> Objective:
+	var o := Objective.new()
+	for p: String in ["kind", "rule", "title", "icon", "zone", "difficulty", "min_size"]:
+		o.set(p, get(p))
+	return o
+
+
 func done() -> bool:
 	return photo != null
 

@@ -121,3 +121,46 @@ static func handheld() -> ArrayMesh:
 	k.tube([Vector3(-0.076, 0.030, 0.0), Vector3(-0.105, -0.010, 0.030), Vector3(-0.120, -0.090, 0.110)], [0.005, 0.006, 0.006], 5, Color("c98a3d"))
 	k.tube([Vector3(0.076, 0.030, 0.0), Vector3(0.120, 0.000, 0.040), Vector3(0.150, -0.070, 0.140)], [0.005, 0.006, 0.006], 5, Color("c98a3d"))
 	return k.commit()
+
+
+## Another photographer. Parts for shaders/player.gdshader: 0 body, 1 legs, 2 arms, 3 head,
+## 4 camera. Clear alpha marks cloth in the player's own colour.
+static func photographer() -> ArrayMesh:
+	var k := MeshKit.new(55)
+	var cloth := Color(0.94, 0.94, 0.94, 0.0)
+	var fold := Color(0.70, 0.70, 0.70, 0.0)
+	var trousers := Color("3d4352")
+	var boot := Color("4a3429")
+	var skin := Color("d9a47c")
+	var hair := Color("4a3024")
+	var pack := Color("8a6a43")
+	k.part = Vector2(0, 0)
+	k.tube([Vector3(0, 0.80, 0), Vector3(0, 0.92, 0), Vector3(0, 1.10, -0.01), Vector3(0, 1.30, 0), Vector3(0, 1.42, 0.01), Vector3(0, 1.47, 0.01)], [0.15, 0.185, 0.18, 0.205, 0.15, 0.07], 9, cloth, fold)
+	k.box_at(Vector3(0, 0.86, 0), Vector3(0.34, 0.06, 0.30), Color("2c2a2c"))
+	k.box_at(Vector3(0, 1.20, 0.24), Vector3(0.32, 0.40, 0.18), pack, 0.0, 0.86)
+	k.box_at(Vector3(0, 1.10, 0.35), Vector3(0.22, 0.18, 0.06), pack.darkened(0.18))
+	k.tube([Vector3(-0.17, 1.44, 0.23), Vector3(0.17, 1.44, 0.23)], [0.055, 0.055], 7, Color("c9b48a"))
+	for side: float in [-1.0, 1.0]:
+		k.beam(Vector3(side * 0.12, 1.40, 0.17), Vector3(side * 0.13, 1.40, -0.15), 0.045, 0.02, pack.darkened(0.25))
+		k.beam(Vector3(side * 0.13, 1.40, -0.17), Vector3(side * 0.13, 1.06, -0.18), 0.045, 0.02, pack.darkened(0.25))
+	k.tube([Vector3(0, 1.44, 0.0), Vector3(0, 1.53, -0.01)], [0.062, 0.06], 7, skin.darkened(0.1))
+	for l: Array in [[-0.10, 0.0], [0.10, 0.5]]:
+		k.part = Vector2(1, l[1])
+		k.tube([Vector3(l[0], 0.88, 0), Vector3(l[0], 0.50, -0.02), Vector3(l[0], 0.14, 0.01)], [0.105, 0.082, 0.066], 7, trousers, trousers.darkened(0.12))
+		k.box_at(Vector3(l[0], 0.06, -0.045), Vector3(0.125, 0.12, 0.27), boot, 0.0, 0.8)
+	for a: Array in [[-1.0, 0.5], [1.0, 0.0]]:
+		k.part = Vector2(2, a[1])
+		k.tube([Vector3(a[0] * 0.19, 1.40, 0), Vector3(a[0] * 0.265, 1.33, 0), Vector3(a[0] * 0.29, 1.10, 0), Vector3(a[0] * 0.29, 0.90, -0.02)], [0.075, 0.078, 0.06, 0.055], 7, cloth, fold)
+		k.blob(Vector3(a[0] * 0.29, 0.845, -0.025), Vector3(0.05, 0.065, 0.05), 1, 0.0, skin, skin)
+	k.part = Vector2(3, 0)
+	k.blob(Vector3(0, 1.63, -0.01), Vector3(0.125, 0.15, 0.135), 2, 0.0, skin, skin)
+	k.blob(Vector3(0, 1.655, 0.045), Vector3(0.137, 0.145, 0.115), 1, 0.0, hair, hair)
+	k.tube([Vector3(0, 1.675, 0.0), Vector3(0, 1.75, 0.0), Vector3(0, 1.80, 0.01)], [0.148, 0.128, 0.05], 10, cloth, fold)
+	k.box_at(Vector3(0, 1.69, -0.18), Vector3(0.20, 0.018, 0.14), fold)
+	for side: float in [-1.0, 1.0]:
+		k.blob(Vector3(side * 0.048, 1.635, -0.137), Vector3(0.014, 0.019, 0.01), 0, 0.0, Color("20181a"), Color("20181a"))
+	k.part = Vector2(4, 0)
+	k.box_at(Vector3(0, 1.12, -0.25), Vector3(0.17, 0.105, 0.075), Color("26282d"))
+	k.box_at(Vector3(0, 1.18, -0.25), Vector3(0.07, 0.03, 0.06), Color("34373e"))
+	k.tube([Vector3(0, 1.12, -0.28), Vector3(0, 1.12, -0.37)], [0.043, 0.048], 9, Color("17181b"), Color("40516a"))
+	return k.commit()

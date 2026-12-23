@@ -1,0 +1,401 @@
+class_name OnlineMatch
+extends Node
+## Plays a round together with others. The server says when a match starts and who won; this file
+## starts the same round on this device, tells the server what the player does, draws the others and
+## recounts everybody's points, so no browser has to be believed about its own score.
+
+const MOVE_EVERY := 0.1
+const SAVE_EVERY := 2.0
+const PICTURE_WAIT := 9.0
+const COUNT_BUDGET := 5000 ## microseconds a frame for counting points
+
+var net := NetClient.new()
+var lobby: LobbyScreen
+var board: MatchBoard
+var playing := false ## a match with others is running on this device
+var ranking := {} ## the official result, once it is there
+
+var _main: Main
+var _number := -1 ## which match of this room
+var _others := {} ## slot -> RemotePlayer
+var _pictures := {} ## slot -> {photo number -> Image}
+var _names := {}
+var _next_move := 0.0
+var _next_save := 0.0
+var _saved := ""
+var _unsent: Array[Photo] = []
+var _locked := {}
+var _locked_at := 0.0
+var _jobs: Array[Dictionary] = []
+var _rounds := {} ## slot -> {round, score, photos}
+var _badge: PanelContainer
+var _badge_text: Label
+
+
+func _init(main: Main) -> void:
+	_main = main
+
+
+func _ready() -> void:
+	process_mode = PROCESS_MODE_ALWAYS
+	add_child(net)
+	net.room_changed.connect(_on_room)
+	net.joined.connect(_on_joined)
+	net.message.connect(_on_message)
+	net.moves.connect(func(list: Array) -> void:
+		for m: Dictionary in list:
+			if _others.has(m.slot):
+				_others[m.slot].heard(m))
+	net.picture.connect(func(slot: int, number: int, small: Image) -> void: (_pictures.get_or_add(slot, {}) as Dictionary)[number] = small)
+	net.closed.connect(_on_closed)
+	_main.director.phase_changed.connect(_on_phase)
+
+
+func build(ui: Node) -> void:
+	lobby = LobbyScreen.new()
+	lobby.visible = false
+	lobby.enter.connect(func(code: String, player_name: String) -> void: net.enter(code, player_name))
+	lobby.ready_pressed.connect(func(on: bool) -> void: net.say({"t": "ready", "on": on}))
+	lobby.start_pressed.connect(func() -> void: net.say({"t": "start"}))
+	lobby.back.connect(func() -> void:
+		net.leave()
+		lobby.visible = false
+		_main.go_title())
+	ui.add_child(lobby)
+	board = MatchBoard.new()
+	board.visible = false
+	board.to_lobby.connect(show_lobby)
+	board.to_photos.connect(func() -> void:
+		board.visible = false
+		_main.results.visible = true)
+	board.leave.connect(func() -> void:
+		leave()
+		_main.go_title())
+	ui.add_child(board)
+	_badge = UiKit.panel(UiKit.box(UiKit.PANEL_SOLID, 10, 14, 7, UiKit.AMBER))
+	_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_badge_text = UiKit.label("", 14, 600)
+	_badge.add_child(_badge_text)
+	_badge.visible = false
+	ui.add_child(_badge)
+	UiKit.pin(_badge, Control.PRESET_CENTER_BOTTOM, Vector2(0, 12))
+
+
+func show_lobby() -> void:
+	board.visible = false
+	_end()
+	_main.go_title()
+	_main.title.visible = false
+	lobby.open(net.room, net.id)
+
+
+func leave() -> void:
+	net.leave()
+	_end()
+	_number = -1
+	lobby.visible = false
+	board.visible = false
+
+
+## The running match is over for this device, or was left.
+func _end() -> void:
+	playing = false
+	_main.director.follow = Callable()
+	for p: RemotePlayer in _others.values():
+		p.queue_free()
+	_others.clear()
+	_unsent.clear()
+
+
+# --- what the server says -------------------------------------------------------------------
+
+func _me(room: Dictionary) -> Dictionary:
+	for p: Dictionary in room.get("players", []):
+		if p.id == net.id:
+			return p
+	return {}
+
+
+func _on_room(room: Dictionary) -> void:
+	_show_badge()
+	for p: Dictionary in room.players:
+		_names[int(p.slot)] = p.name
+	if room.phase == "match" and int(room.match) != _number and _me(room).get("in", false):
+		_begin(room)
+	elif playing or _main.results.visible or board.visible:
+		_tell_results()
+	else:
+		lobby.open(room, net.id)
+		_main.title.visible = false
+	for slot: int in _others: # whoever lost the connection stands still, then disappears
+		if not room.players.any(func(p: Dictionary) -> bool: return int(p.slot) == slot and p.on):
+			_others[slot].forget()
+
+
+func _begin(room: Dictionary) -> void:
+	_end()
+	_number = int(room.match)
+	ranking = {}
+	_locked = {}
+	_pictures.clear()
+	_rounds.clear()
+	_jobs.clear()
+	_saved = ""
+	lobby.visible = false
+	board.visible = false
+	_main.title.visible = false
+	playing = true
+	_main.director.follow = net.server_time
+	_main.director.now = net.server_time()
+	_main.start_round(int(room.seed), MatchConfig.named(room.mode), room.start)
+	for p: Dictionary in room.players:
+		if p.id != net.id and p.in:
+			var r := RemotePlayer.new(int(p.slot), p.name, load(EvergreenPark.DIR + "light.res"))
+			_others[int(p.slot)] = r
+			_main.world.add_child(r)
+	if _main.player: # not everybody on the same spot
+		var side := Vector3.RIGHT.rotated(Vector3.UP, _main.park.data.spawn_yaw)
+		var at := _main.park.data.spawn + side * (net.slot % 4 - 1.5) * 1.1 - side.cross(Vector3.UP) * (net.slot / 4) * 1.2
+		_main.player.place(Vector3(at.x, _main.park.data.height_at(at.x, at.z), at.z), _main.park.data.spawn_yaw)
+
+
+func _on_joined() -> void: # again, after a drop: hand over what was missed
+	for p in _unsent:
+		_send_photo(p)
+	_unsent.clear()
+	_saved = ""
+	if playing and _main.director.phase in [MatchDirector.Phase.SUBMITTED, MatchDirector.Phase.REVIEW]:
+		_send_final()
+
+
+func _on_message(m: Dictionary) -> void:
+	match m.t:
+		"locked":
+			if int(m.match) == _number and _locked.is_empty():
+				_locked = m
+				_locked_at = net.server_time()
+				_plan_counting()
+		"results":
+			if int(m.match) == _number:
+				ranking = m
+				_tell_results()
+		"refused":
+			if playing and _main.director.phase == MatchDirector.Phase.PHOTOGRAPHY:
+				_main.hud.toast("The match did not accept that photo (%s)" % m.why, false)
+
+
+func _on_closed(why: String) -> void:
+	if playing: # the round goes on with the clock it has
+		_tell_results()
+		return
+	net.room = {}
+	lobby.open({}, "")
+	lobby.fail(why)
+	board.visible = false
+	_main.title.visible = false
+
+
+# --- what this player does ------------------------------------------------------------------
+
+func photo_taken(p: Photo) -> void:
+	if not playing:
+		return
+	if net.online:
+		_send_photo(p)
+	else:
+		_unsent.append(p)
+
+
+func _send_photo(p: Photo) -> void:
+	net.say({"t": "shot", "n": p.number, "at": p.taken_at + _main.director.config.countdown, "pose": pack_pose(p.pose)})
+	net.send_small(p.number, p.small)
+
+
+static func pack_pose(p: Framing.Pose) -> String:
+	var b := p.xform.basis
+	var o := p.xform.origin
+	return Marshalls.raw_to_base64(PackedFloat32Array([b.x.x, b.x.y, b.x.z, b.y.x, b.y.y, b.y.z, b.z.x, b.z.y, b.z.z, o.x, o.y, o.z, p.zoom, p.focus, 1.0 if p.flash else 0.0]).to_byte_array())
+
+
+static func read_pose(text: String) -> Framing.Pose:
+	var f := Marshalls.base64_to_raw(text).to_float32_array()
+	if f.size() != 15:
+		return null
+	var p := Framing.Pose.new()
+	p.xform = Transform3D(Basis(Vector3(f[0], f[1], f[2]), Vector3(f[3], f[4], f[5]), Vector3(f[6], f[7], f[8])).orthonormalized(), Vector3(f[9], f[10], f[11]))
+	p.zoom = clampf(f[12], 1.0, 5.0)
+	p.focus = f[13]
+	p.flash = f[14] > 0.5
+	return p
+
+
+static func pack_edits(s: EditSession) -> Dictionary:
+	var out := {}
+	for i in s.photos.size():
+		if s.photos[i] and not s.edits[i].untouched():
+			var e := s.edits[i]
+			out[str(s.photos[i].number)] = {"look": e.look, "crop": [e.crop.position.x, e.crop.position.y, e.crop.size.x, e.crop.size.y], "aspect": e.aspect, "angle": e.angle}
+	return out
+
+
+## An edit from the network. What no editor could have made becomes an untouched value.
+static func read_edit(d: Dictionary) -> PhotoEdit:
+	var e := PhotoEdit.new()
+	e.set_look(PhotoEdit.clean_look(d.get("look", {})))
+	e.set_angle(d.get("angle", 0.0))
+	var c: Array = d.get("crop", [0, 0, 1, 1])
+	var r := Rect2(c[0], c[1], c[2], c[3])
+	var small := PhotoEdit.largest(d.get("aspect", 0.0)) * PhotoEdit.MIN_CROP
+	if Rect2(-0.001, -0.001, 1.002, 1.002).encloses(r) and r.size.x > small.x - 0.001 and r.size.y > small.y - 0.001:
+		e.aspect = d.get("aspect", 0.0)
+		e.crop = r
+	return e
+
+
+func _send_final() -> void:
+	var s := _main.editor.session
+	if s:
+		net.say({"t": "submit", "left": s.time_left, "edits": pack_edits(s)})
+
+
+func _on_phase(phase: MatchDirector.Phase) -> void:
+	if not playing:
+		return
+	if phase == MatchDirector.Phase.SUBMITTED:
+		_send_final()
+	elif phase == MatchDirector.Phase.REVIEW:
+		_tell_results()
+	elif phase == MatchDirector.Phase.EDITING:
+		for p: RemotePlayer in _others.values():
+			p.forget()
+
+
+func _process(delta: float) -> void:
+	_show_badge()
+	if not playing:
+		_count()
+		return
+	var d := _main.director
+	if d.phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]:
+		var t := d.since_start()
+		for p: RemotePlayer in _others.values():
+			p.draw_at(t, delta)
+		if d.now >= _next_move and t >= 0.0:
+			_next_move = d.now + MOVE_EVERY
+			var me := _main.player
+			var flags := (RemotePlayer.RAISED if _main.camera.raised else 0) | (RemotePlayer.LOW if me.crouching or me.sliding else 0) | (0 if me.is_on_floor() else RemotePlayer.AIR)
+			net.send_move(me.global_position, me.yaw, me.pitch, flags, t)
+	elif d.phase == MatchDirector.Phase.EDITING and d.now >= _next_save and _main.editor.session:
+		_next_save = d.now + (SAVE_EVERY if d.left() > 2.5 else 0.4)
+		var now := JSON.stringify(pack_edits(_main.editor.session), "", true, true)
+		if now != _saved and net.online:
+			_saved = now
+			net.say({"t": "edit", "edits": pack_edits(_main.editor.session)})
+	_count()
+
+
+# --- counting everybody's points ------------------------------------------------------------
+
+func _plan_counting() -> void:
+	for p: Dictionary in _locked.players:
+		var r := PhotoRound.new()
+		for o in _main.round_state.objectives:
+			r.objectives.append(o.copy())
+		_jobs.append({"slot": int(p.slot), "round": r, "shots": (p.shots as Array).duplicate(), "edits": p.edits, "left": float(p.left), "score": null})
+
+
+## A little every frame. The animals go back to the moment of each photo; the park is not drawn now.
+func _count() -> void:
+	if _jobs.is_empty() or _main.director.phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]:
+		return
+	var until := Time.get_ticks_usec() + COUNT_BUDGET
+	while not _jobs.is_empty() and Time.get_ticks_usec() < until:
+		var j: Dictionary = _jobs[0]
+		if not j.shots.is_empty():
+			if not _judge_shot(j):
+				return
+		elif j.score == null:
+			var five: Array[Photo] = (j.round as PhotoRound).selection()
+			for p in five:
+				if p and j.edits.has(str(p.number)):
+					p.edit = read_edit(j.edits[str(p.number)])
+			j.photos = five
+			j.score = RoundScore.new(five, j.round.objectives, j.left)
+		elif (j.score as RoundScore).step(2):
+			_rounds[j.slot] = j
+			_jobs.pop_front()
+	if _jobs.is_empty():
+		var of := []
+		for slot: int in _rounds:
+			var s: RoundScore = _rounds[slot].score
+			of.append({"slot": slot, "total": s.total, "exact": s.exact, "photos": s.scores.map(func(x: PhotoScore) -> int: return x.total if x else 0)})
+		net.say({"t": "scores", "of": of})
+		_tell_results()
+
+
+## False while the small copy is still on its way.
+func _judge_shot(j: Dictionary) -> bool:
+	var s: Dictionary = j.shots[0]
+	var n := int(s.n)
+	var small: Image
+	if j.slot == net.slot:
+		for p in _main.round_state.photos:
+			if p.number == n:
+				small = p.small
+	else:
+		small = _pictures.get(j.slot, {}).get(n)
+	if small == null and net.server_time() < _locked_at + PICTURE_WAIT:
+		return false
+	j.shots.pop_front()
+	var pose := read_pose(s.pose)
+	if small == null or pose == null:
+		return true
+	var photo := Photo.new()
+	photo.pose = pose
+	photo.taken_at = s.at - _main.director.config.countdown
+	photo.small = small
+	_main.wildlife.clock = s.at
+	_main.wildlife.settle()
+	photo.sightings = _main.look_from(pose)
+	(j.round as PhotoRound).file(photo, _main.park.data.is_water)
+	photo.number = n
+	return true
+
+
+# --- telling the player ---------------------------------------------------------------------
+
+func _tell_results() -> void:
+	if not (_main.results.visible or board.visible):
+		return
+	if not ranking.is_empty():
+		var first := not board.has(ranking)
+		board.show_ranking(ranking, _rounds, net.slot)
+		_main.results.match_button("See the ranking", true)
+		if first and _main.results.visible and not _main.results.revealing():
+			open_board()
+	elif not net.online and not net.is_trying():
+		_main.results.match_button("Connection lost", false)
+	else:
+		var busy: Array = net.room.get("players", []).filter(func(p: Dictionary) -> bool: return p.in and not p.done and p.on)
+		_main.results.match_button("Waiting for %s" % (busy[0].name if busy.size() == 1 else "%d players" % busy.size()) if not busy.is_empty() else "Counting points", false)
+
+
+func open_board() -> void:
+	if ranking.is_empty():
+		return
+	_main.results.visible = false
+	board.visible = true
+	board.arrive()
+
+
+func _show_badge() -> void:
+	var text := ""
+	if playing or lobby.visible or board.visible:
+		if net.is_trying() and not net.online and not net.room.is_empty():
+			text = "Connection lost. Coming back" + ".".repeat(1 + int(Time.get_ticks_msec() / 400) % 3)
+		elif playing and net.online and net.round_trip > 0.4:
+			text = "Slow connection"
+	_badge.visible = text != ""
+	if text != "" and text != _badge_text.text:
+		_badge_text.text = text
+		_badge.reset_size()

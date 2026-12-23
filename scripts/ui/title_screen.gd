@@ -3,6 +3,7 @@ extends Control
 ## Opening screen over the live park.
 
 signal play
+signal play_online
 signal open_settings
 signal open_presets
 
@@ -53,9 +54,12 @@ func _ready() -> void:
 	gap.custom_minimum_size.y = 12
 	col.add_child(gap)
 	var buttons := UiKit.row(12)
-	var go := UiKit.button("Play solo round", true, 19)
-	go.pressed.connect(func() -> void: play.emit())
+	var go := UiKit.button("Play online", true, 19)
+	go.pressed.connect(func() -> void: play_online.emit())
 	buttons.add_child(go)
+	var solo := UiKit.button("Play solo round", false, 19)
+	solo.pressed.connect(func() -> void: play.emit())
+	buttons.add_child(solo)
 	var presets := UiKit.button("Presets", false, 19)
 	presets.pressed.connect(func() -> void: open_presets.emit())
 	buttons.add_child(presets)

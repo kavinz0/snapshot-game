@@ -27,7 +27,7 @@ const pose = (x = 0, z = 0, zoom = 1) => {
 	[1, 0, 0, 0, 1, 0, 0, 0, 1, x, 1.6, z, zoom, 5, 0].forEach((v, i) => b.writeFloatLE(v, i * 4));
 	return b.toString('base64');
 };
-const move = (x, z) => { const b = Buffer.alloc(11); b[0] = 1; b.writeInt16LE(x * 100, 1); b.writeInt16LE(z * 100, 5); return b; };
+const move = (x, z) => { const b = Buffer.alloc(13); b[0] = 1; b.writeInt16LE(x * 100, 1); b.writeInt16LE(z * 100, 5); return b; };
 const small = (n) => Buffer.concat([Buffer.from([3, n]), Buffer.alloc(100, 7)]);
 const shoot = (m, me, n, at = m.room.time()) => m.room.hear(me.p, { t: 'shot', n, at, pose: pose() });
 const start = (m) => { for (const q of m.people) m.room.hear(q.p, { t: 'ready', on: true }); m.wait(0.1); };
@@ -43,7 +43,7 @@ test('eight players, one whole casual match', () => {
 	for (const [i, q] of m.people.entries()) { shoot(m, q, 1); m.room.hearBinary(q.p, small(1)); m.room.hearBinary(q.p, move(i, 0)); }
 	m.wait(0.2);
 	assert.equal(m.people[0].bytes(2).length, 1, 'one packet for everybody\'s movement');
-	assert.equal(m.people[0].bytes(2)[0].length, 5 + 8 * 11);
+	assert.equal(m.people[0].bytes(2)[0].length, 5 + 8 * 13);
 	assert.equal(m.people[0].bytes(4).length, 0, 'no pictures while people are running');
 	m.wait(modes.modes.casual.photo_seconds);
 	assert.equal(m.people[0].bytes(4).length, 7, 'then everyone else\'s picture');
@@ -167,6 +167,22 @@ test('a lost connection keeps its place, its photos and its edits', () => {
 	assert.deepEqual(b.last('results').list.map((e) => e.place), [1, 1, 1], 'a tie is a tie');
 	m.wait(15);
 	assert.equal(m.room.players.size, 2, 'and leaves the lobby afterwards');
+});
+
+test('photos taken during a short drop still count', () => {
+	const m = setup(2);
+	start(m);
+	m.wait(8);
+	const a = m.people[0];
+	m.room.drop(a.p, a.link);
+	const taken = m.room.time() + 4;
+	m.wait(9);
+	const back = m.add('a', a.p.token);
+	shoot(m, back, 1, taken);
+	assert.equal(a.p.shots.length, 1);
+	m.wait(6);
+	shoot(m, back, 2, taken + 1);
+	assert.equal(back.last('refused').why, 'wrong time', 'but not long afterwards');
 });
 
 test('late joins', () => {

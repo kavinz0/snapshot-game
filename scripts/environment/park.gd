@@ -178,6 +178,7 @@ func _apply_distances(p: Dictionary) -> void:
 
 func _build_collision() -> void:
 	var ground := StaticBody3D.new()
+	ground.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE # photos are still judged while the park rests
 	ground.collision_layer = 1
 	ground.collision_mask = 0
 	var map := HeightMapShape3D.new()
@@ -191,6 +192,7 @@ func _build_collision() -> void:
 	add_child(ground)
 
 	var props := StaticBody3D.new()
+	props.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE # photos are still judged while the park rests
 	props.collision_layer = 2
 	props.collision_mask = 0
 	add_child(props)

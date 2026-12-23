@@ -12,6 +12,7 @@ var player: PlayerController
 var camera: HandheldCamera
 var capture: PhotoCapture
 var director: MatchDirector
+var online: OnlineMatch
 var round_state: PhotoRound
 
 var hud: Hud
@@ -24,7 +25,7 @@ var roll: PhotoRollView
 var ready_to_play := false
 var headless_bot := false ## tests run without a renderer, so nothing is drawn or captured
 
-var _world: Node3D
+var world: Node3D
 var _ui: CanvasLayer
 var _count: Label
 var _finder: SubjectFinder
@@ -59,25 +60,28 @@ func _ready() -> void:
 		await _warm_up()
 	cover.queue_free()
 	ready_to_play = true
-	_go_title()
+	go_title()
+	var code := LobbyScreen.invited_to()
+	if code != "":
+		open_online(code)
 	if PerfTest.requested():
 		add_child(PerfTest.new(self))
 
 
 func _build_world() -> void:
-	_world = Node3D.new()
-	_world.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(_world)
+	world = Node3D.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world)
 	park = load("res://scenes/environment/evergreen_park.tscn").instantiate()
-	_world.add_child(park)
+	world.add_child(park)
 	wildlife = Wildlife.new()
-	_world.add_child(wildlife)
+	world.add_child(wildlife)
 	wildlife.populate(park)
 	player = PlayerController.new()
-	_world.add_child(player)
+	world.add_child(player)
 	player.place(park.data.spawn, park.data.spawn_yaw)
 	camera = HandheldCamera.new()
-	_world.add_child(camera)
+	world.add_child(camera)
 	camera.attach(player)
 	_all.assign(park.subjects)
 	_all.append_array(wildlife.critters)
@@ -85,12 +89,14 @@ func _build_world() -> void:
 	camera.finder = _finder
 	camera.subjects = _all
 	capture = PhotoCapture.new()
-	_world.add_child(capture)
+	world.add_child(capture)
 	director = MatchDirector.new()
 	director.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(director)
 	director.phase_changed.connect(_on_phase)
 	director.second_passed.connect(_on_second)
+	online = OnlineMatch.new(self)
+	add_child(online)
 
 
 func _build_ui() -> void:
@@ -113,17 +119,22 @@ func _build_ui() -> void:
 	editor.pause_wanted.connect(_pause)
 	editor.workshop_closed.connect(func() -> void:
 		editor.close()
-		_go_title())
+		go_title())
 	_ui.add_child(editor)
 	results = ResultsScreen.new()
 	results.again.connect(func(same: bool) -> void: start_round(round_state.seed_value if same else randi()))
-	results.quit_to_title.connect(_go_title)
+	results.quit_to_title.connect(func() -> void:
+		online.leave()
+		go_title())
+	results.to_ranking.connect(func() -> void: online.open_board())
 	_ui.add_child(results)
 	title = TitleScreen.new()
 	title.play.connect(func() -> void: start_round(randi()))
+	title.play_online.connect(open_online)
 	title.open_settings.connect(func() -> void: pause.open(false))
 	title.open_presets.connect(_open_workshop)
 	_ui.add_child(title)
+	online.build(_ui)
 	pause = PauseMenu.new()
 	pause.visible = false
 	pause.resume.connect(_resume)
@@ -132,7 +143,8 @@ func _build_ui() -> void:
 		start_round(round_state.seed_value))
 	pause.quit_to_title.connect(func() -> void:
 		_resume()
-		_go_title())
+		online.leave()
+		go_title())
 	_ui.add_child(pause)
 	_ui.add_child(PerfOverlay.new())
 
@@ -163,10 +175,10 @@ func _warm_up() -> void:
 ## the picture being edited.
 func _show_world(on: bool) -> void:
 	get_viewport().disable_3d = not on
-	_world.process_mode = Node.PROCESS_MODE_PAUSABLE if on else Node.PROCESS_MODE_DISABLED
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE if on else Node.PROCESS_MODE_DISABLED
 
 
-func _go_title() -> void:
+func go_title() -> void:
 	_show_world(true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	player.active = false
@@ -175,13 +187,15 @@ func _go_title() -> void:
 	director.enter(MatchDirector.Phase.TITLE)
 
 
-func start_round(seed_value: int, config := MatchConfig.named()) -> void:
+## `at` is when the countdown starts, on the director's clock. Online that is the server's moment.
+func start_round(seed_value: int, config := MatchConfig.named(), at := director.now) -> void:
 	round_state = PhotoRound.new()
 	round_state.seed_value = seed_value
 	_show_world(true)
-	round_state.objectives = ObjectiveGenerator.generate(seed_value, park.data.spawn, _all, config)
 	wildlife.use(config)
 	wildlife.clock = 0.0
+	wildlife.settle() # objectives depend on where animals start, so all devices look at the same moment
+	round_state.objectives = ObjectiveGenerator.generate(seed_value, park.data.spawn, _all, config)
 	player.active = false
 	player.place(park.data.spawn, park.data.spawn_yaw)
 	camera.reset()
@@ -192,13 +206,16 @@ func start_round(seed_value: int, config := MatchConfig.named()) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_had_mouse = false
 	Sfx.start_ambience()
-	director.start_round(config)
+	director.start_round(config, at)
 
 
 func _on_phase(phase: MatchDirector.Phase) -> void:
 	title.visible = phase == MatchDirector.Phase.TITLE
 	camera.stowed = title.visible
 	results.visible = phase == MatchDirector.Phase.REVIEW
+	results.match_button("", true)
+	if pause.visible and phase != MatchDirector.Phase.COUNTDOWN and phase != MatchDirector.Phase.PHOTOGRAPHY and online.playing:
+		pause.visible = false # the match went on without this menu
 	if phase not in [MatchDirector.Phase.EDITING, MatchDirector.Phase.SUBMITTED]:
 		editor.close()
 	hud.visible = phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]
@@ -207,7 +224,7 @@ func _on_phase(phase: MatchDirector.Phase) -> void:
 	roll.visible = false
 	match phase:
 		MatchDirector.Phase.PHOTOGRAPHY:
-			player.active = true
+			player.active = not pause.visible
 			Sfx.play("go", -5.0)
 		MatchDirector.Phase.EDITING:
 			player.active = false
@@ -238,6 +255,11 @@ func _open_editor() -> void:
 	_show_world(false)
 	editor.open(EditSession.new(round_state.selection()), round_state.objectives, director.config)
 	Sfx.start_music()
+
+
+func open_online(code := "") -> void:
+	title.visible = false
+	online.lobby.open({}, "", code)
 
 
 ## The player sends in their photos before the clock runs out.
@@ -272,8 +294,9 @@ func _open_workshop() -> void:
 
 func _on_second(left: int) -> void:
 	if director.phase == MatchDirector.Phase.COUNTDOWN and left > 0:
-		_count.text = str(left)
-		Sfx.play("count", -4.0)
+		_count.text = str(left) if left <= 3 else "Ready?"
+		if left <= 3:
+			Sfx.play("count", -4.0)
 	elif director.phase not in [MatchDirector.Phase.PHOTOGRAPHY, MatchDirector.Phase.EDITING]:
 		return
 	elif left in MatchConfig.notices(director.full()):
@@ -287,7 +310,7 @@ func _on_second(left: int) -> void:
 # --- input ----------------------------------------------------------------------------------
 
 func _playing() -> bool:
-	return ready_to_play and director.phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY] and not get_tree().paused
+	return ready_to_play and director.phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY] and not pause.visible
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -321,16 +344,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _pause() -> void:
-	get_tree().paused = true
+	var live := online.playing
+	get_tree().paused = not live # nobody can stop the clock for the others
+	player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	Sfx.hold_music(true)
-	pause.open(true)
+	Sfx.hold_music(not live)
+	pause.open(true, live)
 
 
 func _resume() -> void:
 	pause.visible = false
 	get_tree().paused = false
 	Sfx.hold_music(false)
+	player.active = director.phase == MatchDirector.Phase.PHOTOGRAPHY
 	if director.phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_had_mouse = false
@@ -342,6 +368,11 @@ func _notification(what: int) -> void:
 
 
 # --- photographs ----------------------------------------------------------------------------
+
+## What a photo from here would show, for checking other players' photos.
+func look_from(pose: Framing.Pose) -> Array[Dictionary]:
+	return _finder.look(pose, _all)
+
 
 func _develop(photo: Photo, pose: Framing.Pose) -> void:
 	photo.pose = pose
@@ -360,6 +391,7 @@ func shoot() -> void:
 		return
 	_exposing = true
 	_next_shot = director.now + SHUTTER_GAP
+	wildlife.clock = director.since_start()
 	wildlife.settle()
 	var photo := Photo.new()
 	photo.pose = camera.pose()
@@ -375,6 +407,7 @@ func shoot() -> void:
 	var result := round_state.file(photo, park.data.is_water)
 	hud.update_round(round_state)
 	hud.set_photo(photo.texture)
+	online.photo_taken(photo)
 	if result.objective >= 0:
 		Sfx.play("objective", -4.0)
 		hud.toast("Photo replaced" if result.retake else "Objective complete", true)
@@ -406,6 +439,10 @@ func _look() -> void:
 func _process(delta: float) -> void:
 	if not ready_to_play:
 		return
+	if online.lobby.visible:
+		online.lobby.tick(online.net.server_time())
+	if director.phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]:
+		wildlife.clock = maxf(director.since_start(), 0.0)
 	match director.phase:
 		MatchDirector.Phase.TITLE:
 			_title_angle += delta

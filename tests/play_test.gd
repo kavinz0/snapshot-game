@@ -365,7 +365,7 @@ func _loop() -> void:
 	var ed := main.editor
 	check(main.round_state.photos.size() == 4 and ed.session.photos.has(main.round_state.photos[3]), "a photo taken at the buzzer reaches the editor")
 	check(ed.session.every_photo().size() == 4 and ed.session.photos.has(null), "four photos and one empty place")
-	check(get_viewport().disable_3d and main._world.process_mode == Node.PROCESS_MODE_DISABLED, "the park rests while editing")
+	check(get_viewport().disable_3d and main.world.process_mode == Node.PROCESS_MODE_DISABLED, "the park rests while editing")
 	check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and Sfx._music.edit_calm.playing, "pointer visible, music on")
 	await _press(KEY_6)
 	await _press(KEY_RIGHT)
@@ -411,7 +411,7 @@ func _loop() -> void:
 	check(main.results._selected == kept[1] and main.results._pair.original and main.director.phase == P.REVIEW, "Space compares in the review and does not start a round")
 
 	main.start_round(12)
-	check(not get_viewport().disable_3d and main._world.process_mode != Node.PROCESS_MODE_DISABLED, "the park is back for the next round")
+	check(not get_viewport().disable_3d and main.world.process_mode != Node.PROCESS_MODE_DISABLED, "the park is back for the next round")
 	await _until(P.PHOTOGRAPHY)
 	await _aim_and_shoot(0)
 	main.director.ends_at = main.director.now
@@ -438,6 +438,6 @@ func _loop() -> void:
 	main.director.ends_at = main.director.now
 	await _until(P.REVIEW)
 	check(ed.session != null and ed.session.locked and main.results.visible, "a round whose editor never opened still reaches the review")
-	main._go_title()
+	main.go_title()
 	check(main.title.visible and not ed.visible and not Sfx._music.edit_calm.playing and not get_viewport().disable_3d, "leaving for the title cleans up")
 	await _tick(5)

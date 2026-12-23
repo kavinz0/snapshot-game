@@ -27,6 +27,7 @@ func _ready() -> void:
 		var t0 := Time.get_ticks_msec()
 		match stage:
 			"geometry": _bake_geometry()
+			"photographer": _save(BakeFauna.photographer(), OUT + "meshes/photographer.res")
 			"light":
 				data = load(OUT + "park.res")
 				await _bake_light()
@@ -110,8 +111,8 @@ func _make_meshes() -> void:
 		var built: Dictionary = built_by[id].call()
 		meshes[id] = built.mesh
 		meshes[id + ":boxes"] = built.boxes
-	for id: String in {"duck": 0, "duck_hen": 0, "deer": 0, "butterfly": 0, "handheld": 0}:
-		meshes[id] = {"duck": BakeFauna.duck.bind(true), "duck_hen": BakeFauna.duck.bind(false), "deer": BakeFauna.deer, "butterfly": BakeFauna.butterfly, "handheld": BakeFauna.handheld}[id].call()
+	for id: String in {"duck": 0, "duck_hen": 0, "deer": 0, "butterfly": 0, "handheld": 0, "photographer": 0}:
+		meshes[id] = {"duck": BakeFauna.duck.bind(true), "duck_hen": BakeFauna.duck.bind(false), "deer": BakeFauna.deer, "butterfly": BakeFauna.butterfly, "handheld": BakeFauna.handheld, "photographer": BakeFauna.photographer}[id].call()
 	meshes["mountains"] = BakeLandmarks.mountains(atan2(EvergreenLayout.SUN.z, EvergreenLayout.SUN.x))
 	for id: String in meshes:
 		if not id.contains(":"):

@@ -13,6 +13,7 @@ var volume := 0.8
 var effects_volume := 1.0
 var music_volume := 0.8 ## music and the sounds of the park
 var graphics_profile := "auto"
+var player_name := "" ## what others in a match see
 
 var presets: Array[Dictionary] = Presets.defaults()
 
@@ -230,4 +231,4 @@ func record_round(total: int) -> String:
 
 
 func _saved() -> Array[String]:
-	return ["mouse_sensitivity", "invert_y", "head_bob", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile"]
+	return ["mouse_sensitivity", "invert_y", "head_bob", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile", "player_name"]

@@ -5,6 +5,7 @@ extends Control
 
 signal again(same: bool)
 signal quit_to_title
+signal to_ranking
 
 const EACH := 0.72 ## seconds one photo gets during the reveal
 const COUNT_UP := 0.48
@@ -41,6 +42,8 @@ var _facts: Label
 var _rows := {}
 var _list: VBoxContainer
 var _first_button: Button
+var _match_button: Button
+var _again: Button ## the same round once more
 
 
 func _ready() -> void:
@@ -193,9 +196,14 @@ func _footer() -> Control:
 	_first_button = UiKit.button("New round", true)
 	_first_button.pressed.connect(func() -> void: again.emit(false))
 	buttons.add_child(_first_button)
+	_match_button = UiKit.button("", true)
+	_match_button.pressed.connect(func() -> void: to_ranking.emit())
+	_match_button.visible = false
+	buttons.add_child(_match_button)
 	var others := UiKit.row(8)
 	buttons.add_child(others)
 	var retry := UiKit.button("Same round", false, 14)
+	_again = retry
 	retry.tooltip_text = "Play again with the same five objectives"
 	retry.pressed.connect(func() -> void: again.emit(true))
 	var home := UiKit.button("Title", false, 14)
@@ -210,6 +218,15 @@ func _footer() -> Control:
 		others.add_child(b)
 	foot.add_child(buttons)
 	return foot
+
+
+## In a match with others the ranking takes the place of a new round. "" is a round alone.
+func match_button(text: String, ready_now: bool) -> void:
+	_first_button.visible = text == ""
+	_again.visible = text == ""
+	_match_button.visible = text != ""
+	_match_button.text = text
+	_match_button.disabled = not ready_now
 
 
 # --- opening --------------------------------------------------------------------------------

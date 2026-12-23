@@ -1,0 +1,296 @@
+class_name LobbyScreen
+extends Control
+## Finding people to play with, and the room before a match: who is here, who is ready.
+
+signal enter(code: String, player_name: String)
+signal ready_pressed(on: bool)
+signal start_pressed
+signal back
+
+const WIDTH := 640.0
+
+var _name: LineEdit
+var _code: LineEdit
+var _error: Label
+var _entry: Control
+var _room: Control
+var _title: Label
+var _letters: Label
+var _mode: Label
+var _status: Label
+var _slots: Array[Dictionary] = []
+var _ready_button: Button
+var _start: Button
+var _buttons: Array[Button] = []
+var _state := {}
+var _me := ""
+var _heard := 0
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.04, 0.05, 0.07, 0.55)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(center)
+	var p := UiKit.panel(UiKit.box(UiKit.PANEL_SOLID, 18, 30, 26))
+	p.custom_minimum_size.x = WIDTH
+	center.add_child(p)
+	var both := UiKit.column(0)
+	p.add_child(both)
+	_entry = _build_entry()
+	_room = _build_room()
+	both.add_child(_entry)
+	both.add_child(_room)
+
+
+func _field(hint: String, longest: int, width: float) -> LineEdit:
+	var f := LineEdit.new()
+	f.placeholder_text = hint
+	f.max_length = longest
+	f.custom_minimum_size = Vector2(width, 48)
+	f.context_menu_enabled = false
+	f.add_theme_font_override("font", UiKit.font(600))
+	f.add_theme_font_size_override("font_size", 18)
+	f.add_theme_color_override("font_placeholder_color", UiKit.MUTED.darkened(0.25))
+	f.add_theme_stylebox_override("normal", UiKit.box(UiKit.INK, 12, 16, 10))
+	f.add_theme_stylebox_override("focus", UiKit.box(Color.TRANSPARENT, 12, 16, 10, UiKit.BLUE, 2))
+	return f
+
+
+func _build_entry() -> Control:
+	var col := UiKit.column(14)
+	col.add_child(UiKit.label("Play online", 28, 720))
+	col.add_child(UiKit.label("Two to eight players, the same park, the same five photographs.", 16, 460, UiKit.MUTED))
+	col.add_child(_gap(4))
+	col.add_child(UiKit.label("Your name", 14, 580, UiKit.MUTED))
+	_name = _field("Photographer", 16, WIDTH)
+	_name.text = Settings.player_name
+	_name.tooltip_text = "Other players in the match see this. Please do not use your full name."
+	_name.text_submitted.connect(func(_t: String) -> void: _go("*"))
+	col.add_child(_name)
+	var two := UiKit.row(12)
+	var quick := UiKit.button("Quick match", true, 18)
+	quick.tooltip_text = "Play with anyone who is waiting right now"
+	quick.pressed.connect(func() -> void: _go("*"))
+	var private := UiKit.button("New private match", false, 18)
+	private.tooltip_text = "You get a code to give to your friends"
+	private.pressed.connect(func() -> void: _go(""))
+	for b: Button in [quick, private]:
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		two.add_child(b)
+	col.add_child(two)
+	var join := UiKit.row(12)
+	_code = _field("Code from a friend", 4, 0)
+	_code.size_flags_horizontal = SIZE_EXPAND_FILL
+	_code.text_changed.connect(func(t: String) -> void:
+		_code.text = t.to_upper()
+		_code.caret_column = t.length())
+	_code.text_submitted.connect(func(_t: String) -> void: _join())
+	join.add_child(_code)
+	var go := UiKit.button("Join", false, 18)
+	go.custom_minimum_size.x = 130
+	go.pressed.connect(_join)
+	join.add_child(go)
+	col.add_child(join)
+	_error = UiKit.label("", 15, 560, UiKit.AMBER)
+	_error.custom_minimum_size.y = 22
+	col.add_child(_error)
+	var leave := UiKit.button("Back", false, 16)
+	leave.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	leave.pressed.connect(func() -> void: back.emit())
+	col.add_child(leave)
+	_buttons = [quick, private, go]
+	return col
+
+
+func _build_room() -> Control:
+	var col := UiKit.column(14)
+	var head := UiKit.row(16)
+	var left := UiKit.column(2)
+	left.size_flags_horizontal = SIZE_EXPAND_FILL
+	_title = UiKit.label("Private match", 26, 720)
+	left.add_child(_title)
+	_mode = UiKit.label("", 15, 480, UiKit.MUTED)
+	left.add_child(_mode)
+	head.add_child(left)
+	_letters = UiKit.label("", 40, 780, UiKit.AMBER)
+	head.add_child(_letters)
+	var copy := UiKit.button("Copy invite", false, 15)
+	copy.size_flags_vertical = SIZE_SHRINK_CENTER
+	copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(invite(_state.get("code", "")))
+		copy.text = "Copied"
+		await get_tree().create_timer(1.6).timeout
+		copy.text = "Copy invite")
+	head.add_child(copy)
+	col.add_child(head)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+	for i in 8:
+		var box := UiKit.panel(UiKit.box(UiKit.INK, 12, 14, 9))
+		box.size_flags_horizontal = SIZE_EXPAND_FILL
+		box.custom_minimum_size.y = 46
+		var r := UiKit.row(11)
+		var dot := UiKit.panel(UiKit.flat(RemotePlayer.COLORS[i], 7))
+		dot.custom_minimum_size = Vector2(14, 14)
+		dot.size_flags_vertical = SIZE_SHRINK_CENTER
+		r.add_child(dot)
+		var who := UiKit.label("", 17, 620)
+		who.size_flags_horizontal = SIZE_EXPAND_FILL
+		who.clip_text = true
+		r.add_child(who)
+		var note := UiKit.label("", 14, 580, UiKit.MUTED)
+		r.add_child(note)
+		box.add_child(r)
+		grid.add_child(box)
+		_slots.append({"box": box, "dot": dot, "name": who, "note": note})
+	col.add_child(grid)
+	_status = UiKit.label("", 16, 560)
+	_status.custom_minimum_size.y = 24
+	col.add_child(_status)
+	var foot := UiKit.row(12)
+	_ready_button = UiKit.button("I am ready", true, 18)
+	_ready_button.size_flags_horizontal = SIZE_EXPAND_FILL
+	_ready_button.pressed.connect(func() -> void: ready_pressed.emit(not _mine().get("ready", false)))
+	foot.add_child(_ready_button)
+	_start = UiKit.button("Start now", false, 16)
+	_start.tooltip_text = "Start without waiting for everybody to be ready"
+	_start.pressed.connect(func() -> void: start_pressed.emit())
+	foot.add_child(_start)
+	var leave := UiKit.button("Leave", false, 16)
+	leave.pressed.connect(func() -> void: back.emit())
+	foot.add_child(leave)
+	col.add_child(foot)
+	return col
+
+
+func _gap(h: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size.y = h
+	return c
+
+
+static func invite(code: String) -> String:
+	var home: Variant = JavaScriptBridge.eval("location.origin + location.pathname") if OS.has_feature("web") else null
+	return "%s?join=%s" % [home if home is String else NetClient.SITE.replace("wss", "https").trim_suffix("api/play"), code]
+
+
+## The code in the page's address, when somebody opened an invite.
+static func invited_to() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var code: Variant = JavaScriptBridge.eval("(new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4)")
+	return code if code is String and code.length() == 4 else ""
+
+
+func _go(code: String) -> void:
+	Settings.player_name = _name.text.strip_edges()
+	Settings.save()
+	_error.add_theme_color_override("font_color", UiKit.MUTED)
+	_error.text = "Looking for the match" if code.length() == 4 else "Connecting"
+	for b in _buttons:
+		b.disabled = true
+	enter.emit(code, _name.text)
+
+
+func _join() -> void:
+	if _code.text.length() == 4:
+		_go(_code.text)
+	else:
+		fail("A code has four letters")
+
+
+func fail(why: String) -> void:
+	_error.add_theme_color_override("font_color", UiKit.AMBER)
+	_error.text = why
+	for b in _buttons:
+		b.disabled = false
+
+
+## With a room: show it. Without: ask where to go.
+func open(room: Dictionary, me: String, code := "") -> void:
+	var fresh := not visible or room.is_empty() != _state.is_empty()
+	visible = true
+	_state = room
+	_me = me
+	_entry.visible = room.is_empty()
+	_room.visible = not room.is_empty()
+	if room.is_empty():
+		fail("")
+		if code != "":
+			_code.text = code
+		if fresh:
+			(_name if _name.text == "" else _buttons[0]).grab_focus.call_deferred()
+		return
+	var c := MatchConfig.named(room.mode)
+	_title.text = "Quick match" if room.open else "Private match"
+	_letters.text = room.code
+	_mode.text = "%s · %s of photography, %s of editing" % [c.title, MatchConfig.clock_text(c.photo_seconds), MatchConfig.clock_text(c.edit_seconds)]
+	for i in 8:
+		var s := _slots[i]
+		var who: Dictionary = {}
+		for p: Dictionary in room.players:
+			if int(p.slot) == i:
+				who = p
+		s.dot.modulate.a = 0.25 if who.is_empty() else 1.0
+		s.box.modulate.a = 0.5 if who.is_empty() else 1.0
+		s.name.text = "Free place" if who.is_empty() else who.name + ("  (you)" if who.id == me else "")
+		s.name.add_theme_color_override("font_color", UiKit.MUTED if who.is_empty() else UiKit.TEXT)
+		var note: Array = ["", UiKit.MUTED]
+		if not who.is_empty():
+			note = ["Coming back", UiKit.AMBER] if not who.on else (["Playing", UiKit.MUTED] if room.phase != "lobby" and who.in else (["Ready", UiKit.GREEN] if who.ready else ["Host", UiKit.MUTED] if who.id == room.host else ["", UiKit.MUTED]))
+		s.note.text = note[0]
+		s.note.add_theme_color_override("font_color", note[1])
+	var here := _here()
+	if here > _heard and not fresh:
+		Sfx.play("select", -6.0)
+	_heard = here
+	var waiting: bool = room.phase != "lobby"
+	var ready_now: bool = _mine().get("ready", false)
+	_ready_button.text = "Wait, not ready" if ready_now else "I am ready"
+	_ready_button.disabled = waiting
+	_start.visible = room.host == me and not waiting
+	_start.disabled = here < 2
+	if fresh:
+		_ready_button.grab_focus.call_deferred()
+
+
+func _here() -> int:
+	return _state.get("players", []).filter(func(p: Dictionary) -> bool: return p.on).size()
+
+
+func _mine() -> Dictionary:
+	for p: Dictionary in _state.get("players", []):
+		if p.id == _me:
+			return p
+	return {}
+
+
+## `now` is the server's clock.
+func tick(now: float) -> void:
+	if _state.is_empty():
+		return
+	var text := ""
+	if _state.phase != "lobby":
+		var c := MatchConfig.named(_state.mode)
+		var left: float = _state.start + c.countdown + c.photo_seconds + c.edit_seconds - now
+		text = "A match is running. You play in the next one, in about %s" % MatchConfig.clock_text(maxf(left, 0.0) + 5.0)
+	elif _here() < 2:
+		text = "Waiting for a second player" if _state.open else "Give your friends the code %s, or send them the invite" % _state.code
+	elif _state.auto > 0.0:
+		text = "Starts in %d, or as soon as everybody is ready" % maxi(ceili(_state.auto - now), 0)
+	else:
+		text = "Starts as soon as everybody is ready"
+	_status.text = text
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("pause"):
+		back.emit()
+		get_viewport().set_input_as_handled()

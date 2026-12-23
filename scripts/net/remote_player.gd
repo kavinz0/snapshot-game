@@ -1,0 +1,93 @@
+class_name RemotePlayer
+extends Node3D
+## Another player in the park. Drawn a quarter of a second in the past, between two positions that
+## are both known, so it moves smoothly however unevenly packets arrive.
+
+enum { RAISED = 1, LOW = 2, AIR = 4 }
+
+const BEHIND := 0.25
+const GUESS := 0.2 ## how long to carry on in a straight line when nothing arrives
+const TAG_LAYER := 1 << 1 ## the photo camera does not draw this layer, so names stay out of photos
+const COLORS := [Color("e8574e"), Color("4a90e2"), Color("f2b33d"), Color("57b86b"), Color("a56fd6"), Color("ef8a3c"), Color("3fbfb4"), Color("e47bb0")]
+
+var slot := 0
+
+var _past: Array[Dictionary] = []
+var _mat := ShaderMaterial.new()
+var _tag: Label3D
+var _stride := 0.0
+var _walk := 0.0
+var _raise := 0.0
+var _low := 0.0
+
+
+func _init(number: int, player_name: String, light_map: Texture2D) -> void:
+	slot = number
+	_mat.shader = load("res://shaders/player.gdshader")
+	_mat.set_shader_parameter("light_map", light_map)
+	_mat.set_shader_parameter("tint", COLORS[slot % COLORS.size()])
+	var m := MeshInstance3D.new()
+	m.mesh = load(EvergreenPark.DIR + "meshes/photographer.res")
+	m.material_override = _mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.extra_cull_margin = 0.6
+	add_child(m)
+	_tag = Label3D.new()
+	_tag.text = player_name
+	_tag.font = UiKit.font(680)
+	_tag.font_size = 40
+	_tag.outline_size = 12
+	_tag.outline_modulate = Color(0.05, 0.06, 0.08, 0.7)
+	_tag.modulate = COLORS[slot % COLORS.size()].lightened(0.45)
+	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_tag.pixel_size = 0.0055
+	_tag.layers = TAG_LAYER
+	_tag.visibility_range_end = 45.0
+	add_child(_tag)
+	visible = false
+
+
+func heard(m: Dictionary) -> void:
+	if not _past.is_empty() and m.time <= _past[-1].time:
+		return # late or repeated
+	_past.append(m)
+	if _past.size() > 24:
+		_past.pop_front()
+
+
+func forget() -> void:
+	_past.clear()
+	visible = false
+
+
+## Where this player was at a moment of the match.
+func at(time: float) -> Dictionary:
+	if _past.is_empty():
+		return {}
+	while _past.size() > 2 and _past[1].time <= time:
+		_past.pop_front()
+	var a := _past[0]
+	if _past.size() == 1 or time <= a.time:
+		return {"at": a.at, "yaw": a.yaw, "pitch": a.pitch, "flags": a.flags, "speed": 0.0}
+	var b := _past[1]
+	var span: float = maxf(b.time - a.time, 0.001)
+	var k: float = minf((time - a.time) / span, 1.0 + GUESS / span)
+	var speed := Vector2(b.at.x - a.at.x, b.at.z - a.at.z).length() / span
+	return {"at": (a.at as Vector3).lerp(b.at, k), "yaw": lerp_angle(a.yaw, b.yaw, minf(k, 1.0)), "pitch": lerpf(a.pitch, b.pitch, minf(k, 1.0)), "flags": b.flags if k > 0.5 else a.flags, "speed": speed if (time - b.time) < GUESS else 0.0}
+
+
+func draw_at(time: float, delta: float) -> void:
+	var p := at(time - BEHIND)
+	visible = not p.is_empty()
+	if not visible:
+		return
+	var ease_by := 1.0 - exp(-delta * 12.0)
+	position = p.at
+	rotation.y = p.yaw
+	_walk = lerpf(_walk, 0.0 if p.flags & AIR else clampf(p.speed / 7.0, 0.0, 1.0), ease_by)
+	_raise = lerpf(_raise, 1.0 if p.flags & RAISED else 0.0, ease_by)
+	_low = lerpf(_low, 1.0 if p.flags & LOW else 0.0, ease_by)
+	_stride = fposmod(_stride + p.speed * delta / 2.6, 1.0)
+	for v: Array in [["stride", _stride], ["walk", _walk], ["raise", _raise], ["low", _low], ["pitch", p.pitch]]:
+		_mat.set_shader_parameter(v[0], v[1])
+	_tag.position.y = 2.05 - _low * 0.46

@@ -9,6 +9,8 @@ signal quit_to_title
 var _heading: Label
 var _round_buttons: Array[Control] = []
 var _resume: Button
+var _restart: Button
+var _leave: Button
 var _graphics_note: Label
 var _controls := ControlsMenu.new()
 
@@ -54,6 +56,10 @@ func _ready() -> void:
 		var b := UiKit.button(spec[0])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func() -> void: (spec[1] as Signal).emit())
+		if spec[1] == restart:
+			_restart = b
+		else:
+			_leave = b
 		line.add_child(b)
 	_round_buttons.append(line)
 	col.add_child(line)
@@ -61,8 +67,11 @@ func _ready() -> void:
 	_controls.closed.connect(func() -> void: change.grab_focus())
 
 
-func open(in_round: bool) -> void:
-	_heading.text = "Paused" if in_round else "Settings"
+## `live`: a match with others goes on behind this menu.
+func open(in_round: bool, live := false) -> void:
+	_heading.text = ("The match goes on" if live else "Paused") if in_round else "Settings"
+	_restart.visible = not live
+	_leave.text = "Leave the match" if live else "Leave to title"
 	_resume.text = "Resume" if in_round else "Done"
 	for b in _round_buttons:
 		b.visible = in_round

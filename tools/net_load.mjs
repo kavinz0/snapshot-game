@@ -10,13 +10,25 @@ const at = (list, q) => (list.length ? Math.round([...list].sort((a, b) => a - b
 const say = (list) => `median ${at(list, 0.5)} ms, 95% under ${at(list, 0.95)} ms, worst ${at(list, 1)} ms`;
 let bytes = 0, closed = 0;
 
-function join(room, name) {
+const tries = [];
+// Like the game: a copy of the server that does not have the room says so, and we knock again.
+async function join(room, name) {
+	const t0 = performance.now();
+	for (let n = 1; n <= 30; n++) {
+		const me = await knock(room, name);
+		if (me) { tries.push(n); me.took = performance.now() - t0; return me; }
+		await new Promise((r) => setTimeout(r, 60 + Math.random() * 120));
+	}
+	failed.push('room');
+	return null;
+}
+
+function knock(room, name) {
 	return new Promise((done) => {
-		const t0 = performance.now();
 		const ws = new WebSocket(url);
 		const me = { ws, slot: -1, room: null, lastPacket: 0 };
 		ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', v: 1, name, room })));
-		ws.on('error', (e) => { failed.push(e.message); done(null); });
+		ws.on('error', (e) => { console.log(e.message); done(null); });
 		ws.on('close', (code) => { if (!me.over) closed++; clearInterval(me.timer); });
 		ws.on('message', (d, binary) => {
 			bytes += d.length;
@@ -25,20 +37,20 @@ function join(room, name) {
 				if (d[0] !== 2) return;
 				if (me.lastPacket) gaps.push(t - me.lastPacket);
 				me.lastPacket = t;
-				for (let i = 5; i < d.length; i += 11) if (d[i] !== me.slot) age.push((((t % 30000) - d.readInt16LE(i + 3)) + 30000) % 30000);
+				for (let i = 5; i < d.length; i += 13) if (d[i] !== me.slot) age.push((((t % 30000) - d.readInt16LE(i + 3)) + 30000) % 30000);
 				return;
 			}
 			const m = JSON.parse(d);
 			if (m.t === 'welcome') me.slot = m.slot;
-			if (m.t === 'no') { failed.push(m.why); done(null); }
+			if (m.t === 'no') { me.over = true; done(null); }
 			if (m.t === 'pong') rtt.push(t - m.c);
-			if (m.t === 'server') { instances.set(m.instance, (instances.get(m.instance) ?? 0) + 1); me.took = t - t0; done(me); }
+			if (m.t === 'server') { instances.set(m.instance, (instances.get(m.instance) ?? 0) + 1); done(me); }
 			if (m.t === 'room') {
 				me.room = m;
 				if (m.phase === 'match' && !me.timer) {
 					let n = 0;
 					me.timer = setInterval(() => {
-						const b = Buffer.alloc(11); b[0] = 1;
+						const b = Buffer.alloc(13); b[0] = 1;
 						b.writeInt16LE(Math.round(Math.sin(n / 30 + me.slot) * 500), 1);
 						b.writeInt16LE(Math.floor(performance.now() % 30000), 3);
 						ws.send(b);
@@ -60,7 +72,7 @@ await Promise.all(Array.from({ length: roomCount }, async (_, r) => {
 	for (const p of all) p.ws.send(JSON.stringify({ t: 'ready', on: true }));
 }));
 console.log(`${everyone.length} of ${players * roomCount} joined, copies of the server: ${[...instances].map(([k, n]) => `${k} (${n})`).join(', ')}${failed.length ? ', failed: ' + failed.join(', ') : ''}`);
-console.log(`joining: ${say(everyone.map((p) => p.took))}`);
+console.log(`joining: ${say(everyone.map((p) => p.took))}; knocks needed: median ${at(tries, 0.5)}, 95% under ${at(tries, 0.95)}, worst ${at(tries, 1)}`);
 await new Promise((r) => setTimeout(r, seconds * 1000));
 console.log(`round trip: ${say(rtt)}`);
 console.log(`a movement arrives after: ${say(age)}`);
