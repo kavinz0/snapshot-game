@@ -4,7 +4,7 @@ Ninety seconds. Five photographs. One park.
 
 **Play it: https://play-snapshot.vercel.app**
 
-SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, made with Godot 4.7. You run through a park at golden hour, find five subjects, and photograph each one before the clock ends. You have ten camera uses. Then you have two minutes to edit all five, and the game scores them. Play alone, or with up to seven others in the same park.
+SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, made with Godot 4.7. Every round has a theme, such as Golden Hour or Between the Trees. You run through a park, find five subjects that fit it, and photograph each one before the clock ends. You have ten camera uses. Then you have two minutes to edit all five, and the game scores them. Play alone, or with up to seven others in the same park.
 
 ![The main menu](documentation/screenshots/main_menu/01-main.jpg)
 
@@ -16,7 +16,7 @@ SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, ma
 
 ## Status
 
-Stages 1 to 4 of 7 and shared objectives work: 90 seconds of photography, 120 seconds of editing, then scores, alone or online for two to eight players, with a main menu, a gallery of your own photos, a daily challenge, six power-ups and contested animals and a way to disrupt rivals. Ranked play, weather and progression do not exist yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
+Stages 1 to 4 of 7 and shared objectives work: 90 seconds of photography, 120 seconds of editing, then scores, alone or online for two to eight players, with themes, a main menu, a gallery of your own photos, a daily challenge, six power-ups and contested animals and a way to disrupt rivals. Ranked play, weather and progression do not exist yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
 
 It has not been tested on a real Chromebook.
 

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.0 (23 December 2026): Themes
+
+Added
+- Every round has a theme: The Quiet Moments, Golden Hour, Between the Trees, Little Discoveries or The Other Side. It decides which objectives can come up
+- A screen before the clock starts, with the theme's picture, its idea, a tip and your five objectives. Alone you decide when to start
+- Alone you choose the theme. Online the server draws one that was not played lately, and the host of a private match can ask for one
+- Five new kinds of objectives: against the light, silhouette, low angle, from above, something close in front. 78 objectives in all
+- The daily challenge has a theme of the day
+- A photo can be drawn again from its recipe of 224 bytes and is the same picture, whatever the graphics setting
+
+Changed
+- In a match the individual objectives are now equal per theme: the ways differ by 15 m at most
+- Old browser tabs are asked to reload before they join a match
+
+Fixed
+- Flowers and water lilies did not count for somebody standing in the middle of them
+- Quick match in a browser could say "The match server cannot be reached" when nobody else was waiting, and an old tab could miss the request to reload
+- The server refused every online photo taken with more than 5x zoom
+- Photos showed less grass and fewer leaves at the lower graphics settings
+
 ## 0.7.0 (23 December 2026): Startup, main menu and loading
 
 Added

@@ -21,5 +21,6 @@ Frames in `08-final` come from the browser build, the others from the desktop bu
 | startup | Loading, and the change to the menu (0.7.0) | All of it | On a fast computer it is there for less than a second |
 | main_menu | Every page of the menu, the gallery empty and with photos, a small wide screen (0.7.0) | All of it | The four gallery photos were taken by a script |
 | loading | The park loading for real, from the start to the first moment of the round, and the message when a map file is missing (0.7.0) | All of it | Saving the pictures slowed the loading down. There is no other map yet, so no picture of one |
+| themes | Choosing a theme, the screen before the clock for all five themes, online with the seconds, the lobby with the host's choice, a round and its results, and the page for development (0.8.0) | All of it | The rounds were played by scripts, so the results are poor. Life in Motion has no picture, because nothing in the park moves fast enough |
 
 Compared with the target pictures: [picture 13](../DESIGN.md#compared-with-target-picture-13), [picture 14](../DESIGN.md#compared-with-target-picture-14). There is no target picture for the results. The target pictures are other people's work, so they are not in this repository.

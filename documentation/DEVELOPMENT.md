@@ -6,7 +6,7 @@ Needs Godot 4.7.2 at `/Applications/Godot.app`, or set `GODOT` to its path. Pyth
 
 | Command | What it does |
 | --- | --- |
-| `tools/test.sh` | All tests at once, about 30 seconds on an idle computer. Add `headless` on a computer with no screen; that skips the shader and full-round tests |
+| `tools/test.sh` | All tests, six parts at a time, one to two minutes. `JOBS=3` for a busy computer. Add `headless` on a computer with no screen; that skips the shader and full-round tests |
 | `tools/bake.sh` | Rebuilds the park, about 12 seconds |
 | `tools/export_web.sh` | Builds the browser version into `build/web` |
 | `tools/publish_web.sh` | Packs that build and publishes it, see below |
@@ -15,20 +15,24 @@ Needs Godot 4.7.2 at `/Applications/Godot.app`, or set `GODOT` to its path. Pyth
 | `npm test --prefix web` | Tests of the match server |
 | `tools/perf.sh quality` | Repeatable stress run (`performance`, `balanced`, `quality`) |
 | `tools/shots.sh out 1366x768 vista camera` | Real screenshots; names are the `shot_` functions in `scripts/dev/screenshot_driver.gd`. Set `AT=x,y` to run several side by side |
-| `tools/shots_online.sh out` | Photographs a real five-player match, about two minutes |
+| `tools/shots_online.sh out` | Photographs a real five-player match, about four and a half minutes |
+| `node tools/redraw_test.mjs` | Draws eleven photos from their recipes in the game and in two browsers and compares them |
+| `tools/shots.sh assets/themes 960x540 theme_pictures` | Takes the pictures of the themes again |
+| `tools/gd.sh 600 res://scenes/dev/themes.tscn` | Every theme and everything known about it |
 | `tools/gd.sh 30 <args>` | Runs Godot with a time limit and stops at the first script error |
 | `python3 tools/make_audio.py` | Regenerates the sound effects |
 
-In the game, press the key left of 1 (or F3) for the performance overlay. In a browser, add `?perf` or `?perf=performance` to the address to run the stress test; the result is printed to the console.
+In the game, press the key left of 1 (or F3) for the performance overlay. In a browser, add `?perf` or `?perf=performance` to the address to run the stress test; the result is printed to the console. `?redraw` draws the eleven photos on that computer and says whether they are the same.
 
 ## Tests
 
-- `tests/run_tests.gd`: framing, focus, objectives, camera uses, clock, objective fairness over many seeds, wildlife.
+- `tests/run_tests.gd` (`-- only=flowers` runs the tests with that word in their name): framing, focus, objectives, camera uses, clock, objective fairness over many seeds, wildlife.
 - `tests/play_test.gd`: a bot that uses the real controller. It walks the dock, bridge, gazebo and lookout, vaults, slides, climbs out of the lake, tries to leave the park, and plays ten full rounds. With `-- loop` it plays the whole 3:30: photography, editing, submit at zero, results. With `-- extras` it collects and uses every power-up.
 - `tests/edit_test.gd`: sends real key and mouse events to the editing and results screens, presses every button, and checks that nothing overlaps, is cut off or leaves the screen at six window sizes, with the longest texts the game can produce.
 - `tests/menu_test.gd`: startup, every page of the menu with keys and controller, loading with a frame after every step, a missing map file, the album and the daily challenge.
 - `tests/net_test.gd`: one player of an online match, started five times by `tools/net_test.mjs`. It compares objectives, animals, phase times, positions and rankings between them.
 - `web/match/room.test.mjs`: the match server's rules, including attempts to cheat it.
+- `tests/redraw_test.gd`: a photo drawn again from its recipe is the same picture, whatever the graphics profile and wherever the player stands.
 - `tests/shader_test.gd`: reads back pixels. An untouched photo must stay identical, and every slider must do what its name says. The scoring's own maths must see the same picture as the shader.
 - `tests/score_test.gd`: `-- rules` checks the scoring on 27 real photos from the park. `-- attack 0 1` tries to cheat on 14 good photos: every slider at each end, all sliders at once, and 160 random edits each.
 
@@ -57,6 +61,8 @@ The website is the Vercel project `snapshot-game`, connected to this repository.
 3. Commit `web/site.json`, merge to `main` and push. Vercel needs about a minute.
 
 Building the game itself needs Godot, which Vercel does not have, so the tested build is stored instead of being made there.
+
+To add a theme, give it an entry in `data/themes.json` with enough objectives for eight equal sets (today 18 to 22) and a picture, then run `tools/test.sh`. It checks that eight equal sets can be drawn and that every objective can be photographed. Change `PROTOCOL` in `scripts/net/net_client.gd` and `web/match/hub.mjs` when messages change, so that old tabs reload.
 
 To change match times or difficulty, edit `data/match_modes.json`. Game and server both read it, so publish both together.
 

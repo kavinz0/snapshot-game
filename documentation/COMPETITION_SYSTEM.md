@@ -1,6 +1,6 @@
 # Themed competition: audit and proposal
 
-23 December 2026, version 0.6.0. **Nothing in here is built. It waits for the owner's review.** The brief asks for this report before any code.
+Written on 23 December 2026 for version 0.6.0. **Steps 1 and 2 are built (0.8.0). Steps 3 to 7 wait for the owner's decisions.** Parts A to F describe the game before step 1.
 
 ## The five findings that matter
 
@@ -58,7 +58,7 @@ The lightest setup that meets the brief:
 | Without the game, for example on a web page | Not possible | Possible |
 | After the park changes | The old photo changes too | Stays |
 
-The last point is solved by a park version in every recipe: when the park changes, open rounds finish first and their best photos are saved as pictures by us. Not proven yet: moving water and leaves will differ slightly between two devices. This gets tested before anything else.
+The last point is solved by a park version in every recipe: when the park changes, open rounds finish first and their best photos are saved as pictures by us. Moving water and leaves were the open question. [Step 1](#step-1-one-photo-on-two-graphics-systems) answered it.
 
 **Anonymity.** Judges receive a comparison number and two recipes, nothing else. Names live in a separate table that the judging part never reads. A recipe has no name in it, but it does have the time and place. A player who saw a rival stand there could guess, so nobody judges photos from their own match.
 
@@ -103,10 +103,10 @@ So: under 8 comparisons "not enough votes yet" and no number, from 8 provisional
 
 ## G. Order of work
 
-| Step | Content | Size |
+| Step | Content | Size and state |
 | --- | --- | --- |
-| 1 | Draw one photo on two devices from its recipe and compare | Small. Decides D |
-| 2 | Themes for Evergreen Park, new checks, theme screen before the match | Medium. Needs no database |
+| 1 | Draw one photo on two devices from its recipe and compare | **Done.** It works, so recipes are stored and not pictures |
+| 2 | Themes for Evergreen Park, new checks, theme screen before the match | **Done** in 0.8.0. Five of the six themes can be played |
 | 3 | Database, entries, one entry per player and match | Medium |
 | 4 | Judging: handing out, voting, anonymity tests | Large |
 | 5 | Ranking, results with their state, gallery | Medium |
@@ -114,6 +114,23 @@ So: under 8 comparisons "not enough votes yet" and no number, from 8 provisional
 | 7 | A second map | Large, apart from the rest |
 
 Step 2 is useful by itself.
+
+### Step 1: one photo on two graphics systems
+
+Eleven real photos, among them flash, strong zoom, blur, animals and heavy edits, were drawn again from their recipes and compared with the first picture. The limits were set before measuring: 2 of 255 on average for the whole picture, 8 for the worst of 576 small parts, one point of the score.
+
+| Drawn by | Average difference | Worst part | Pixels a person could see | Same points |
+| --- | --- | --- | --- | --- |
+| Chrome, on the Mac's graphics chip | 0.08 to 0.56 | 1.0 | 0.01% at most | 11 of 11 |
+| Chrome, drawn by the processor alone | 0.36 to 0.89, once 2.17 | 1.3 | 0.56% at most, once 3.22% | 11 of 11 |
+
+The one exception is the photo with the strongest film grain, 2.17 instead of 2. Grain is noise by nature, and its points are the same.
+
+**What this does not show:** both ran on one Mac. No second physical device was tested, and no Chromebook. Opening https://play-snapshot.vercel.app/?redraw on one repeats the test there and shows the answer on the page.
+
+Four things had to change first, because they made a photo depend on more than its recipe: grass and leaves followed the graphics setting, leaves and water ran on their own clock, the sky moved with the player, and the animals had walked on before the picture was drawn.
+
+A recipe is 224 bytes. A compressed picture of the same photo needs 50,000 or more.
 
 ## H. Risks for speed
 
@@ -137,11 +154,11 @@ The hardest part is not code. **Without enough players there are not enough vote
 | The gallery shows the photographer, the anonymity rules forbid it | Nameless. A name only when its owner switches it on |
 | 40 technical points against today's 100 | Each in its own mode (F) |
 | "Same objectives" in ranked play against three own ones | Equally hard sets, as today |
-| Upload and compress pictures, against recipes | Recipes, if step 1 succeeds |
+| Upload and compress pictures, against recipes | Recipes. Step 1 succeeded |
 
 ## Decisions for the owner
 
 1. **One photo per player and match for judging, chosen by the player?** Recommended: yes.
 2. **Which database, and whose account?** Recommended: Supabase or Neon on a free plan. Nothing gets created before a yes.
 3. **Who is the game for?** If children under 13 play, rules on children's data apply. No accounts and no uploaded pictures keep this small, but do not replace advice from somebody who knows the law.
-4. **Start with step 1 and 2?** Neither needs a database or an account.
+4. Start with step 1 and 2? **Yes, done.**

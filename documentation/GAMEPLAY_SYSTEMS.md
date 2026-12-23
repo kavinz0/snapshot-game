@@ -1,13 +1,45 @@
 # Gameplay systems
 
-How a match works beyond walking and photographing. Numbers are in `data/match_modes.json`, objectives in `data/objectives.json`. Both are read by the game and by the match server.
+How a match works beyond walking and photographing. Numbers are in `data/match_modes.json`, objectives in `data/objectives.json`, themes in `data/themes.json`. All are read by the game and by the match server.
+
+## Themes
+
+Every round has a theme. It decides which objectives can come up, and it is shown with its idea, a tip and your five objectives before the clock starts: as long as you like alone, eight seconds in an online match.
+
+| Theme | Played in | Asks for |
+| --- | --- | --- |
+| The Quiet Moments | Casual | Reflections, resting animals, two animals together |
+| Golden Hour | Casual, later ranked | Against the light, silhouettes, reflections |
+| Between the Trees | Casual, later ranked | Something close in front |
+| Little Discoveries | Casual, later ranked | Close-ups |
+| The Other Side | Casual, later ranked | Low angles, from above, reflections |
+| Life in Motion | Not yet | Birds or running animals. The park has neither |
+
+- **Alone** you choose: three suggestions, "Show others", or "Surprise me". "Same again" keeps the theme, "New round" draws another.
+- **Online** the server draws it. In a private match the host can ask for one. In ranked play nobody will be able to.
+- **Variety:** the last three themes come up again only at 10, 25 and 50 percent of their usual chance. Online this counts for the room and for everybody in it.
+- **The daily challenge** has the theme of the day, the same for everybody.
+
+The five checks that came with the themes are geometry, like all others:
+
+| Check | A photo counts when |
+| --- | --- |
+| Against the light | The sun is within 40° behind the subject and the flash is off |
+| Silhouette | The same, and only sky is behind its upper part |
+| Low angle | You look up at it by at least 6° |
+| From above | You look down on it by at least 20° |
+| Something close in front | A trunk, a rock, flowers or an animal of another kind stands in the picture in the nearer 60% of the way, 10 m at most |
+
+Whoever stands in a flower bed cannot fit all of it into the picture. There only the part in front of the lens has to be shown.
+
+`tools/gd.sh 600 res://scenes/dev/themes.tscn` shows every theme with everything known about it.
 
 ## Objectives in a match
 
 Everybody has two shared objectives and three of their own.
 
 - **Shared:** one animal and one landmark. The server draws them, so they are the same for all.
-- **Only yours:** different from player to player, equally hard in total, with ways through the park of about the same length. At most three players get the same one.
+- **Only yours:** different from player to player, equally hard in total, with ways through the park of about the same length. At most three players get the same one, four where a theme has few.
 - Every device works out all eight sets from the match's seed, so nothing has to be sent.
 - A solo round has five ordinary objectives, as before.
 

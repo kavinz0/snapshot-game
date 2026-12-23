@@ -30,6 +30,8 @@ Typeface: Inter, one variable font file cut down to 122 KB.
 
 - Menu, startup and loading share one mark, wide capitals and white on near-black. Blue stays for the game itself.
 - In the menu exactly one entry is bright: the one that Enter would open. Moving the mouse moves it.
+- A theme is a picture, a name, one sentence and one tip. The picture is a real photo from the park, never a drawing.
+- The first screen of a round belongs to the theme. Alone the player starts the clock, online the seconds are shown.
 - A bar only moves for work that is done. A number that cannot be verified, such as players online, is not shown.
 - Online screens use the same panels. A player's colour is a dot beside the name, never the name alone.
 - The viewfinder shows exactly what the photo will show. Other players, names and power-ups disappear from it, except when aiming at a player, which has its own amber frame.

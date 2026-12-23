@@ -4,6 +4,26 @@ Target: 60 frames per second on a low-end Chromebook.
 
 **This target is not proven. SNAPSHOT has never run on a Chromebook.** Every number here comes from an Apple M2 Mac, which is many times faster. The numbers are good for comparing two builds, and for nothing else.
 
+## Version 0.8.0, 23 December 2026
+
+Browser builds one after the other on the same Mac: the live website (0.7.0) and the new build. Chrome without a window, on the M2's graphics chip, 1366 × 768, `?perf=performance`, eight players, limited to 60 FPS. Two runs of 0.7.0, three of 0.8.0.
+
+| | 0.7.0 | 0.8.0 |
+| --- | --- | --- |
+| Park, average | 60.0 FPS (screen limit) | 60.0 FPS (screen limit) |
+| Park, slowest 1% | 54.9 and 56.2 FPS | 56.4 to 56.8 FPS |
+| Peak draw calls | 300 | 299 |
+| Peak triangles | 176,492 | 176,516 |
+| First photo, worst frame | 28.9 and 30.5 ms | 27.8, 29.0 and 40.7 ms |
+| Later photos, worst frame | 21.4 ms | 26.2 ms |
+| Editing, sliders, worst frame | 17.5 ms | 17.7 ms |
+| Editing, switching, worst frame | 19.7 ms | 21.9 ms |
+| Results, counting up, worst frame | 49.4 ms | 45.7 ms |
+
+Editing and results are from the first run of each. The differences are ordinary spread, neither a gain nor a loss.
+
+First visit 16.9 MB instead of 16.5, mostly the five pictures of the themes.
+
 ## Version 0.7.0, 23 December 2026
 
 Desktop build, `tools/perf.sh performance`, 1366 × 768, eight players: 209 FPS, slowest 1% 72 FPS, 331 draw calls, 179,100 triangles, 76 MB. The menu picture leaves the memory when a round starts. The menu itself draws no 3D.

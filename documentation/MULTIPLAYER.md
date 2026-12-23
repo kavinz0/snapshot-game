@@ -15,11 +15,11 @@ Two to eight players run through the same park at the same time, share two objec
 | Others | `scripts/net/remote_player.gd` | Draws one other player, one draw call each |
 | Screens | `scripts/ui/lobby_screen.gd`, `match_board.gd` | Lobby and ranking |
 
-The server is plain JavaScript and never loads the game. It reads the same `data/match_modes.json`, so timing has one source.
+The server is plain JavaScript and never loads the game. It reads the same `data/match_modes.json` and `data/themes.json`, so timing and themes have one source.
 
 ## Timing
 
-Every match is 3 s of countdown, 90 s of photography and 120 s of editing. The server picks one start time and sends it to everybody. Each game then works out every phase from its copy of the server's clock, so nothing drifts and no phase can be repeated or skipped:
+Every match is 8 s with the theme, 3 s of countdown, 90 s of photography and 120 s of editing. The server picks one start time and sends it to everybody. Each game then works out every phase from its copy of the server's clock, so nothing drifts and no phase can be repeated or skipped:
 
 - The client asks for the time five times when it joins and every 3 s after that. It trusts the quickest answer.
 - Phases only move forward. A browser tab that was asleep jumps to the right moment when it wakes.
@@ -27,11 +27,12 @@ Every match is 3 s of countdown, 90 s of photography and 120 s of editing. The s
 
 ## A match
 
-1. **Lobby.** Quick match, a new private match, or a friend's four-letter code. An invite link carries the code. It starts when everybody is ready, when the host presses Start now, or in a quick match after 20 s.
-2. **Photography.** Ten positions a second, 13 bytes each. Others are drawn a quarter of a second in the past, between two known positions, so uneven arrival does not show.
-3. **Each photo** sends its time, position, direction, zoom and focus, and a 128 × 72 copy. The server checks the time, the number of uses, the pace and the distance from the last known position.
-4. **Editing.** Edits are short lists of numbers, saved on the server every 2 s. Small copies of the photos go out now, when nobody is running.
-5. **Points.** When everybody is done, all games get all photos and edits, put the animals back to the moment of each photo and count everybody's points with the same rules as a solo round. The server takes the result that most of them agree on.
+1. **Lobby.** Quick match, a new private match, or a friend's four-letter code. An invite link carries the code. It starts when everybody is ready, when the host presses Start now, or in a quick match after 20 s. The host of a private match can ask for a theme.
+2. **Theme.** The server draws it when the match starts: not one the room or its players had lately, unless the host asked for one. Everybody sees it with their objectives for eight seconds.
+3. **Photography.** Ten positions a second, 13 bytes each. Others are drawn a quarter of a second in the past, between two known positions, so uneven arrival does not show.
+4. **Each photo** sends its time, position, direction, zoom and focus, and a 128 × 72 copy. The server checks the time, the number of uses, the pace and the distance from the last known position.
+5. **Editing.** Edits are short lists of numbers, saved on the server every 2 s. Small copies of the photos go out now, when nobody is running.
+6. **Points.** When everybody is done, all games get all photos and edits, put the animals back to the moment of each photo and count everybody's points with the same rules as a solo round. The server takes the result that most of them agree on.
 
 ## Late, dropped and gone
 
@@ -50,6 +51,9 @@ Rules and numbers: [GAMEPLAY_SYSTEMS.md](GAMEPLAY_SYSTEMS.md). The messages:
 
 | Message | From | Says |
 | --- | --- | --- |
+| `hello` with `recent` | player | The last three themes, so that the room can avoid them |
+| `theme` | host of a private match | The theme everybody should play, or none |
+| `room` with `theme`, `wish` | server, to all | What is played, and what the host asked for |
 | `shot` with `on` | player | This photo claims a contested animal |
 | `taken` | server, to all | Who got it, and until when it is out of reach |
 | `lost` | server | Somebody was faster. The camera use is back |

@@ -39,12 +39,14 @@ tools/bake  ->  assets/parks/evergreen/*.res  ->  EvergreenPark  ->  the running
 | Timing | `data/match_modes.json`, `match/match_config.gd` | The only place for match times, tiers and difficulty |
 | Clock | `match/match_director.gd` | Phases end at a time, not after a number of frames. Online it follows the server's clock |
 | Contested animals | `match/contest.gd`, `ui/subject_marks.gd` | What is out of reach until when; ring and dial |
+| Themes | `data/themes.json`, `match/match_theme.gd` | What a theme is called, says and allows; which one comes next |
 | Round | `match/photo_round.gd`, `round_rules.gd` | Camera uses, which photo fills which objective |
 | Player | `player/player_controller.gd` | Run, slide, vault, climb out of water |
 | Camera | `photography/handheld_camera.gd` | Raise, zoom, focus, flash, grid |
 | Seeing | `photography/framing.gd`, `subject_finder.gd` | What is in the photo, how big, how sharp, hidden or not |
 | Objectives | `photography/objective.gd`, `objective_generator.gd` | Whether a photo counts; picks five fair ones, or eight equal sets for a match |
 | Photos | `photography/photo_capture.gd` | Draws one 960 × 540 frame when the shutter fires |
+| Recipes | `photography/photo_recipe.gd`, `Main.redraw()` | Everything needed to draw a photo again: 224 bytes |
 | Power-ups | `powerups/power_ups.gd` | Where they lie, what is carried, what each changes |
 | Online | `scripts/net/`, `web/match/` | See [MULTIPLAYER.md](MULTIPLAYER.md) |
 | Animals | `scripts/wildlife/` | Position is a formula of the match clock |
@@ -98,7 +100,7 @@ small copy (128 x 72) + PhotoEdit  ->  PhotoReader  ->  PhotoScore  ->  RoundSco
 ## Decisions that later stages rely on
 
 - **Whether a photo meets its objective is judged by geometry, not by looking at pixels.** The same position, zoom and clock always give the same answer. Every other device repeats the check, even while its park is switched off.
-- **Photos are the same on every device.** They are always drawn at 960 × 540 with the same blur, whatever the graphics setting.
+- **Photos are the same on every device.** They are always drawn at 960 × 540 with the same blur and the same leaves and grass, whatever the graphics setting. Leaves, water, sky and animals follow the clock in the recipe, so a photo can be drawn again anywhere, later. Measured in [COMPETITION_SYSTEM.md](COMPETITION_SYSTEM.md#step-1-one-photo-on-two-graphics-systems).
 - **Animals need no network traffic.** Every player works out the same position from the same clock.
 - **Subjects have a photo range** (`PhotoSubject.photo_range()`: 8 m plus 2.5 × size). Before this rule, a test bot finished whole rounds from the start line using zoom.
 - **The server decides who got an animal, the browsers check whether the photo shows it.** The server knows times and distances but never draws the park.
