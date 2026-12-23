@@ -30,6 +30,9 @@ func _ready() -> void:
 		await _workshop()
 		await _rebinding()
 		await _cost()
+		await _preview()
+		await _results_controls()
+		_standing()
 	if args.is_empty() or args[0] == "layout":
 		await _layout()
 	print("[edit] %d failed" % _failed)
@@ -50,6 +53,7 @@ func _photos(missing: Array = []) -> Array[Photo]:
 		p.image = Image.create(960, 540, false, Image.FORMAT_RGB8)
 		p.image.fill(Color.from_hsv(i / 5.0, 0.5, 0.6))
 		p.image.generate_mipmaps()
+		p.small = PhotoReader.shrink(p.image)
 		p.texture = ImageTexture.create_from_image(p.image)
 		out.append(p)
 	return out
@@ -503,9 +507,11 @@ func _layout() -> void:
 					ed.close()
 					ed.open_workshop(_photos())
 			await _frames(3)
+			ed._rating._tip.text = "The edit goes further than the photo needs"
+			ed._rating.reset_size()
 			var wrong := _audit(size)
 			check(wrong.is_empty(), "%dx%d %s%s" % [size.x, size.y, state, "" if wrong.is_empty() else ": " + "; ".join(wrong)])
-		await _review(size, longest, "The Standing Stones")
+		await _results(size, longest)
 
 
 func _audit(size: Vector2i) -> PackedStringArray:
@@ -517,8 +523,8 @@ func _audit(size: Vector2i) -> PackedStringArray:
 			for j in i:
 				if parts[i].is_visible_in_tree() and parts[j].is_visible_in_tree() and (parts[i] as Control).get_global_rect().grow(-1.0).intersects((parts[j] as Control).get_global_rect().grow(-1.0)):
 					out.append("%s overlaps %s" % [_label_of(parts[i]), _label_of(parts[j])])
-	for tool: Control in [ed._undo.get_parent(), ed._pair, ed._toast]:
-		for other: Control in [ed._undo.get_parent(), ed._pair, ed._toast, ed._zoom_note]:
+	for tool: Control in [ed._undo.get_parent(), ed._pair, ed._toast, ed._rating]:
+		for other: Control in [ed._undo.get_parent(), ed._pair, ed._toast, ed._zoom_note, ed._rating]:
 			if tool != other and tool.is_visible_in_tree() and other.is_visible_in_tree() and tool.modulate.a > 0.0 and other.modulate.a > 0.0 and tool.get_global_rect().intersects(other.get_global_rect()):
 				out.append("%s overlaps %s" % [_label_of(tool), _label_of(other)])
 	if size == Vector2i(1534, 720) and absf(ed.stage.size.x / ed.stage.size.y - PhotoEdit.SOURCE_ASPECT) > 0.02:
@@ -559,34 +565,151 @@ func _hanging(stage: EditStage, pair: Control) -> PackedStringArray:
 	return PackedStringArray(["the switch hangs over the top of the photo"] if pair.is_visible_in_tree() and top > pair.position.y and top < pair.position.y + pair.size.y else [])
 
 
-## The review with the most text it can ever hold: a missed objective, every slider moved, cropped.
-func _review(size: Vector2i, title: String, subject: String) -> void:
-	await _open(size)
-	ed.queue_free()
-	var sheet := ContactSheet.new()
-	view.add_child(sheet)
+## The results with the most text they can hold: every objective missed, every slider moved, cropped.
+func _results(size: Vector2i, title: String) -> void:
+	var screen := await _open_results(size, _worst_round(title), 29.9)
+	var wrong := PackedStringArray()
+	for state in ["reveal", "ends", "composition", "lighting", "missing"]:
+		match state:
+			"reveal":
+				screen._time = ResultsScreen.EACH * 2.4
+				screen._show_time()
+			"ends": screen.finish()
+			"missing": screen.select(4)
+			_: screen._open_category(state)
+		await _frames(2)
+		var found := _fit_problems(screen, size)
+		found.append_array(_hanging(screen._big, screen._pair))
+		for f in found:
+			wrong.append("%s: %s" % [state, f])
+	if size.x < 1600 and screen._big.size.x > screen._big.size.y * PhotoEdit.SOURCE_ASPECT + 6.0:
+		wrong.append("the photo does not fill its space: %s" % screen._big.size)
+	check(wrong.is_empty(), "%dx%d results%s" % [size.x, size.y, "" if wrong.is_empty() else ": " + "; ".join(wrong)])
+
+
+func _worst_round(title: String) -> PhotoRound:
 	var r := PhotoRound.new()
 	r.objectives = _objectives(title)
-	r.photos = _photos()
+	r.photos = _photos([4])
+	r.photos.pop_back()
 	for p in r.photos:
 		p.objective = -1
 		p.pose = Framing.Pose.new()
 		p.pose.zoom = 5.0
 		p.pose.flash = true
 		p.taken_at = 29.9
-		p.sightings = [{"kind": "x", "label": subject, "sharp": 0.5, "span": 0.3}]
+		p.subject = {"kind": "x", "label": "The Standing Stones", "sharp": 0.5, "clear": 1.0, "issue": "", "rect": Rect2(-0.4, -0.4, 0.8, 0.8)}
+		p.sightings = [p.subject] as Array[Dictionary]
 		for id: String in PhotoEdit.ADJUSTMENTS:
 			p.edit.adjust(id, PhotoEdit.ADJUSTMENTS[id].max)
 		p.edit.set_aspect(1.0)
-	var sent := EditSession.new(r.selection())
-	sent.submit(29.9)
-	sheet.open(r, sent)
-	await _frames(3)
-	var wrong := _fit_problems(sheet, size)
-	if size.x < 1600 and sheet._big.size.x > sheet._big.size.y * PhotoEdit.SOURCE_ASPECT + 6.0:
-		wrong.append("the photo does not fill its space: %s" % sheet._big.size)
-	wrong.append_array(_hanging(sheet._big, sheet._pair))
-	check(wrong.is_empty(), "%dx%d review%s" % [size.x, size.y, "" if wrong.is_empty() else ": " + "; ".join(wrong)])
+	return r
+
+
+func _open_results(size: Vector2i, r: PhotoRound, left: float) -> ResultsScreen:
+	await _open(size)
+	ed.queue_free()
+	var screen := ResultsScreen.new()
+	view.add_child(screen)
+	screen.open(r, RoundScore.of(r.selection(), r.objectives, left), left, 9999.0, "New best, 480 more than before")
+	await _frames(1)
+	return screen
+
+
+## The stars in the editor: they follow the edit, keep up with a moving slider, and agree with the
+## real score on a photo that nothing else has touched.
+func _preview() -> void:
+	await _open()
+	var sample: Dictionary = SamplePhotos.load_all()[1]
+	var photo: Photo = sample.photo
+	photo.texture = ed.session.photos[0].texture
+	ed.session.photos[0] = photo
+	ed._objectives[0] = sample.objective
+	ed._refresh()
+	var settle := func() -> int:
+		var n := 0
+		while ed._rating.busy() and n < 600:
+			await get_tree().process_frame
+			n += 1
+		return n
+	var took: int = await settle.call()
+	check(ed._rating.visible and took < 60 and absf(ed._rating._stars.value - PhotoScore.stars(SamplePhotos.score(sample).before_half)) <= 0.5, "the preview gives %.1f stars after %d frames: %s" % [ed._rating._stars.value, took, ed._rating._tip.text])
+	var plain := ed._rating._stars.value
+	for i in 30: # a drag: a new value every frame
+		ed.session.adjust("exposure", i * 0.02)
+		await get_tree().process_frame
+	await settle.call()
+	check(ed._rating._stars.value > plain and is_equal_approx(ed._rating._edit.value("exposure"), 0.6), "brighter is better here: %.1f stars" % ed._rating._stars.value)
+	var lit := ed._rating._stars.value
+	ed.session.adjust("tint", 100)
+	await settle.call()
+	check(ed._rating._stars.value < lit and "pink" in ed._rating._tip.text, "too much of something is named: " + ed._rating._tip.text)
+	ed.session.submit(1.0)
+	ed._refresh()
+	check(not ed._rating.visible, "it leaves when the photos are locked")
+
+
+## Counting up, skipping it, and looking around afterwards.
+func _results_controls() -> void:
+	var r := _worst_round("Photograph the gazebo")
+	for i in 3: # three met, one missed, one without a photo
+		r.photos[i].objective = i
+		r.objectives[i].photo = r.photos[i]
+		r.photos[i].edit = PhotoEdit.new()
+	var screen := await _open_results(Vector2i(1366, 768), r, 12.0)
+	var pressed := [0]
+	screen.again.connect(func(_same: bool) -> void: pressed[0] += 1)
+	var rising := true
+	var last := 0
+	for i in 43:
+		screen._time = i * 0.1
+		screen._show_time()
+		var shown := int(screen._total.text)
+		rising = rising and shown >= last and shown <= screen.score.total
+		last = shown
+	check(rising and last == screen.score.total and screen.revealing(), "the total only ever counts up, and ends at %d" % screen.score.total)
+	screen._time = 1.0
+	await key(KEY_ENTER)
+	check(not screen.revealing() and pressed[0] == 0, "Enter skips the counting and does not start a round")
+	var sum := 0
+	for n in screen._numbers:
+		sum += int(n.text)
+	check(sum == screen.score.photo_points and int(screen._total.text) == sum + screen.score.bonus and screen.score.bonus == 6, "five photo scores and the time bonus add up on screen: %d + %d" % [sum, screen.score.bonus])
+	check(screen._selected == screen.score.best and screen._best[screen.score.best].visible and screen._best.filter(func(t: Control) -> bool: return t.visible).size() == 1, "the best photo is marked and open")
+	var row: CategoryRow = screen._rows.lighting
+	await click(row)
+	check(row._lines.visible and row._lines.get_child_count() == 5 and not screen._rows.color._lines.visible, "a category opens and lists its five lines")
+	await click(row)
+	check(not row._lines.visible and row._reason.visible, "and closes again")
+	await key(KEY_4)
+	check(screen._selected == 3 and "count as" in screen._status.text and int(screen._points.text) <= screen.score.scores[3].total, "a missed objective says that it counts half: " + screen._status.text)
+	await key(KEY_5)
+	check(not screen._list.visible and screen._points.text == "0", "an objective without a photo shows no points")
+	await key(KEY_1)
+	await key(KEY_SPACE)
+	check(screen._pair.original and pressed[0] == 0, "Space compares before and after")
+	Settings.reduced_effects = true
+	screen.open(r, screen.score, 0.0, 10.0, "")
+	check(not screen.revealing() and screen._total.text == str(screen.score.total), "reduced effects show the result at once")
+	Settings.reduced_effects = false
+	await click(screen._first_button)
+	check(pressed[0] == 1, "New round starts a round")
+
+
+func _standing() -> void:
+	Settings.use_scratch()
+	var said := []
+	for t in [300, 350, 320, 350, 100]:
+		said.append(Settings.record_round(t))
+	check(said == ["Your first result", "New best, 50 more than before", "2nd best of your 3 rounds", "2nd best of your 4 rounds", "5th best of your 5 rounds"], "own rounds are ranked: %s" % [said])
+	for i in 10:
+		Settings.record_round(200 + i)
+	check(Settings.best_rounds.size() == 10 and Settings.record_round(1) == "Your best is 350", "only the ten best are kept")
+	var kept := Settings.best_rounds.duplicate()
+	Settings.best_rounds.clear()
+	Settings._load()
+	check(Settings.best_rounds == kept and Settings.rounds_played == 16, "they are still there after a restart")
+	Settings.use_scratch()
 
 
 func _has_tooltip(c: Control) -> bool:

@@ -13,6 +13,7 @@ const CATEGORIES := [
 	["creative", "Creative editing", 10],
 	["objective", "Objective", 10],
 ]
+const STARS := [20.0, 30.0, 40.0, 50.0, 58.0, 66.0, 74.0, 82.0, 89.0, 95.0] ## what each half star takes
 ## How far a slider goes before it starts to look overdone, on its own -1..1 scale (exposure in
 ## stops). Costs nothing up to here, then more and more. Small moves are free, but they add up: a
 ## photo that needs every slider was not a good photo.
@@ -35,24 +36,28 @@ var _loudest := ""
 
 ## `now` reads the finished picture, `was` the same photo before any edit. `apart` is how far the
 ## colours of this edit are from the rest of the set, see RoundScore.
-static func judge(photo: Photo, objective: Objective, now: PhotoReader, was: PhotoReader, apart := 0.0) -> PhotoScore:
+static func judge(photo: Photo, objective: Objective, now: PhotoReader, was: PhotoReader, apart := 0.0, edit: PhotoEdit = null) -> PhotoScore:
+	edit = edit if edit else photo.edit
 	var s := PhotoScore.new()
-	var f := Frame.new(photo, objective)
+	var f := Frame.new(photo, objective, edit)
 	s.shown = objective != null and objective.photo == photo and f.kept > 0.5 and f.mirror_kept
-	s._composition(f, now, photo.edit)
+	s._composition(f, now, edit)
 	s._lighting(now)
-	s._color(now, photo.edit, apart)
-	s._strain(photo.edit)
-	s._technical(f, now, photo.edit)
-	s._creative(now, was, photo.edit)
+	s._color(now, edit, apart)
+	s._strain(edit)
+	s._technical(f, now, edit)
+	s._creative(now, was, edit)
 	s._objective(photo, objective, f)
 	s._add_up()
 	return s
 
 
-## 0..5, half steps. What a photo editor would rate it.
+## 0..5 in half steps. Five stars stay rare.
 static func stars(of_100: float) -> float:
-	return clampf(snappedf((of_100 - 35.0) / 11.0, 0.5), 0.0, 5.0)
+	var n := 0.0
+	for needed: float in STARS:
+		n += 0.5 if of_100 >= needed else 0.0
+	return n
 
 
 ## Where the subject sits in the finished picture, after crop and rotation.
@@ -64,37 +69,31 @@ class Frame:
 	var span := 0.0
 	var clear := 0.0
 	var sharp := 0.0
-	var label := "subject"
 	var rival := 0.0 ## the strongest other thing, compared with the subject
-	var rival_label := ""
 	var mirror_kept := true
 
-	func _init(photo: Photo, objective: Objective) -> void:
+	func _init(photo: Photo, objective: Objective, edit: PhotoEdit) -> void:
 		if photo.subject.is_empty():
 			return
 		var s := photo.subject
 		found = true
-		label = (s.label as String).to_lower()
 		clear = s.clear
 		sharp = s.sharp
-		box = place(s, photo.edit)
+		box = place(s, edit)
 		share = inside(box)
-		var part := photo.edit.frame().size
+		var part := edit.frame().size
 		kept = share * box.get_area() * part.x * part.y / maxf(seen_area(s), 0.000001)
 		span = size_of(box)
 		if objective and objective.photo == photo and objective.rule == Objective.Rule.REFLECTION:
-			var m := photo.edit.finished(photo.mirror)
+			var m := edit.finished(photo.mirror)
 			mirror_kept = Rect2(0, 0, 1, 1).has_point(m)
 			if mirror_kept: # the subject and its reflection are one motif
 				box = box.expand(m)
 		var mine := weight(box, span)
 		for other in photo.sightings:
 			if other.kind != s.kind and other.issue == "":
-				var b := place(other, photo.edit)
-				var pull := weight(b, size_of(b)) * inside(b) / maxf(mine, 0.001)
-				if pull > rival:
-					rival = pull
-					rival_label = (other.label as String).to_lower()
+				var b := place(other, edit)
+				rival = maxf(rival, weight(b, size_of(b)) * inside(b) / maxf(mine, 0.001))
 
 	static func place(s: Dictionary, edit: PhotoEdit) -> Rect2: # -1..1, y up -> shares of the finished picture
 		var r: Rect2 = s.rect
@@ -120,11 +119,10 @@ class Frame:
 
 func _composition(f: Frame, now: PhotoReader, edit: PhotoEdit) -> void:
 	if not f.found:
-		_line("composition", "Placement", 7, 0.0, "There is no clear subject")
-		_line("composition", "Size in the frame", 6, 0.0, "There is no clear subject")
-		_line("composition", "Whole and unblocked", 5, 0.0, "There is no clear subject")
+		for l: Array in [["Placement", 7], ["Size in the frame", 6], ["Whole and unblocked", 5]]:
+			_line("composition", l[0], l[1], 0.0, "There is no clear subject")
 	else:
-		# Centred, on a third, or anywhere along the lines between: all of them are good.
+		# Centered, on a third, or anywhere along the lines between: all of them are good.
 		var c := f.box.intersection(Rect2(0, 0, 1, 1)).get_center() - Vector2(0.5, 0.5)
 		var ring := maxf(absf(c.x), absf(c.y))
 		var off := minf(ring, absf(ring - 1.0 / 6.0)) if ring < 1.0 / 6.0 else ring - 1.0 / 6.0
@@ -132,12 +130,12 @@ func _composition(f: Frame, now: PhotoReader, edit: PhotoEdit) -> void:
 		var middle := ring < 1.0 / 12.0
 		if middle: # the middle suits big subjects; a small one has more room on a third
 			placed *= lerpf(0.65, 1.0, rise(f.span, 0.35, 0.65))
-		_line("composition", "Placement", 7, placed, "The %s is too close to the edge" % f.label if ring > 1.0 / 6.0 else ("The %s is small and centered. Try it on a third" % f.label if middle else "The %s is just off a strong spot" % f.label), "The %s fills the center well" % f.label if middle else "The %s is on a strong line" % f.label)
-		_line("composition", "Size in the frame", 6, band(f.span, 0.08, 0.40, 0.94, 1.25), "The %s is small in the frame" % f.label if f.span < 0.5 else "The %s is too tight in the frame" % f.label, "The %s has the right size" % f.label)
+		_line("composition", "Placement", 7, placed, "The subject is too close to the edge" if ring > 1.0 / 6.0 else ("Small and centered. Try it on a third" if middle else "The subject is just off a strong spot"), "The subject fills the center well" if middle else "The subject is in a strong spot")
+		_line("composition", "Size in the frame", 6, band(f.span, 0.08, 0.40, 0.94, 1.25), "The subject is small in the frame" if f.span < 0.5 else "The subject is too tight in the frame", "The subject has the right size")
 		var whole := rise(f.share, 0.45, 0.97)
 		var clear := rise(f.clear, 0.1, 0.8)
-		_line("composition", "Whole and unblocked", 5, whole * clear, "Something covers part of the %s" % f.label if clear < whole else "Part of the %s is cut off" % f.label, "All of the %s is visible" % f.label)
-	_line("composition", "Stands out", 3, 0.0 if not f.found else (0.7 if now.stands_out < 0.0 else maxf(rise(now.stands_out, 0.02, 0.21), 0.6 * now.calm)), "The %s blends into the background" % f.label, "The %s stands out" % f.label)
+		_line("composition", "Whole and unblocked", 5, whole * clear, "Something covers part of the subject" if clear < whole else "Part of the subject is cut off", "The whole subject is visible")
+	_line("composition", "Stands out", 3, 0.0 if not f.found else (0.7 if now.stands_out < 0.0 else maxf(rise(now.stands_out, 0.02, 0.17), 0.6 * now.calm)), "The subject blends into the background", "The subject stands out")
 	_line("composition", "Balance", 2, fall(now.weight.distance_to(Vector2(0.5, 0.5)), 0.09, 0.24), "All the detail is on one side", "The picture is balanced")
 	_line("composition", "Level", 2, fall(absf(edit.angle), 2.0, 9.0), "The horizon is tilted", "The horizon is level")
 
@@ -194,7 +192,7 @@ func _strain(edit: PhotoEdit) -> void:
 
 
 func _technical(f: Frame, now: PhotoReader, edit: PhotoEdit) -> void:
-	_line("technical", "Focus", 6, rise(f.sharp, 0.1, 0.8) if f.found else 0.0, ("The %s is out of focus" if f.sharp < 0.4 else "The %s is slightly soft") % f.label if f.found else "There is nothing in focus to look at", "The %s is in sharp focus" % f.label)
+	_line("technical", "Focus", 6, rise(f.sharp, 0.1, 0.8) if f.found else 0.0, ("The subject is out of focus" if f.sharp < 0.4 else "The subject is slightly soft") if f.found else "There is no subject in focus", "The subject is in sharp focus")
 	var size := edit.frame().size # a crop enlarges what is left, and enlarging shows
 	_line("technical", "Resolution", 3, rise(sqrt(size.x * size.y), 0.28, 0.70), "The crop leaves too few pixels", "There is plenty of detail")
 	var crisp := edit.value("sharpness") / 100.0
@@ -247,12 +245,12 @@ func _objective(photo: Photo, objective: Objective, f: Frame) -> void:
 	if not shown:
 		var why := "This photo does not show what was asked for"
 		if objective and objective.photo == photo:
-			why = "The crop removed the reflection" if not f.mirror_kept else "The crop removed the %s" % f.label
+			why = "The crop removed the reflection" if not f.mirror_kept else "The crop removed the subject"
 		_line("objective", "Shows the subject", 7, 0.0, why)
 		_line("objective", "It is the main subject", 3, 0.0, why)
 		return
 	_line("objective", "Shows the subject", 7, 1.0, "", "It shows what was asked for")
-	_line("objective", "It is the main subject", 3, fall(f.rival, 1.3, 3.5), "The %s takes the attention" % f.rival_label, "The %s is the main subject" % f.label)
+	_line("objective", "It is the main subject", 3, fall(f.rival, 1.3, 3.5), "Something else takes the attention", "It is clearly the main subject")
 
 
 # --- adding up ------------------------------------------------------------------------------
@@ -276,17 +274,27 @@ func _add_up() -> void:
 	exact *= share
 
 
-## The line that says most about a category: what cost the most, or what went well.
+## True when the edit itself threw the objective away.
+func objective_lost(photo: Photo, objective: Objective) -> bool:
+	return not shown and objective != null and objective.photo == photo
+
+
+## The line that says most about a category: what cost the most, or what went well when hardly
+## anything was lost.
 func reason(category: String) -> String:
 	var worst := {}
+	var best := {}
+	var lost := 0.0
+	var of := 0
 	for l in lines:
-		if l.category == category and (worst.is_empty() or l.of - l.got > worst.of - worst.got + 0.001):
-			worst = l
-	if worst.of - worst.got < 0.8: # nothing really wrong: name the biggest success instead
-		for l in lines:
-			if l.category == category and l.got > worst.got:
+		if l.category == category:
+			lost += l.of - l.got
+			of += l.of
+			if worst.is_empty() or l.of - l.got > worst.of - worst.got + 0.001:
 				worst = l
-	return worst.note
+			if best.is_empty() or l.got > best.got + 0.001:
+				best = l
+	return best.note if lost < of * 0.08 or worst.of - worst.got < 0.6 else worst.note
 
 
 ## 1 between b and c, fading to 0 at a and d.

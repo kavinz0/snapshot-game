@@ -50,15 +50,15 @@ static func shrink(image: Image) -> Image:
 
 
 ## `subject` is its box in the finished picture, in shares of the picture.
-func _init(small: Image, edit: PhotoEdit, subject := Rect2()) -> void:
+func _init(small: Image, edit: PhotoEdit, subject := Rect2(), cells := CELLS) -> void:
 	_pixels = small.get_data()
 	_turn = Vector2.from_angle(-deg_to_rad(edit.angle))
 	_frame = edit.frame()
 	for id: String in PhotoEdit.ADJUSTMENTS:
 		_v[id] = edit.value(id) / PhotoEdit.ADJUSTMENTS[id].span
 	var shape := edit.shape()
-	_cols = roundi(sqrt(CELLS * shape))
-	_rows = roundi(sqrt(CELLS / shape))
+	_cols = roundi(sqrt(cells * shape))
+	_rows = roundi(sqrt(cells / shape))
 	_box = subject.intersection(Rect2(0, 0, 1, 1))
 	_ring = subject.grow_individual(maxf(subject.size.x * 0.3, 0.05), maxf(subject.size.y * 0.3, 0.05), maxf(subject.size.x * 0.3, 0.05), maxf(subject.size.y * 0.3, 0.05))
 	_above.resize(_cols)
@@ -223,7 +223,7 @@ func _finish() -> void:
 	dark_end = _level(0.05 * n)
 	bright_end = _level(0.95 * n)
 	subject_light = _sum[13] / _sum[12] if _sum[12] > 0.0 else light
-	if _sum[12] > 0.0 and _sum[16] > 20.0:
+	if _sum[12] > 0.0 and _sum[16] > 8.0:
 		var a := Vector3(_sum[13], _sum[14], _sum[15]) / _sum[12]
 		var b := Vector3(_sum[17], _sum[18], _sum[19]) / _sum[16]
 		stands_out = (a - b).length()

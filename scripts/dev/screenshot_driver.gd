@@ -147,11 +147,50 @@ func shot_capture() -> void: # a finished round of real photos, then mid-round H
 	_begin(7)
 	await _play_round(3)
 
-func shot_review() -> void:
-	_begin(11)
-	await _play_round(5)
-	main.director.enter(MatchDirector.Phase.REVIEW)
-	await _wait(0.4)
+## A real round, edited like a player would, sent in and counted. Stops the reveal at `at` seconds.
+func _result(count := 5, seed_value := 11, at := INF) -> ResultsScreen:
+	var ed := await _edit_round(count, seed_value, 12.4)
+	for v: Array in [["exposure", 0.5], ["shadows", 20], ["saturation", 10]]:
+		ed.session.adjust(v[0], v[1])
+	await _press_key(KEY_2)
+	await _press_key(KEY_7)
+	await _press_key(KEY_3)
+	ed.session.adjust("exposure", 0.4)
+	main.submit()
+	while not main.results.visible:
+		await get_tree().process_frame
+	while main.results.revealing() and main.results._time < at:
+		await get_tree().process_frame
+	if at == INF:
+		await _wait(0.6)
+	return main.results
+
+func shot_results() -> void:
+	await _result()
+
+func shot_results_reveal() -> void:
+	await _result(5, 11, ResultsScreen.EACH * 2.0 + 0.2)
+
+func shot_results_detail() -> void:
+	var r := await _result(5, 7)
+	r.select(0)
+	r._open_category("lighting")
+	await _wait(0.5)
+
+func shot_results_missed() -> void:
+	var r := await _result(3, 42)
+	r.select(4)
+	await _wait(0.5)
+
+func shot_results_motion() -> void: # the whole reveal as single frames; run with EXTRA="--fixed-fps 20"
+	await _result(5, 11, 0.0)
+	var i := 0
+	while main.results.revealing() or i < 100:
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.resize(960, 540, Image.INTERPOLATE_LANCZOS)
+		img.save_png(out.path_join("motion-%03d.png" % i))
+		i += 1
 
 ## A real round with real photos, then the editor. `count` = how many objectives get a photo.
 func _edit_round(count := 5, seed_value := 11, seconds := 24.0) -> EditScreen:
@@ -218,12 +257,6 @@ func shot_edit_submitted() -> void:
 	await _press_key(KEY_MASK_SHIFT | KEY_6)
 	main.submit()
 	await _wait(0.8)
-
-func shot_edit_review() -> void:
-	var ed := await _edit_round(5, 11, 9.0)
-	await _press_key(KEY_MASK_SHIFT | KEY_6)
-	main.submit()
-	await _wait(1.6)
 
 func shot_edit_worst() -> void: # longest names, a long key, the widest numbers, one missed photo
 	for i in 3:

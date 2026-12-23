@@ -370,18 +370,25 @@ func _loop() -> void:
 	check(ed.session.locked and ed.session.time_left == 0.0, "submitted by itself at zero")
 	check(not Sfx._music.edit_calm.playing, "music stops")
 	await _until(P.REVIEW)
-	check(main.sheet.visible and not ed.visible, "review opens by itself")
+	check(main.results.visible and not ed.visible, "the results open by themselves")
 	var kept := ed.session.every_photo()
 	var second: PhotoEdit = main.round_state.selection()[kept[1]].edit
 	var first: PhotoEdit = main.round_state.selection()[kept[0]].edit
 	check(first.same_look(Settings.presets[1].look) and second.same_look(Settings.presets[2].look), "the photos in the review carry their edits")
-	check(main.sheet._big._front.edit == first, "and are shown with them")
+	check(main.results._big._front.edit == first, "and are shown with them")
+	check(main.results.revealing() and main.results.score.scores[ed.session.photos.find(null)] == null, "points are counted up, and the empty place has none")
+	var started := main.director.now
+	while main.results.revealing():
+		await get_tree().process_frame
+	check(main.director.now - started < 5.5 and int(main.results._total.text) == main.results.score.total and main.results.score.total > 60, "the result stands after %.1f s: %d points" % [main.director.now - started, main.results.score.total])
+	var again := RoundScore.of(main.round_state.selection(), main.round_state.objectives, 0.0)
+	check(again.exact == main.results.score.exact, "scoring the same round again gives exactly the same result")
 	for i in 5:
-		main.sheet.select(i)
+		main.results.select(i)
 		await get_tree().process_frame
 	await _press(KEY_1 + kept[1])
 	await _press(KEY_SPACE)
-	check(main.sheet._selected == kept[1] and main.sheet._pair.original and main.director.phase == P.REVIEW, "Space compares in the review and does not start a round")
+	check(main.results._selected == kept[1] and main.results._pair.original and main.director.phase == P.REVIEW, "Space compares in the review and does not start a round")
 
 	main.start_round(12)
 	check(not get_viewport().disable_3d and main._world.process_mode != Node.PROCESS_MODE_DISABLED, "the park is back for the next round")
@@ -397,7 +404,7 @@ func _loop() -> void:
 	await _press(KEY_MASK_CTRL | KEY_ENTER)
 	check(ed.session.locked and absf(ed.session.time_left - 21.0) < 0.1, "Ctrl+Enter submits early with %.1f s left" % ed.session.time_left)
 	await _until(P.REVIEW)
-	check("21." in main.sheet._summary.text or "20.9" in main.sheet._summary.text, "the review says so: " + main.sheet._summary.text)
+	check("21." in main.results._summary.text or "20.9" in main.results._summary.text, "the results say so: " + main.results._summary.text)
 
 	main.start_round(13)
 	await _until(P.PHOTOGRAPHY)
@@ -410,7 +417,7 @@ func _loop() -> void:
 	ed.session = null
 	main.director.ends_at = main.director.now
 	await _until(P.REVIEW)
-	check(ed.session != null and ed.session.locked and main.sheet.visible, "a round whose editor never opened still reaches the review")
+	check(ed.session != null and ed.session.locked and main.results.visible, "a round whose editor never opened still reaches the review")
 	main._go_title()
 	check(main.title.visible and not ed.visible and not Sfx._music.edit_calm.playing and not get_viewport().disable_3d, "leaving for the title cleans up")
 	await _tick(5)
