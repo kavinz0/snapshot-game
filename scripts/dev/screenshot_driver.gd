@@ -11,6 +11,7 @@ func _ready() -> void:
 	out = args[0]
 	var wanted := args.slice(1)
 	DirAccess.make_dir_recursive_absolute(out)
+	Settings.use_scratch()
 	Graphics.dynamic_resolution = false
 	Graphics.set_profile("quality")
 	main = load("res://scenes/main/main.tscn").instantiate()
@@ -152,6 +153,133 @@ func shot_review() -> void:
 	main.director.enter(MatchDirector.Phase.REVIEW)
 	await _wait(0.4)
 
+## A real round with real photos, then the editor. `count` = how many objectives get a photo.
+func _edit_round(count := 5, seed_value := 11, seconds := 24.0) -> EditScreen:
+	_begin(seed_value)
+	await _play_round(count)
+	main.director.enter(MatchDirector.Phase.EDITING, 600.0)
+	while not main.editor.visible or main.editor.session == null or main.editor.session.photos.size() != 5:
+		await get_tree().process_frame
+	await _wait(0.4)
+	main.director.ends_at = main.director.now + seconds
+	return main.editor
+
+func _press_key(code: int) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = (code & KEY_CODE_MASK) as Key
+		e.keycode = e.physical_keycode
+		e.ctrl_pressed = code & KEY_MASK_CTRL
+		e.shift_pressed = code & KEY_MASK_SHIFT
+		e.pressed = down
+		Input.parse_input_event(e)
+		await get_tree().process_frame
+
+func shot_edit() -> void: # the same slider values as target picture 14
+	var ed := await _edit_round()
+	await _press_key(KEY_3)
+	for v: Array in [["exposure", 0.3], ["contrast", 12], ["highlights", -20], ["shadows", 18], ["saturation", 8], ["temperature", 6], ["sharpness", 12], ["vignette", 8], ["grain", 5]]:
+		ed.session.adjust(v[0], v[1])
+	await _wait(0.6)
+
+func shot_edit_presets() -> void:
+	var ed := await _edit_round(5, 11, 17.0)
+	await _press_key(KEY_E)
+	await _press_key(KEY_6)
+	await _wait(0.5)
+
+func shot_edit_tools() -> void:
+	var ed := await _edit_round(5, 11, 15.0)
+	ed.panel.open_tab(2)
+	ed.session.shape("Crop", func(e: PhotoEdit) -> void:
+		e.set_crop(Rect2(0.12, 0.08, 0.7, 0.7))
+		e.set_angle(-6.0))
+	await _wait(0.5)
+
+func shot_edit_inventory() -> void:
+	var ed := await _edit_round(4, 23, 12.0)
+	await _press_key(KEY_7)
+	await _press_key(KEY_ENTER)
+	await _press_key(KEY_TAB)
+	await _wait(0.4)
+
+func shot_edit_missed() -> void:
+	var ed := await _edit_round(3, 42, 21.0)
+	await _press_key(KEY_5)
+	await _wait(0.4)
+
+func shot_edit_urgent() -> void:
+	var ed := await _edit_round(5, 11, 4.4)
+	await _press_key(KEY_8)
+	await _wait(0.5)
+
+func shot_edit_submitted() -> void:
+	var ed := await _edit_round(5, 11, 9.0)
+	await _press_key(KEY_MASK_SHIFT | KEY_6)
+	main.submit()
+	await _wait(0.8)
+
+func shot_edit_review() -> void:
+	var ed := await _edit_round(5, 11, 9.0)
+	await _press_key(KEY_MASK_SHIFT | KEY_6)
+	main.submit()
+	await _wait(1.6)
+
+func shot_edit_worst() -> void: # longest names, a long key, the widest numbers, one missed photo
+	for i in 3:
+		Settings.presets[i].name = ["Wintermorgen", "Moody Forest", "J"][i]
+	var ed := await _edit_round(4, 23, 12.0)
+	ed._titles.fill("The standing stones")
+	for id: String in PhotoEdit.ADJUSTMENTS:
+		ed.session.adjust(id, 33.0 if id != "exposure" else -1.9)
+	ed.session.adjust("temperature", -100.0)
+	ed._refresh()
+	await _wait(0.5)
+	Settings.presets = Presets.defaults()
+
+func shot_edit_zoom() -> void:
+	var ed := await _edit_round(5, 11, 22.0)
+	await _press_key(KEY_3)
+	ed.stage.zoom_by(2.4, ed.stage.size * Vector2(0.6, 0.4))
+	await _wait(0.4)
+
+func shot_settings() -> void:
+	main.pause._controls.visible = false
+	main.pause.open(false)
+	await _wait(0.3)
+
+## Frames for a short recording. Run with EXTRA="--fixed-fps 20" so they are evenly spaced.
+func shot_edit_motion() -> void:
+	var ed := await _edit_round(5, 11, 22.0)
+	await _press_key(KEY_3)
+	await _wait(1.6)
+	for i in 64:
+		match i:
+			5: _press_key(KEY_8)
+			20: _press_key(KEY_4)
+			30: _press_key(KEY_7)
+			54: _press_key(KEY_SPACE)
+		if i > 38 and i < 50:
+			ed.panel.choose(1)
+			ed._adjust("contrast", 12 + (i - 38) * 6)
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.resize(683, 384, Image.INTERPOLATE_LANCZOS)
+		img.save_jpg(out.path_join("motion_%02d.jpg" % i), 0.92)
+
+func shot_edit_pause() -> void:
+	await _edit_round(5, 11, 14.0)
+	main._pause()
+	for i in 3:
+		await get_tree().process_frame
+
+func shot_workshop() -> void:
+	main._resume()
+	main._open_workshop()
+	while not main.editor.visible:
+		await get_tree().process_frame
+	await _wait(0.6)
+
 ## Every photo from three rounds as separate files, with what the game says is in them.
 func shot_photos() -> void:
 	for seed_value: int in [11, 23, 42]:
@@ -166,6 +294,16 @@ func shot_pause() -> void:
 	_begin()
 	await _wait(0.3)
 	main._pause()
+
+func shot_edit_perf() -> void:
+	var ed := await _edit_round(5, 11, 20.0)
+	await _press_key(KEY_3)
+	for c in main._ui.get_children():
+		if c is PerfOverlay:
+			c.visible = true
+	for i in 40:
+		ed._adjust("saturation", i * 2.0)
+		await _wait(0.2)
 
 func shot_perf() -> void:
 	_begin()
@@ -203,7 +341,9 @@ func shot_urgent() -> void:
 
 ## Walks the objective list with the same shutter the player uses.
 func _play_round(count: int) -> void:
+	Engine.time_scale = 5.0 # the camera still settles fully; only the waiting is shorter
 	for i in count:
+		main.director.ends_at = main.director.now + 600.0 # finding an angle takes as long as it takes
 		var o := main.round_state.objectives[i]
 		var s: PhotoSubject
 		var best := INF
@@ -222,5 +362,22 @@ func _play_round(count: int) -> void:
 			main._look()
 			if main.finder_view.wanted and main.finder_view.hint == "":
 				break
+		main.director.ends_at = main.director.now + RoundRules.PHOTO_SECONDS - 6.0 - i * 4.5
 		await main.shoot()
 		await _wait(0.45)
+	Engine.time_scale = 1.0
+
+func shot_controls() -> void:
+	main.pause.open(false)
+	main.pause._controls._show_group("editing")
+	main.pause._controls.visible = true
+	await _wait(0.3)
+
+func shot_presets_compare() -> void: # one photo under each preset, for judging the looks
+	var ed := await _edit_round(5, 11, 25.0)
+	await _press_key(KEY_3)
+	for i in 4:
+		if i > 0:
+			await _press_key(KEY_6 + i - 1)
+		await _wait(0.4)
+		await _save("look_%d" % i)

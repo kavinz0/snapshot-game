@@ -2,6 +2,8 @@ extends Node
 ## A bot that plays through the real controller, physics and photo rules. Headless, faster than
 ## real time:  tools/gd.sh 55 --headless --fixed-fps 60 res://tests/play_test.tscn -- moves
 ##             tools/gd.sh 55 --headless --fixed-fps 60 res://tests/play_test.tscn -- rounds 1 6
+## The whole minute with real pictures needs a window:
+##             tools/gd.sh 55 --fixed-fps 60 --disable-vsync res://tests/play_test.tscn -- loop
 
 var main: Main
 var player: PlayerController
@@ -10,8 +12,9 @@ var _vaults := 0
 
 
 func _ready() -> void:
+	Settings.use_scratch()
 	main = load("res://scenes/main/main.tscn").instantiate()
-	main.headless_bot = true
+	main.headless_bot = DisplayServer.get_name() == "headless"
 	add_child(main)
 	while not main.ready_to_play:
 		await get_tree().process_frame
@@ -20,6 +23,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args[0] == "moves":
 		await _moves()
+	elif args[0] == "loop":
+		await _loop()
 	else:
 		await _rounds(int(args[1]), int(args[2]))
 	print("[play] %d failed" % _failed)
@@ -282,3 +287,130 @@ func _try_shot(s: PhotoSubject, o: Objective) -> Photo:
 				p.sightings = main._finder.look(pose, main._all)
 				return p
 	return null
+
+
+# --- the whole minute -----------------------------------------------------------------------
+
+func _until(phase: MatchDirector.Phase, limit := 40.0) -> float: # returns how long it took
+	var from := main.director.now
+	while main.director.phase != phase and main.director.now - from < limit:
+		await get_tree().process_frame
+	return main.director.now - from
+
+
+func _press(code: int) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = (code & KEY_CODE_MASK) as Key
+		e.keycode = e.physical_keycode
+		e.ctrl_pressed = code & KEY_MASK_CTRL
+		e.shift_pressed = code & KEY_MASK_SHIFT
+		e.pressed = down
+		Input.parse_input_event(e)
+		await get_tree().process_frame
+
+
+func _aim_and_shoot(i: int) -> void:
+	for s in main._all:
+		if main.round_state.objectives[i].accepts(s.kind):
+			var at := s.global_position + Vector3(0, 0, 9)
+			player.place(Vector3(at.x, main.park.data.height_at(at.x, at.z) + 0.05, at.z), 0.0)
+			player.pitch = 0.0
+			main.camera.set_raised(true, true)
+			await _tick(20)
+			await main.shoot()
+			await _tick(40)
+			return
+
+
+## No shortcuts: the real countdown, 30 seconds of photographs, 30 seconds of editing, the lock
+## and the review, all on their own. Then a second round that is sent in early.
+func _loop() -> void:
+	main.set_process_unhandled_input(false) # the real mouse stays out of it
+	var P := MatchDirector.Phase
+	main.start_round(11)
+	check(absf(await _until(P.PHOTOGRAPHY) - 3.0) < 0.05, "3 second countdown")
+	var began := main.director.now
+	for i in 3:
+		await _aim_and_shoot(i)
+	check(main.round_state.photos.size() == 3, "three real photographs")
+	while main.director.left() > 0.02:
+		await get_tree().process_frame
+	main.shoot() # pressed in the very last frame
+	await _until(P.EDITING)
+	check(absf(main.director.now - began - 30.0) < 0.05, "photography lasts 30 s (%.2f)" % (main.director.now - began))
+	began = main.director.now
+	while not main.editor.visible:
+		await get_tree().process_frame
+	var ed := main.editor
+	check(main.round_state.photos.size() == 4 and ed.session.photos.has(main.round_state.photos[3]), "a photo taken at the buzzer reaches the editor")
+	check(ed.session.every_photo().size() == 4 and ed.session.photos.has(null), "four photos and one empty place")
+	check(get_viewport().disable_3d and main._world.process_mode == Node.PROCESS_MODE_DISABLED, "the park rests while editing")
+	check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and Sfx._music.edit_calm.playing, "pointer visible, music on")
+	await _press(KEY_6)
+	await _press(KEY_RIGHT)
+	await _press(KEY_MASK_SHIFT | KEY_7)
+	await _press(KEY_1 + ed.session.every_photo()[1])
+	await _press(KEY_8)
+	main._pause()
+	var held := main.director.now
+	for i in 90:
+		await get_tree().process_frame
+	check(main.director.now == held and Sfx._music.edit_calm.stream_paused, "pausing stops the clock and the music")
+	main._resume()
+	check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and not Sfx._music.edit_calm.stream_paused, "resuming keeps the pointer and brings the music back")
+	var loud := []
+	for t: float in [25.0, 14.0, 6.0, 1.0]:
+		while main.director.left() > t:
+			await get_tree().process_frame
+		loud.append([Sfx._music.edit_pulse.volume_db > -30.0, Sfx._music.edit_rush.volume_db > -40.0])
+	check(loud == [[false, false], [true, false], [true, true], [true, true]], "music builds up in the right order %s" % [loud])
+	await _until(P.SUBMITTED)
+	check(absf(main.director.now - began - 30.0) < 0.05, "editing lasts 30 s (%.2f)" % (main.director.now - began))
+	check(ed.session.locked and ed.session.time_left == 0.0, "submitted by itself at zero")
+	check(not Sfx._music.edit_calm.playing, "music stops")
+	await _until(P.REVIEW)
+	check(main.sheet.visible and not ed.visible, "review opens by itself")
+	var kept := ed.session.every_photo()
+	var second: PhotoEdit = main.round_state.selection()[kept[1]].edit
+	var first: PhotoEdit = main.round_state.selection()[kept[0]].edit
+	check(first.same_look(Settings.presets[1].look) and second.same_look(Settings.presets[2].look), "the photos in the review carry their edits")
+	check(main.sheet._big._front.edit == first, "and are shown with them")
+	for i in 5:
+		main.sheet.select(i)
+		await get_tree().process_frame
+	await _press(KEY_1 + kept[1])
+	await _press(KEY_SPACE)
+	check(main.sheet._selected == kept[1] and main.sheet._pair.original and main.director.phase == P.REVIEW, "Space compares in the review and does not start a round")
+
+	main.start_round(12)
+	check(not get_viewport().disable_3d and main._world.process_mode != Node.PROCESS_MODE_DISABLED, "the park is back for the next round")
+	await _until(P.PHOTOGRAPHY)
+	await _aim_and_shoot(0)
+	main.director.ends_at = main.director.now
+	await _until(P.EDITING)
+	while not ed.visible:
+		await get_tree().process_frame
+	check(ed.session.current().untouched() and not ed.session.locked and not ed.session.can_undo(), "a new round starts with clean photos")
+	while main.director.left() > 21.0:
+		await get_tree().process_frame
+	await _press(KEY_MASK_CTRL | KEY_ENTER)
+	check(ed.session.locked and absf(ed.session.time_left - 21.0) < 0.1, "Ctrl+Enter submits early with %.1f s left" % ed.session.time_left)
+	await _until(P.REVIEW)
+	check("21." in main.sheet._summary.text or "20.9" in main.sheet._summary.text, "the review says so: " + main.sheet._summary.text)
+
+	main.start_round(13)
+	await _until(P.PHOTOGRAPHY)
+	main.director.ends_at = main.director.now
+	await _until(P.EDITING)
+	while not ed.visible:
+		await get_tree().process_frame
+	check(ed.session.every_photo().is_empty(), "a round without photos still opens the editor")
+	ed.close() # as if the window had been hidden since the buzzer: the round must still finish
+	ed.session = null
+	main.director.ends_at = main.director.now
+	await _until(P.REVIEW)
+	check(ed.session != null and ed.session.locked and main.sheet.visible, "a round whose editor never opened still reaches the review")
+	main._go_title()
+	check(main.title.visible and not ed.visible and not Sfx._music.edit_calm.playing and not get_viewport().disable_3d, "leaving for the title cleans up")
+	await _tick(5)

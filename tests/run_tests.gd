@@ -6,6 +6,7 @@ var _checks := 0
 
 
 func _ready() -> void:
+	Settings.use_scratch()
 	for m in get_method_list():
 		if (m.name as String).begins_with("test_"):
 			var before := _failed
@@ -178,7 +179,12 @@ func test_phase_times() -> void:
 	d._process(29.0) # one enormous frame must not stretch the round
 	near(d.left(), fast - 29.0, "clock follows time, not frames", 0.01)
 	d._process(1.0)
-	check(d.phase == MatchDirector.Phase.REVIEW, "round ends")
+	check(d.phase == MatchDirector.Phase.EDITING, "editing starts by itself")
+	near(d.left(), RoundRules.EDIT_SECONDS - (1.0 - (fast - 29.0)), "time lost to a slow frame comes off the next phase", 0.01)
+	d._process(d.left())
+	check(d.phase == MatchDirector.Phase.SUBMITTED, "editing ends by itself at zero")
+	d._process(RoundRules.SUBMITTED_SECONDS + 0.01)
+	check(d.phase == MatchDirector.Phase.REVIEW, "then the review")
 	d.free()
 
 
@@ -239,3 +245,176 @@ func test_wildlife_is_deterministic_and_in_place() -> void:
 	a.free()
 	b.free()
 	park.free()
+
+
+# --- editing --------------------------------------------------------------------------------
+
+func _five(missing: Array = []) -> EditSession:
+	var out: Array[Photo] = []
+	for i in 5:
+		out.append(null if i in missing else Photo.new())
+	return EditSession.new(out)
+
+
+func test_edit_values_are_cleaned() -> void:
+	var e := PhotoEdit.new()
+	check(e.untouched(), "a new edit is untouched")
+	for id: String in PhotoEdit.ADJUSTMENTS:
+		var a: Dictionary = PhotoEdit.ADJUSTMENTS[id]
+		e.adjust(id, 1e9)
+		near(e.value(id), a.max, id + " stops at its top")
+		e.adjust(id, -1e9)
+		near(e.value(id), a.min, id + " stops at its bottom")
+		e.adjust(id, NAN)
+		near(e.value(id), 0.0, id + " survives a broken number")
+		e.adjust(id, a.fine * 3.0)
+		near(e.value(id), a.fine * 3.0, id + " keeps fine steps")
+		e.adjust(id, 0.0)
+	check(e.untouched(), "back to zero is untouched again")
+	var messy := PhotoEdit.clean_look({"exposure": "loud", "contrast": INF, "grain": -4, "shadows": 300, "made_up": 1, "tint": 7})
+	check(messy == {"shadows": 100.0, "tint": 7.0}, "only valid values survive: %s" % messy)
+	check(PhotoEdit.show_value("exposure", 0.3) == "+0.3" and PhotoEdit.show_value("tint", -20.0) == "−20" and PhotoEdit.show_value("grain", 0.0) == "0", "numbers read as on the target picture")
+
+
+## Whatever is asked for, the finished crop never shows an empty corner.
+func test_crop_and_rotation_stay_inside_the_photo() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var worst := 0.0
+	for i in 4000:
+		var e := PhotoEdit.new()
+		e.set_aspect(PhotoEdit.ASPECTS[rng.randi() % 5][1])
+		e.set_crop(Rect2(rng.randf_range(-0.5, 1.0), rng.randf_range(-0.5, 1.0), rng.randf_range(-0.2, 1.4), rng.randf_range(-0.2, 1.4)))
+		e.set_angle(rng.randf_range(-60.0, 60.0))
+		var f := e.frame()
+		check(f.size.x > 0.05 and f.size.y > 0.05, "crop %d is too small: %s" % [i, f])
+		if e.aspect > 0.0 and e.crop_size() < 1.0 and i % 7 == 0:
+			e.set_crop_size(1.0)
+			f = e.frame()
+		var a := deg_to_rad(e.angle)
+		for c: Vector2 in [f.position, f.end, Vector2(f.end.x, f.position.y), Vector2(f.position.x, f.end.y)]:
+			var p := (c - Vector2(0.5, 0.5)) * Vector2(PhotoEdit.SOURCE_ASPECT, 1.0)
+			var src := Vector2(cos(a) * p.x + sin(a) * p.y, cos(a) * p.y - sin(a) * p.x) / Vector2(PhotoEdit.SOURCE_ASPECT, 1.0)
+			worst = maxf(worst, maxf(absf(src.x), absf(src.y)) - 0.5)
+	check(worst < 0.0005, "a corner reaches %.4f outside the photo" % worst)
+	var e := PhotoEdit.new()
+	for shape: Array in PhotoEdit.ASPECTS:
+		if shape[1] > 0.0:
+			e.set_aspect(shape[1])
+			near(e.shape(), shape[1], "crop shape " + shape[0], 0.002)
+			e.set_crop_size(0.6)
+			near(e.crop_size(), 0.6, "crop size with " + shape[0], 0.002)
+			near(e.shape(), shape[1], "still %s when smaller" % shape[0], 0.002)
+	e = PhotoEdit.new()
+	e.set_crop(Rect2(0.2, 0.2, 0.7, 0.7))
+	var before := e.frame()
+	e.set_angle(30.0)
+	e.set_angle(0.0)
+	check(e.frame().is_equal_approx(before), "rotating back returns the player's own crop")
+
+
+func test_undo_redo() -> void:
+	var s := _five()
+	check(not s.can_undo() and s.undo() == "", "nothing to undo at first")
+	for v in range(1, 30): # one drag
+		s.adjust("contrast", v)
+	s.seal()
+	s.adjust("exposure", 0.5)
+	s.select(3)
+	s.adjust("exposure", 1.0)
+	s.shape("Rotation", func(e: PhotoEdit) -> void: e.set_angle(10.0))
+	check(s.undo() == "Rotation" and s.edits[3].angle == 0.0 and s.edits[3].value("exposure") == 1.0, "undo takes back only the rotation")
+	check(s.undo() == "Exposure" and s.selected == 3, "undo on photo 4")
+	check(s.undo() == "Exposure" and s.selected == 0, "undo returns to photo 1")
+	check(s.undo() == "Contrast" and s.edits[0].untouched(), "a whole drag is one step")
+	check(not s.can_undo(), "everything is undone")
+	for name in ["Contrast", "Exposure", "Exposure", "Rotation"]:
+		check(s.redo() == name, "redo " + name)
+	check(not s.can_redo() and s.edits[0].value("contrast") == 29.0 and s.edits[3].angle == 10.0, "redo brings everything back")
+	s.undo()
+	s.adjust("grain", 5)
+	check(not s.can_redo(), "a new change ends redo")
+	for i in 500:
+		s.seal()
+		s.adjust("tint", 1 + i % 2)
+	var n := 0
+	while s.undo() != "":
+		n += 1
+	check(n == EditSession.HISTORY, "history is capped at %d, was %d" % [EditSession.HISTORY, n])
+
+
+func test_copy_paste_and_presets() -> void:
+	var s := _five([1])
+	check(not s.paste(), "nothing to paste yet")
+	s.adjust("saturation", 20)
+	s.shape("Crop", func(e: PhotoEdit) -> void: e.set_crop(Rect2(0, 0, 0.5, 0.5)))
+	s.copy()
+	s.adjust("saturation", 60)
+	s.select(2)
+	s.shape("Crop", func(e: PhotoEdit) -> void: e.set_angle(5.0))
+	s.paste()
+	check(s.edits[2].value("saturation") == 20.0 and s.edits[2].angle == 5.0 and s.edits[2].crop.size == Vector2.ONE, "paste brings sliders, and leaves crop alone")
+	check(s.not_opened() == 2, "photos 4 and 5 were not opened (%d)" % s.not_opened())
+	s.apply_look(Presets.defaults()[1].look, "Cool Tone", true)
+	check(s.every_photo().all(func(i: int) -> bool: return s.edits[i].same_look(Presets.DEFAULTS[1].look)), "a preset reaches every photo")
+	check(s.edits[1].untouched() and s.not_opened() == 0, "the missed one stays empty, and nothing counts as forgotten")
+	s.undo()
+	check(s.edits[2].value("saturation") == 20.0 and s.edits[4].untouched() and s.edits[0].value("saturation") == 60.0, "one undo takes it off all of them")
+	s.select(1)
+	check(not s.can_edit() and not s.adjust("tint", 5) and not s.copy() and not s.reset(), "a missed photo cannot be edited")
+
+
+func test_submitting_locks_everything() -> void:
+	var s := _five([4])
+	s.adjust("exposure", 0.4)
+	for i in 3:
+		check(s.confirm(), "confirm %d moves on" % i)
+	check(s.selected == 3 and not s.confirm(), "the missed photo is skipped, and the last confirm says so")
+	s.submit(7.5)
+	check(s.locked and s.time_left == 7.5, "locked with the time that was left")
+	check(s.photos[0].edit.value("exposure") == 0.4, "the photo carries its edit")
+	check(not s.adjust("exposure", 1.0) and s.undo() == "" and not s.paste() and not s.reset() and not s.apply_look({"tint": 5}, "x", true), "nothing changes after submitting")
+	s.submit(1.0)
+	check(s.time_left == 7.5, "submitting twice changes nothing")
+	var none := _five([0, 1, 2, 3, 4])
+	check(not none.can_edit() and not none.confirm() and none.not_opened() == 0, "a round without photos still works")
+	none.submit(0.0)
+	check(none.locked, "and can be submitted")
+
+
+func test_presets_survive_bad_files() -> void:
+	for bad: Variant in [null, 5, "x", [], [1, 2], [{}, {"name": 5, "look": "no"}], [{"name": "   "}]]:
+		check(Presets.clean(bad) == Presets.defaults(), "falls back for %s" % [bad])
+	var p := Presets.clean([{"name": "  My\nvery long preset name ", "look": {"exposure": 99}}, {}, {}, {"name": "Fourth"}])
+	check(p.size() == 3 and p[0].name.length() <= Presets.NAME_LENGTH and "\n" not in p[0].name and p[0].look == {"exposure": 2.0}, "cleaned: %s" % p[0])
+	for d: Dictionary in Presets.DEFAULTS:
+		check(d.name.length() <= Presets.NAME_LENGTH, d.name + " fits its own limit")
+
+
+func test_keys() -> void:
+	for group: String in Settings.KEYS:
+		var seen := {}
+		for k: Array in Settings.KEYS[group]:
+			for code: int in k[2]:
+				check(not seen.has(code), "%s: %s and %s share %s" % [group, k[0], seen.get(code), Settings.key_name(code)])
+				seen[code] = k[0]
+	check(Settings.key_name(KEY_MASK_CTRL | KEY_MASK_SHIFT | KEY_Z) == "Ctrl+Shift+Z", "names read normally")
+	check(Settings.rebind("edit_copy", KEY_MASK_CTRL | KEY_V) == "Paste settings", "taking a used key says whose it was")
+	check(Settings.keys_of("edit_paste") == [KEY_MASK_CTRL | KEY_C], "and swaps the two")
+	check(Settings.rebind("jump", KEY_J) == "", "a free key swaps nothing")
+	check(InputMap.action_get_events("jump").size() == 1 and InputMap.action_get_events("jump")[0].physical_keycode == KEY_J, "the game listens to the new key")
+	Settings.presets[2].name = "Mine"
+	Settings.save()
+	Settings._custom.clear()
+	Settings.presets = Presets.defaults()
+	Settings._load()
+	Settings._bind()
+	check(Settings.key_label("jump") == "J" and Settings.key_label("edit_copy") == "Ctrl+V" and Settings.presets[2].name == "Mine", "keys and presets are remembered")
+	Settings.reset_keys()
+	check(Settings.key_label("jump") == "Space" and Settings.key_label("edit_copy") == "Ctrl+C", "back to the original keys")
+	Settings.use_scratch()
+
+
+func test_pressure_bands() -> void:
+	for pair: Array in [[30.0, 0], [20.01, 0], [20.0, 1], [10.01, 1], [10.0, 2], [5.01, 2], [5.0, 3], [0.0, 3]]:
+		check(RoundRules.pressure(pair[0]) == pair[1], "%.2f s is band %d" % pair)
