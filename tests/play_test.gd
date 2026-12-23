@@ -294,6 +294,14 @@ func _rounds(from: int, to: int) -> void:
 
 ## The nearest place around a subject from which the photo would count now, INF without one.
 func _spot_for(s: PhotoSubject, o: Objective) -> Vector3:
+	for p in _around(s):
+		if _try_shot(s, o, p):
+			return p
+	return Vector3.INF
+
+
+## Places around a subject, the nearest to the player first.
+func _around(s: PhotoSubject) -> Array[Vector3]:
 	var spots: Array[Vector3] = []
 	for r: float in [1.5, 2.2, 3.0, 4.0, 6.0, 9.0, 13.0, 18.0, 25.0]:
 		for i in 16:
@@ -301,15 +309,12 @@ func _spot_for(s: PhotoSubject, o: Objective) -> Vector3:
 			spots.append(Vector3(p.x, main.park.data.height_at(p.x, p.z), p.z)) # the lake is a metre deep, so this can be in it
 	var here := player.global_position
 	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(here) < b.distance_squared_to(here))
-	for p in spots:
-		if _try_shot(s, o, p):
-			return p
-	return Vector3.INF
+	return spots
 
 
 ## Would a photo from here, aimed at the subject, count? Tries the zoom a player would pick,
-## standing first, then crouching. The flash stays off.
-func _try_shot(s: PhotoSubject, o: Objective, from := player.global_position) -> Photo:
+## standing first, then crouching. The flash stays off. `also` can ask for more of the photo.
+func _try_shot(s: PhotoSubject, o: Objective, from := player.global_position, also := Callable()) -> Photo:
 	for height: float in [PlayerController.STAND_EYE, PlayerController.LOW_EYE]:
 		for zoom: float in [1.0, 1.8, 3.0, 5.0]:
 			var pose := Framing.Pose.new()
@@ -330,7 +335,8 @@ func _try_shot(s: PhotoSubject, o: Objective, from := player.global_position) ->
 					var p := Photo.new()
 					p.pose = pose
 					p.sightings = seen
-					return p
+					if not also.is_valid() or also.call(p):
+						return p
 	return null
 
 

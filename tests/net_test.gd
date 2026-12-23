@@ -94,6 +94,9 @@ func _enter() -> void:
 
 
 func _ready_up(count: int) -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--theme=") and a != "--theme=" and role == "host":
+			net.say({"t": "theme", "id": a.trim_prefix("--theme=")})
 	await _wait_for(func() -> bool: return net.room.phase == "lobby" and net.room.players.filter(func(p: Dictionary) -> bool: return p.on).size() >= count, 90.0)
 	main.online.lobby._ready_button.pressed.emit()
 
@@ -118,6 +121,8 @@ func _play() -> void:
 		report.slot = net.slot
 		report.sets = main.sets.map(func(l: Array) -> Array: return l.map(func(o: Objective) -> String: return o.id))
 		report.objectives = main.round_state.objectives.map(func(o: Objective) -> String: return o.title)
+		if role == "host":
+			_choose_duel()
 		if role in ["host", "hunter"]:
 			await _flash_someone()
 		await _photograph()
@@ -136,6 +141,8 @@ func _play() -> void:
 		report.counted = {}
 		for slot: int in main.online._rounds:
 			report.counted[slot] = main.online._rounds[slot].score.total
+		if role != "late": # late plays on a device where nobody wants to enter anything
+			await _enter_a_photo()
 		report.button = [main.results._match_button.text, main.results._match_button.disabled]
 		if main.results.visible:
 			main.results._match_button.pressed.emit()
@@ -151,6 +158,34 @@ func _play() -> void:
 	if await _wait_for(func() -> bool: return main.director.phase == P.COUNTDOWN):
 		report.second = {"seed": main.round_state.seed_value, "photos": main.round_state.photos.size(), "match": net.room.match, "others": main.online._others.size()}
 		await _wait_for(func() -> bool: return main.director.phase == P.PHOTOGRAPHY)
+
+
+## The way a player does it: pick a photo, press the button, answer the question.
+func _enter_a_photo() -> void:
+	main.online.board.visible = false
+	main.results.visible = true
+	main.online._tell_results()
+	var results := main.results
+	var place := 0
+	while place < 5 and results._photos[place] == null:
+		place += 1
+	if place == 5:
+		report.stuck = "no photo to enter: %d taken, %d sent, refused %s, lost %s, theme %s, wanted %s, phases %s" % [main.round_state.photos.size(), report.get("photos_sent", -1), report.refused, report.lost, main.round_state.theme.id, report.objectives, report.phases]
+		return
+	results.select(place)
+	report.offered = results._enter_button.visible and not results._enter_button.disabled
+	results._enter_button.pressed.emit()
+	results._question._yes.pressed.emit()
+	await _wait_for(func() -> bool: return not results._question.visible, 20.0)
+	var photo := results._photos[place]
+	report.entry = {"button": results._enter_button.text, "place": place + 1, "code": Settings.entry_code, "objective": results._objectives[place].id, "recipe": PhotoRecipe.of(photo, main.director.config).pack()}
+	if role == "drop": # changes their mind
+		main.pause.open(false)
+		main.pause._entries_button.pressed.emit()
+		main.pause._entries_button.pressed.emit()
+		await _wait_for(func() -> bool: return not main.pause._entries_button.disabled or not main.pause._entries_button.visible, 20.0)
+		report.deleted = [main.pause._entries_text.text, Settings.entry_code]
+		main.pause.visible = false
 
 
 func _process(_delta: float) -> void:
@@ -170,7 +205,7 @@ func _flash_someone() -> void:
 	var pick := func() -> RemotePlayer: # the nearest one in sight
 		var out: RemotePlayer
 		for p: RemotePlayer in main.online._others.values():
-			if p.visible and (role != "hunter" or p.slot == 0) and (out == null or p.position.distance_to(player.position) < out.position.distance_to(player.position)) and main.clear_line(main.camera.global_position, p.chest()):
+			if p.visible and (role != "hunter" or p.slot == 0) and (role != "host" or p.title == "Quit") and (out == null or p.position.distance_to(player.position) < out.position.distance_to(player.position)) and main.clear_line(main.camera.global_position, p.chest()):
 				out = p
 		return out
 	main.camera.set_raised(true, true)
@@ -225,11 +260,30 @@ func _nearest(o: Objective, from: Vector3) -> PhotoSubject:
 	return out
 
 
+## Like _spot_for(), a little per frame: a player who stops for a moment jumps on every other screen.
+## `clock` asks for a place that is right at that second, wherever the animals are now.
+func _spot_slowly(s: PhotoSubject, o: Objective, clock := -1.0) -> Vector3:
+	var then := func() -> void:
+		if clock >= 0.0:
+			main.wildlife.clock = clock
+			main.wildlife.settle()
+	then.call()
+	var spots := _around(s)
+	for i in spots.size():
+		if i % 3 == 0:
+			then.call()
+		if _try_shot(s, o, spots[i]):
+			return spots[i]
+		if i % 3 == 2:
+			await get_tree().process_frame
+	return Vector3.INF
+
+
 ## A photo from here, now, if one is possible.
-func _now(target: PhotoSubject, o: Objective) -> Photo:
+func _now(target: PhotoSubject, o: Objective, also := Callable()) -> Photo:
 	main.wildlife.clock = main.director.since_start()
 	main.wildlife.settle()
-	var shot := _try_shot(target, o)
+	var shot := _try_shot(target, o, player.global_position, also)
 	if shot:
 		shot.taken_at = main.director.since_start() - main.director.config.countdown
 	return shot
@@ -248,8 +302,14 @@ func _go_and_take(o: Objective) -> bool:
 		return shot[0] != null or main.director.left() < 5.0
 	var line_down: bool = role == "drop" and main.round_state.photos.size() == 1
 	await _run_to(target.global_position, 25.0, 0.8, look)
+	for i in 2: # not from here: walk round to where it would count, as a player would
+		var spot: Vector3 = await _spot_slowly(target, o) if shot[0] == null and o.rule != Objective.Rule.SHOW and main.director.left() > 5.0 else Vector3.INF
+		if spot != Vector3.INF:
+			await _run_to(spot, 14.0, 0.5, look)
 	if shot[0] == null:
 		return false
+	if role in ["drop", "late"] and main.director.since_start() < 30.0 and main.round_state.aim(shot[0], main.park.data, func(_id: String) -> bool: return true).claim == _duel_id():
+		return false # that one belongs to the two in the duel
 	if line_down: # the connection goes just before this photo and is back a little later
 		var good := net.url
 		net.url = "ws://127.0.0.1:9/"
@@ -282,18 +342,39 @@ func _take(photo: Photo) -> bool:
 	return photo in main.round_state.photos
 
 
+## The host chooses the animal for both, or each might see another one as the nearest.
+func _choose_duel() -> void:
+	main.wildlife.clock = 28.0
+	main.wildlife.settle()
+	var f := FileAccess.open(_file("duel"), FileAccess.WRITE)
+	f.store_string(_nearest(main.round_state.objectives[0], main.park.data.spawn).id)
+	f.close()
+
+
+func _duel_id() -> String:
+	return FileAccess.get_file_as_string(_file("duel")) if FileAccess.file_exists(_file("duel")) else ""
+
+
 ## Two players stand at the same animal and press the shutter in the same instant.
 func _duel() -> void:
 	if role == "quit": # stands still for the host's flash first
 		await _wait_for(func() -> bool: return report.has("flashed") or main.director.since_start() > 10.0)
 	var o: Objective = main.round_state.objectives[0]
-	main.wildlife.clock = 28.0
+	await _wait_for(func() -> bool: return _duel_id() != "", 10.0)
+	var target: PhotoSubject = main._all.filter(func(s: PhotoSubject) -> bool: return s.id == _duel_id())[0]
+	main.wildlife.clock = 28.0 # where it will be then
 	main.wildlife.settle()
-	var target := _nearest(o, main.park.data.spawn)
-	await _run_to(target.global_position, 24.0 - main.director.since_start(), 4.5) # where it will be then
+	var at_28 := target.global_position
+	var spot: Vector3 = await _spot_slowly(target, o, 28.0) if o.rule != Objective.Rule.SHOW else Vector3.INF
+	if spot == Vector3.INF:
+		await _run_to(at_28, 24.0 - main.director.since_start(), 4.5)
+	else:
+		await _run_to(spot, 24.0 - main.director.since_start(), 0.5)
 	await _wait_for(func() -> bool: return main.director.since_start() >= 28.0)
-	var photo := _now(target, o)
-	report.duel = {"id": target.id, "ready": photo != null, "before": main.round_state.uses_left}
+	var claims := func(p: Photo) -> bool: # not one that also fits another of their own objectives
+		return main.round_state.aim(p, main.park.data, func(_id: String) -> bool: return true).claim == target.id
+	var photo := _now(target, o, claims)
+	report.duel = {"id": target.id, "ready": photo != null, "before": main.round_state.uses_left, "metres": snappedf(player.global_position.distance_to(target.global_position), 0.1), "taken_by": main.contest.by(target.id), "at": snappedf(main.director.since_start(), 0.01)}
 	if photo == null:
 		return
 	report.duel.won = await _take(photo)
