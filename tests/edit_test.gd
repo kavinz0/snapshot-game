@@ -32,6 +32,9 @@ func _ready() -> void:
 		await _cost()
 		await _preview()
 		await _results_controls()
+		await _entering()
+		await _deleting()
+		await _invited()
 		_standing()
 	if args.is_empty() or args[0] == "layout":
 		await _layout()
@@ -595,13 +598,20 @@ func _online() -> void:
 				rounds[i] = {"photos": _photos([2] if i == 1 else [])}
 			board.show_ranking({"list": list}, rounds, 0)
 			await _audit_online(board, size, "ranking of %d" % n)
+			board.hint(MatchBoard.TO_JUDGES)
+			await _audit_online(board, size, "ranking of %d with the way to the judges" % n)
+			check("lower" in board._note.text and "judging" in board._note.text, "the star is still explained: " + board._note.text)
+			board.hint("")
+			check("judging" not in board._note.text and "lower" in board._note.text, "without a hint it is as before")
 		board.free()
 		for live: bool in [false, true]:
 			var menu := PauseMenu.new()
 			view.add_child(menu)
+			Settings.entry_code = "ab".repeat(16)
 			menu.open(true, live)
 			await _audit_online(menu, size, "menu in a match" if live else "pause menu")
 			menu.free()
+			Settings.entry_code = ""
 
 
 ## Every theme with the longest objectives it can ask for, alone and online.
@@ -648,13 +658,21 @@ func _hanging(stage: EditStage, pair: Control) -> PackedStringArray:
 func _results(size: Vector2i, title: String) -> void:
 	var screen := await _open_results(size, _worst_round(title), 29.9)
 	var wrong := PackedStringArray()
-	for state in ["reveal", "ends", "composition", "lighting", "missing"]:
+	screen.match_button("Waiting for WWWWWWWWWWWWWWWW", false)
+	screen.offer_entry(true, 0)
+	for state in ["reveal", "ends", "composition", "lighting", "missing", "question", "problem"]:
 		match state:
 			"reveal":
 				screen._time = ResultsScreen.EACH * 2.4
 				screen._show_time()
 			"ends": screen.finish()
 			"missing": screen.select(4)
+			"question":
+				screen.select(0)
+				screen._enter_button.pressed.emit()
+			"problem":
+				screen._question._yes.pressed.emit()
+				screen.entry_failed("The photo could not be saved. Please try again.")
 			_: screen._open_category(state)
 		await _frames(2)
 		var found := _fit_problems(screen, size)
@@ -693,6 +711,129 @@ func _open_results(size: Vector2i, r: PhotoRound, left: float) -> ResultsScreen:
 	screen.open(r, RoundScore.of(r.selection(), r.objectives, left), left, 9999.0, "New best, 480 more than before")
 	await _frames(1)
 	return screen
+
+
+## One photo goes to the judges: offered only in a match, asked once more, then final.
+func _entering() -> void:
+	print("\n# Entering a photo")
+	var r := PhotoRound.new()
+	r.objectives = _objectives()
+	r.photos = _photos([4])
+	r.photos.pop_back()
+	for i in 4:
+		r.photos[i].number = i + 4 # numbers count camera uses, not places
+		r.objectives[i].photo = r.photos[i]
+		r.photos[i].pose = Framing.Pose.new()
+	var screen := await _open_results(Vector2i(1280, 720), r, 9.0)
+	screen.finish()
+	var sent := []
+	screen.enter.connect(func(p: Photo, o: Objective) -> void: sent.append([p, o]))
+	check(not screen._enter_button.is_visible_in_tree(), "a round alone offers nothing")
+	screen.match_button("See the ranking", true)
+	screen.offer_entry(true, 0)
+	screen.select(2)
+	await _frames(2)
+	check(screen._enter_button.is_visible_in_tree() and screen._enter_button.text == "Enter photo 3" and not screen._enter_button.disabled, "a match does: " + screen._enter_button.text)
+	screen.select(4)
+	check(screen._enter_button.disabled, "a missed photo cannot be entered")
+	screen.select(2)
+	screen._enter_button.pressed.emit()
+	await _frames(2)
+	var ask := screen._question
+	check(ask.visible and sent.is_empty() and "3" in ask._heading.text, "first a question: " + ask._heading.text)
+	check("name" in ask._text.text and "one photo" in ask._text.text.to_lower(), "that says what is saved and that it is one photo: " + ask._text.text)
+	check(view.gui_get_focus_owner() == ask._yes, "the keyboard is on the answer")
+	screen.entry_failed("The connection was lost.")
+	check(not ask._problem.visible, "a lost line is no problem before anything was sent")
+	for i in 4:
+		await key(KEY_TAB)
+		check(ask.is_ancestor_of(view.gui_get_focus_owner()), "and Tab stays inside it")
+	await key(KEY_1)
+	check(screen._selected == 2, "number keys do not change the photo behind it")
+	await key(KEY_ESCAPE)
+	check(not ask.visible and sent.is_empty() and view.gui_get_focus_owner() == screen._enter_button, "Esc goes back without entering")
+	screen._enter_button.pressed.emit()
+	ask._no.pressed.emit()
+	check(not ask.visible and sent.is_empty(), "and so does the other button")
+	screen._enter_button.pressed.emit()
+	ask._yes.pressed.emit()
+	check(sent.size() == 1 and sent[0][0] == r.photos[2] and sent[0][1] == r.objectives[2], "yes sends the photo and what it was for")
+	check(ask.visible and ask._yes.disabled and "Saving" in ask._yes.text, "and waits: " + ask._yes.text)
+	ask._yes.pressed.emit()
+	check(sent.size() == 1, "a second press sends nothing more")
+	screen.offer_entry(true, 0) # any news of the room meanwhile
+	check(ask.visible and ask._yes.disabled, "other news does not end the waiting")
+	screen.entry_failed("Not connected right now.")
+	check(ask.visible and not ask._yes.disabled and ask._problem.visible and ask._problem.text == "Not connected right now.", "a problem is named and can be tried again")
+	ask._yes.pressed.emit()
+	check(sent.size() == 2 and not ask._problem.visible, "which sends it again")
+	screen.offer_entry(true, 6)
+	check(not ask.visible and screen._enter_button.disabled and screen._enter_button.text == "Photo 3 entered", "then it is done: " + screen._enter_button.text)
+	screen.select(0)
+	check(screen._enter_button.disabled and screen._enter_button.text == "Photo 3 entered", "for good, whichever photo is open")
+	screen.offer_entry(true, -1)
+	check(screen._enter_button.disabled and screen._enter_button.text == "Already entered", "the same player in a second window: " + screen._enter_button.text)
+	screen.offer_entry(false, 0)
+	check(not screen._enter_button.visible, "without a database nothing is offered")
+	screen.offer_entry(true, 0)
+	screen.select(1)
+	screen._enter_button.pressed.emit()
+	screen.open(r, screen.score, 1.0, 1.0, "")
+	check(not ask.visible, "the next round does not start with an old question")
+
+
+## Whoever follows an invite wants to join that friend, not strangers.
+func _invited() -> void:
+	print("\n# Following an invite")
+	await _open()
+	ed.queue_free()
+	for known: String in ["", "Mira"]:
+		for code: String in ["ABCD", ""]:
+			Settings.player_name = known
+			var lobby := LobbyScreen.new()
+			lobby.visible = false
+			view.add_child(lobby)
+			var went := []
+			lobby.enter.connect(func(to: String, _name: String) -> void: went.append(to))
+			lobby.open({}, "", code)
+			await _frames(2)
+			await key(KEY_ENTER)
+			check(went == [code if code else "*"], "Enter with %s and %s goes to %s" % ["a name" if known else "no name", "an invite" if code else "none", went])
+			lobby.free()
+	Settings.player_name = ""
+
+
+func _deleting() -> void:
+	print("\n# Deleting what was entered")
+	await _open()
+	ed.queue_free()
+	var menu := PauseMenu.new()
+	view.add_child(menu)
+	var asked := [0]
+	menu.forget_entries.connect(func() -> void: asked[0] += 1)
+	menu.open(false)
+	check(not menu._entries.visible, "nothing entered, nothing to delete")
+	Settings.entry_code = "ab".repeat(16)
+	menu.open(false)
+	var plain := menu._entries_button.text
+	check(menu._entries.visible and "judging" in menu._entries_text.text, "%s: %s" % [menu._entries_text.text, plain])
+	menu._entries_button.pressed.emit()
+	check(asked[0] == 0 and "really" in menu._entries_button.text.to_lower(), "asks first: " + menu._entries_button.text)
+	menu.open(false)
+	check(menu._entries_button.text == plain, "and forgets the question when the menu opens again")
+	menu._entries_button.pressed.emit()
+	menu._entries_button.pressed.emit()
+	check(asked[0] == 1 and menu._entries_button.disabled, "the second press deletes: " + menu._entries_button.text)
+	menu.entries_gone(false)
+	check(not menu._entries_button.disabled and "again" in menu._entries_text.text, "a problem is named: " + menu._entries_text.text)
+	menu._entries_button.grab_focus()
+	menu._entries_button.pressed.emit()
+	menu._entries_button.pressed.emit()
+	menu.entries_gone(true)
+	check(asked[0] == 2 and not menu._entries_button.visible and "deleted" in menu._entries_text.text, "and success too: " + menu._entries_text.text)
+	check(view.gui_get_focus_owner() != null and view.gui_get_focus_owner().is_visible_in_tree(), "the keyboard still has a place")
+	menu.free()
+	Settings.entry_code = ""
 
 
 ## The stars in the editor: they follow the edit, keep up with a moving slider, and agree with the

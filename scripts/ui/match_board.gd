@@ -6,11 +6,15 @@ signal to_lobby
 signal to_photos
 signal leave
 
+const ABOUT := "Every player's device counted all photos."
+const TO_JUDGES := "In My photos you can enter one for judging."
+
 var _rows: VBoxContainer
 var _note: Label
 var _heading: Label
 var _theme: Label
 var _shown := {}
+var _star := "" ## explains the star behind a result, if there is one
 var _main_button: Button
 var _lines: Array[Control] = []
 var _portraits := Portraits.new()
@@ -58,6 +62,11 @@ func _ready() -> void:
 	page.add_child(foot)
 
 
+## The line below the ranking, "" for the usual one.
+func hint(text: String) -> void:
+	_note.text = (ABOUT if text == "" else text) + _star
+
+
 func has(ranking: Dictionary) -> bool:
 	return is_same(_shown, ranking)
 
@@ -83,7 +92,8 @@ func show_ranking(ranking: Dictionary, rounds: Dictionary, me: int, theme := "")
 		var line := _line(e, rounds.get(int(e.slot), {}), mine)
 		_rows.add_child(line)
 		_lines.append(line)
-	_note.text = "Every player's device counted all photos." + (" * Two devices disagreed here, so the lower score stands." if unsure else "")
+	_star = " * Two devices disagreed here, so the lower score stands." if unsure else ""
+	hint("")
 
 
 func _line(e: Dictionary, round_data: Dictionary, mine: bool) -> Control:

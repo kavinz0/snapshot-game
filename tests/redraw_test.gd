@@ -42,8 +42,8 @@ func _packing() -> void:
 	check(back.at == r.at and back.mode == r.mode and back.edit.value("exposure") == 0.4 and back.edit.angle == 3.0 and back.pose.xform.origin.distance_to(r.pose.xform.origin) < 0.0001, "a recipe survives the way over the network")
 	check(text.length() < 400, "and is %d bytes long" % text.length())
 	var other := r.pack()
-	other.park = PhotoRecipe.PARK + 1
-	check(PhotoRecipe.read(other) == null and PhotoRecipe.read({}) == null and PhotoRecipe.read({"park": PhotoRecipe.PARK, "pose": "AAAA"}) == null, "one from another version of the park, or a broken one, is refused")
+	other.park = PhotoRecipe.park() + 1
+	check(PhotoRecipe.read(other) == null and PhotoRecipe.read({}) == null and PhotoRecipe.read({"park": PhotoRecipe.park(), "pose": "AAAA"}) == null, "one from another version of the park, or a broken one, is refused")
 	r.pose.zoom = Framing.ZOOM_MAX
 	var moved := 0
 	for i in 500:

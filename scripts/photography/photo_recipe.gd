@@ -3,12 +3,15 @@ extends RefCounted
 ## All it takes to draw a photo again on another device: where the camera was, when, which lens and
 ## which edit. About 300 bytes, with no name in it. The park itself is already on every device.
 
-const PARK := 1 ## raise it with every change that makes an old recipe give another picture
-
 var mode := "" ## the match rules, because they set how fast the animals move
 var at := 0.0 ## seconds since the countdown began, the clock of animals, leaves and water
 var pose: Framing.Pose
 var edit := PhotoEdit.new()
+
+
+## The version of the park, in data/themes.json because the match server writes recipes too.
+static func park() -> int:
+	return MatchTheme.park()
 
 
 static func of(photo: Photo, config: MatchConfig) -> PhotoRecipe:
@@ -21,12 +24,12 @@ static func of(photo: Photo, config: MatchConfig) -> PhotoRecipe:
 
 
 func pack() -> Dictionary:
-	return {"park": PARK, "mode": mode, "at": at, "pose": OnlineMatch.pack_pose(pose), "edit": OnlineMatch.pack_edit(edit)}
+	return {"park": park(), "mode": mode, "at": at, "pose": OnlineMatch.pack_pose(pose), "edit": OnlineMatch.pack_edit(edit)}
 
 
 ## null when it was made in another version of the park or cannot be read.
 static func read(d: Dictionary) -> PhotoRecipe:
-	if int(d.get("park", 0)) != PARK:
+	if int(d.get("park", 0)) != park():
 		return null
 	var r := PhotoRecipe.new()
 	r.mode = str(d.get("mode", ""))

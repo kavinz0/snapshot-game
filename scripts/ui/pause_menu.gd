@@ -5,6 +5,7 @@ extends Control
 signal resume
 signal restart
 signal quit_to_title
+signal forget_entries ## delete every photo this player entered for judging
 
 var _heading: Label
 var _round_buttons: Array[Control] = []
@@ -13,6 +14,10 @@ var _restart: Button
 var _leave: Button
 var _graphics_note: Label
 var _controls := ControlsMenu.new()
+var _entries: Control
+var _entries_text: Label
+var _entries_button: Button
+var _sure := false
 
 
 func _ready() -> void:
@@ -51,6 +56,11 @@ func _ready() -> void:
 	var change := UiKit.button("Change keys", false, 15)
 	change.pressed.connect(func() -> void: _controls.open())
 	keys.add_child(change)
+	_entries = _line(col, "")
+	_entries_text = _entries.get_child(0)
+	_entries_button = UiKit.button("", false, 15)
+	_entries_button.pressed.connect(_forget)
+	_entries.add_child(_entries_button)
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
 	col.add_child(gap)
@@ -82,8 +92,37 @@ func open(in_round: bool, live := false) -> void:
 	for b in _round_buttons:
 		b.visible = in_round
 	_note()
+	_entries.visible = Settings.entry_code != ""
+	_entries_text.text = "Photos you entered for judging"
+	_ask_entries()
 	visible = true
 	_resume.grab_focus.call_deferred()
+
+
+func _ask_entries() -> void:
+	_sure = false
+	_entries_button.text = "Delete all"
+	_entries_button.visible = true
+	_entries_button.disabled = false
+
+
+func _forget() -> void:
+	if _sure:
+		_entries_button.text = "Deleting…"
+		_entries_button.disabled = true
+		forget_entries.emit()
+	else:
+		_sure = true
+		_entries_button.text = "Really delete all?"
+
+
+## What the match server answered.
+func entries_gone(done: bool) -> void:
+	_ask_entries()
+	if done and is_visible_in_tree():
+		_resume.grab_focus() # its button is about to go
+	_entries_button.visible = not done
+	_entries_text.text = "Your entered photos are deleted" if done else "That did not work. Please try again"
 
 
 func _unhandled_input(event: InputEvent) -> void:

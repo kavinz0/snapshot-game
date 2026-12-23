@@ -762,6 +762,21 @@ func test_the_last_words_of_the_server_are_heard() -> void:
 	c.free()
 
 
+func test_the_code_that_owns_the_entries() -> void:
+	Settings.use_scratch()
+	check(Settings.entry_code == "", "a player who enters nothing has no code")
+	var code: String = Settings.code_for_entries()
+	check(RegEx.create_from_string("^[0-9a-f]{32}$").search(code) != null, "a random code: %d characters" % code.length())
+	check(Settings.code_for_entries() == code, "the same one every time")
+	Settings.entry_code = ""
+	Settings._load()
+	check(Settings.entry_code == code, "and after a restart")
+	Settings.forget_entries()
+	check(Settings.entry_code == "" and Settings.code_for_entries() != code, "after deleting, new entries have nothing to do with the old ones")
+	Settings.use_scratch()
+	check(Settings.entry_code == "", "tests start without")
+
+
 func test_wildlife_is_deterministic_and_in_place() -> void:
 	var data: ParkData = load("res://assets/parks/evergreen/park.res")
 	var a := Wildlife.new()

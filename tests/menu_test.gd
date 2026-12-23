@@ -173,6 +173,7 @@ func _menu() -> void:
 	main.pause.resume.emit()
 	await _frames()
 	check(not main.pause.visible and _focused() == "settings", "and closes again")
+	await _delete_entries()
 	main.title.choose("quit", true)
 	await _frames()
 	check(main.title.page == "goodbye", "in a browser QUIT says goodbye, because a page cannot close itself")
@@ -185,6 +186,43 @@ func _menu() -> void:
 
 
 # --- the theme ------------------------------------------------------------------------------
+
+
+## The way of somebody who comes back another day only to delete what they entered.
+func _delete_entries() -> void:
+	var server := TCPServer.new()
+	server.listen(0, "127.0.0.1")
+	main.entries.url = "http://127.0.0.1:%d/api/play" % server.get_local_port()
+	var code := "ab".repeat(16)
+	Settings.entry_code = code
+	for status: String in ["503 Service Unavailable", "200 OK"]:
+		main.pause.open(false)
+		main.pause._entries_button.pressed.emit()
+		main.pause._entries_button.pressed.emit()
+		var heard := ""
+		var peer: StreamPeerTCP
+		for i in 600:
+			if peer == null and server.is_connection_available():
+				peer = server.take_connection()
+			if peer:
+				peer.poll()
+				if peer.get_available_bytes() > 0:
+					heard += peer.get_utf8_string(peer.get_available_bytes())
+				if code in heard:
+					break
+			await get_tree().process_frame
+		check(heard.begins_with("POST /api/play") and code in heard, "deleting reaches the server from the main menu, without a park")
+		if peer:
+			peer.put_data(("HTTP/1.1 %s\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}" % status).to_utf8_buffer())
+		for i in 600:
+			if "Deleting" not in main.pause._entries_button.text:
+				break
+			await get_tree().process_frame
+		check(("deleted" if status.begins_with("200") else "again") in main.pause._entries_text.text, "%s: %s" % [status, main.pause._entries_text.text])
+		check(Settings.entry_code == ("" if status.begins_with("200") else code), "the code is forgotten only when it worked")
+		main.pause.resume.emit()
+	server.stop()
+
 
 func _themes() -> void:
 	main.title.choose("solo")

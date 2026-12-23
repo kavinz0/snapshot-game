@@ -564,6 +564,26 @@ func shot_online() -> void:
 	on.open_board()
 	await _wait(3.0)
 	await _save("online-ranking")
+	on.board.to_photos.emit() # the way to the judges
+	await _wait(0.4)
+	var place := 0
+	while main.results._photos[place] == null:
+		place += 1
+	main.results.select(place)
+	await _wait(0.4)
+	await _save("online-entry-offer")
+	main.results._enter_button.pressed.emit()
+	await _wait(0.4)
+	await _save("online-entry-question")
+	main.results._question._yes.pressed.emit()
+	while main.results.asking():
+		await get_tree().process_frame
+	await _wait(0.4)
+	await _save("online-entry-done")
+	main.pause.open(false)
+	await _wait(0.4)
+	await _save("online-entry-settings")
+	main.pause.visible = false
 	on.leave()
 
 

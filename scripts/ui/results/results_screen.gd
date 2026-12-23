@@ -6,6 +6,7 @@ extends Control
 signal again(same: bool)
 signal quit_to_title
 signal to_ranking
+signal enter(photo: Photo, objective: Objective) ## for judging
 
 const EACH := 0.72 ## seconds one photo gets during the reveal
 const COUNT_UP := 0.48
@@ -45,6 +46,9 @@ var _list: VBoxContainer
 var _first_button: Button
 var _match_button: Button
 var _again: Button ## the same round once more
+var _enter_button: Button
+var _question := EntryQuestion.new()
+var _entered := 0 ## number of the photo that was entered, -1 when it happened in another window
 
 
 func _ready() -> void:
@@ -83,6 +87,14 @@ func _ready() -> void:
 	resized.connect(fit)
 	fit.call()
 	page.add_child(_footer())
+	add_child(_question)
+	_question.answered.connect(func(yes: bool) -> void:
+		if yes:
+			_question.save()
+			enter.emit(_photos[_selected], _objectives[_selected])
+		else:
+			_question.visible = false
+			_enter_button.grab_focus())
 
 
 # --- building -------------------------------------------------------------------------------
@@ -211,7 +223,12 @@ func _footer() -> Control:
 	var home := UiKit.button("Menu", false, 14)
 	home.tooltip_text = "Back to the main menu"
 	home.pressed.connect(func() -> void: quit_to_title.emit())
-	for b: Button in [retry, home]:
+	_enter_button = UiKit.button("", false, 14)
+	_enter_button.tooltip_text = "Let other players judge this photo"
+	_enter_button.add_theme_color_override("font_disabled_color", UiKit.MUTED) # "Photo 3 entered" has to stay readable
+	_enter_button.visible = false
+	_enter_button.pressed.connect(func() -> void: _question.ask(_selected + 1))
+	for b: Button in [_enter_button, retry, home]:
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		for state in ["normal", "hover", "pressed", "focus"]:
 			var s := b.get_theme_stylebox(state) as StyleBoxFlat
@@ -231,6 +248,38 @@ func match_button(text: String, ready_now: bool) -> void:
 	_match_button.disabled = not ready_now
 
 
+## One photo of a match with others can go to the judges. `number` is the one that did, or 0.
+func offer_entry(offered: bool, number: int) -> void:
+	_entered = number
+	_enter_button.visible = offered
+	if not offered or number != 0:
+		_question.visible = false
+	_name_entry()
+
+
+## It was not saved. The question stays, so the player can try again.
+func entry_failed(why: String) -> void:
+	if _question.waiting():
+		_question.fail(why)
+
+
+## The player is being asked, so nothing may take this screen away.
+func asking() -> bool:
+	return _question.visible
+
+
+func _name_entry() -> void:
+	if _entered == 0:
+		_enter_button.text = "Enter photo %d" % (_selected + 1)
+		_enter_button.disabled = _selected < 0 or _photos[_selected] == null
+		return
+	_enter_button.disabled = true
+	_enter_button.text = "Already entered"
+	for i in _photos.size():
+		if _photos[i] and _photos[i].number == _entered:
+			_enter_button.text = "Photo %d entered" % (i + 1)
+
+
 # --- opening --------------------------------------------------------------------------------
 
 ## `standing` is how this round compares with the player's own earlier ones.
@@ -245,6 +294,7 @@ func open(r: PhotoRound, result: RoundScore, time_left: float, metres: float, st
 	for i in _photos.size():
 		_cards[i].show_photo(_photos[i], _edit(i))
 	_open_category("")
+	_question.visible = false
 	_selected = -1
 	_beat = -1
 	_time = 0.0
@@ -331,6 +381,7 @@ func select(i: int) -> void:
 	_pair.visible = p != null
 	_compare(false)
 	_title.text = _objectives[_selected].title
+	_name_entry()
 	_list.visible = s != null
 	_facts.text = _describe(p) if p else ""
 	if s:
@@ -386,6 +437,12 @@ func _describe_edit(e: PhotoEdit) -> String:
 
 func _input(event: InputEvent) -> void: # before the focused button, or Space would press it
 	if not is_visible_in_tree() or not event.is_pressed() or event.is_echo():
+		return
+	if asking():
+		if event.is_action_pressed("pause"):
+			if not _question.waiting():
+				_question.answered.emit(false)
+			get_viewport().set_input_as_handled()
 		return
 	if revealing(): # any key or click moves straight to the end
 		if event is InputEventKey or event is InputEventMouseButton:

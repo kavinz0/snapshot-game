@@ -7,6 +7,7 @@ const FILE := "res://data/themes.json"
 
 static var _all: Array[MatchTheme] = []
 static var _again: Array = []
+static var _parks := {}
 
 var id := ""
 var title := ""
@@ -28,6 +29,7 @@ static func all() -> Array[MatchTheme]:
 	if _all.is_empty():
 		var file: Dictionary = (load(FILE) as JSON).data
 		_again = file.again
+		_parks = file.parks
 		for key: String in file.themes:
 			var t := MatchTheme.new()
 			t.id = key
@@ -39,6 +41,12 @@ static func all() -> Array[MatchTheme]:
 
 static func playable(for_ranked := false) -> Array[MatchTheme]:
 	return all().filter(func(t: MatchTheme) -> bool: return t.ranked if for_ranked else t.casual)
+
+
+## The version of a map. It rises with every change that makes a stored photo look different.
+static func park(of_map := "evergreen") -> int:
+	all()
+	return int(_parks.get(of_map, 0))
 
 
 ## null for a name that does not exist, or no name.

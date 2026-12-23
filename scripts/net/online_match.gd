@@ -29,6 +29,7 @@ var _jobs: Array[Dictionary] = []
 var _rounds := {} ## slot -> {round, score, photos}
 var _safe_until := -1.0
 var _jammed_until := -1.0 ## match time; until then the shutter is locked
+var _entered := 0 ## number of the photo that this player entered for judging, -1: in another window
 var _rest_until := -1.0 ## match time; until then this player cannot disrupt anybody
 var _badge: PanelContainer
 var _badge_text: Label
@@ -76,6 +77,7 @@ func build(ui: Node) -> void:
 		leave()
 		_main.go_title())
 	ui.add_child(board)
+	_main.results.enter.connect(_enter_photo)
 	_badge = UiKit.panel(UiKit.box(UiKit.PANEL_SOLID, 10, 14, 7, UiKit.AMBER))
 	_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_badge_text = UiKit.label("", 14, 600)
@@ -141,6 +143,7 @@ func _on_room(room: Dictionary) -> void:
 func _begin(room: Dictionary) -> void:
 	_end()
 	_number = int(room.match)
+	_entered = 0
 	ranking = {}
 	_locked = {}
 	_pictures.clear()
@@ -175,6 +178,10 @@ func _on_joined() -> void: # again, after a drop: hand over what was missed
 	if playing:
 		for p in missing(net.kept, net.lost):
 			_send_photo(p)
+		if net.entered > 0:
+			_entered = net.entered
+		elif _main.results.asking(): # the answer was lost with the line
+			_main.results.entry_failed("The connection was lost. Please try again.")
 	_saved = ""
 	if playing and _main.director.phase in [MatchDirector.Phase.SUBMITTED, MatchDirector.Phase.REVIEW]:
 		_send_final()
@@ -216,6 +223,13 @@ func _on_message(m: Dictionary) -> void:
 			if int(m.match) == _number:
 				ranking = m
 				_tell_results()
+		"entered":
+			if playing:
+				if m.ok or m.why == "already":
+					_entered = int(m.n) if m.ok else -1
+					_tell_results()
+				else:
+					_main.results.entry_failed("The photo could not be saved. Please try again.")
 		"refused":
 			if playing:
 				if not m.get("flash", false): # the match does not know this photo, so it must not stay in the list here either
@@ -310,6 +324,15 @@ func _send_final() -> void:
 	var s := _main.editor.session
 	if s:
 		net.say({"t": "submit", "left": s.time_left, "edits": pack_edits(s)})
+
+
+# --- photos for the judges ------------------------------------------------------------------
+
+func _enter_photo(photo: Photo, objective: Objective) -> void:
+	if net.online:
+		net.say({"t": "enter", "n": photo.number, "for": objective.id, "by": Settings.code_for_entries()})
+	else:
+		_main.results.entry_failed("Not connected right now. Please try again in a moment.")
 
 
 func _on_phase(phase: MatchDirector.Phase) -> void:
@@ -517,11 +540,14 @@ func _judge_shot(j: Dictionary) -> bool:
 func _tell_results() -> void:
 	if not (_main.results.visible or board.visible):
 		return
+	var offered: bool = net.room.get("entries", false) and (net.online or net.is_trying())
+	_main.results.offer_entry(offered, _entered)
 	if not ranking.is_empty():
 		var first := not board.has(ranking)
 		board.show_ranking(ranking, _rounds, net.slot, _main.round_state.theme.title if _main.round_state.theme else "")
+		board.hint(MatchBoard.TO_JUDGES if offered and _entered == 0 else "")
 		_main.results.match_button("See the ranking", true)
-		if first and _main.results.visible and not _main.results.revealing():
+		if first and _main.results.visible and not _main.results.revealing() and not _main.results.asking():
 			open_board()
 	elif not net.online and not net.is_trying():
 		_main.results.match_button("Connection lost", false)

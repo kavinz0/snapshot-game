@@ -17,6 +17,7 @@ var soft_flash := false ## a disruption is an even veil instead of static
 var challenge_day := "" ## the day that challenge_best belongs to
 var challenge_best := 0
 var player_name := "" ## what others in a match see
+var entry_code := "" ## random; whoever has it owns the photos entered for judging. "" before the first one
 
 var presets: Array[Dictionary] = Presets.defaults()
 
@@ -185,6 +186,7 @@ func use_scratch() -> void:
 	recent_themes.clear()
 	challenge_day = ""
 	challenge_best = 0
+	entry_code = ""
 	Album.folder = OS.get_temp_dir().path_join("snapshot_album_%d/" % OS.get_process_id()) # tests run side by side
 	_bind()
 
@@ -238,6 +240,20 @@ func played_theme(id: String) -> void:
 	save()
 
 
+## Stands for this player where photos are judged, instead of a name. Made up when it is first needed.
+func code_for_entries() -> String:
+	if entry_code == "":
+		entry_code = Crypto.new().generate_random_bytes(16).hex_encode()
+		save()
+	return entry_code
+
+
+## After their entries were deleted. The next one gets a new code, so nothing connects the two.
+func forget_entries() -> void:
+	entry_code = ""
+	save()
+
+
 ## Files a finished round and says where it stands among this player's own rounds.
 func record_round(total: int) -> String:
 	rounds_played += 1
@@ -258,4 +274,4 @@ func record_round(total: int) -> String:
 
 
 func _saved() -> Array[String]:
-	return ["mouse_sensitivity", "invert_y", "head_bob", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile", "player_name", "soft_flash", "challenge_day", "challenge_best"]
+	return ["mouse_sensitivity", "invert_y", "head_bob", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile", "player_name", "soft_flash", "challenge_day", "challenge_best", "entry_code"]

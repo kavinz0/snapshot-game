@@ -26,6 +26,7 @@ var hud: Hud
 var finder_view: Viewfinder
 var title: TitleScreen
 var pause: PauseMenu
+var entries := Entries.new()
 var editor: EditScreen
 var results: ResultsScreen
 var roll: PhotoRollView
@@ -159,6 +160,9 @@ func _build_front() -> void:
 		online.leave()
 		go_title())
 	_front.add_child(pause)
+	add_child(entries)
+	pause.forget_entries.connect(entries.forget)
+	entries.gone.connect(pause.entries_gone)
 	loading = LoadingScreen.new()
 	loading.back.connect(func() -> void:
 		loading.leave()

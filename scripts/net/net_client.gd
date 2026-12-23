@@ -31,6 +31,7 @@ var id := ""
 var slot := -1
 var kept: Array = [] ## numbers of the photos that the server has, as of the last time we joined
 var lost: Array = [] ## {n, id, by}: photos of a subject that somebody else got first
+var entered := 0 ## number of the photo entered for judging, as of the last time we joined
 var round_trip := 0.0 ## seconds
 
 var _socket: WebSocketPeer
@@ -220,6 +221,7 @@ func _hear(m: Dictionary) -> void:
 			slot = int(m.slot)
 			kept = m.kept
 			lost = m.lost
+			entered = int(m.get("entered", 0))
 			_tries = 0
 			_knocks = 0
 			online = true
