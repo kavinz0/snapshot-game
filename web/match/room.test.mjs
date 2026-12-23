@@ -1,0 +1,228 @@
+// node --test web/match. Whole matches on a clock that the test moves.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import test from 'node:test';
+import { cleanName, Room } from './room.mjs';
+
+const modes = createRequire(import.meta.url)('../../data/match_modes.json');
+
+function setup(n, options = {}) {
+	let clock = 1000;
+	const room = new Room('ABCD', { ...options, now: () => clock });
+	const people = [];
+	const add = (name = `P${people.length + 1}`, token) => {
+		const got = [];
+		const link = { send: (d) => got.push(typeof d === 'string' ? JSON.parse(d) : d), close() { link.closed = true; } };
+		const p = room.join(link, { name, token });
+		const me = { p, link, got, last: (t) => got.filter((m) => m.t === t).at(-1), bytes: (k) => got.filter((m) => Buffer.isBuffer(m) && m[0] === k) };
+		if (!token) people.push(me);
+		return me;
+	};
+	for (let i = 0; i < n; i++) add();
+	const wait = (s) => { for (let left = s; left > 0.0001; left -= 0.1) { clock += Math.min(0.1, left); room.tick(); } };
+	const jump = (s) => { clock += s; room.tick(); };
+	return { room, people, add, wait, jump, get clock() { return clock; } };
+}
+
+const pose = (x = 0, z = 0, zoom = 1) => {
+	const b = Buffer.alloc(60);
+	[1, 0, 0, 0, 1, 0, 0, 0, 1, x, 1.6, z, zoom, 5, 0].forEach((v, i) => b.writeFloatLE(v, i * 4));
+	return b.toString('base64');
+};
+const move = (x, z) => { const b = Buffer.alloc(11); b[0] = 1; b.writeInt16LE(x * 100, 1); b.writeInt16LE(z * 100, 5); return b; };
+const small = (n) => Buffer.concat([Buffer.from([3, n]), Buffer.alloc(100, 7)]);
+const shoot = (m, me, n, at = m.room.time()) => m.room.hear(me.p, { t: 'shot', n, at, pose: pose() });
+const start = (m) => { for (const q of m.people) m.room.hear(q.p, { t: 'ready', on: true }); m.wait(0.1); };
+
+test('eight players, one whole casual match', () => {
+	const m = setup(8);
+	assert.equal(m.people[7].last('room').players.length, 8);
+	assert.equal(m.room.join({ send() {} }, { name: 'ninth' }), null, 'there are eight places');
+	start(m);
+	const told = m.people.map((q) => q.last('room'));
+	assert.ok(told.every((r) => r.phase === 'match' && r.start === told[0].start && r.seed === told[0].seed), 'same start and same objectives for all');
+	m.wait(1.5 + 3 + 2);
+	for (const [i, q] of m.people.entries()) { shoot(m, q, 1); m.room.hearBinary(q.p, small(1)); m.room.hearBinary(q.p, move(i, 0)); }
+	m.wait(0.2);
+	assert.equal(m.people[0].bytes(2).length, 1, 'one packet for everybody\'s movement');
+	assert.equal(m.people[0].bytes(2)[0].length, 5 + 8 * 11);
+	assert.equal(m.people[0].bytes(4).length, 0, 'no pictures while people are running');
+	m.wait(modes.modes.casual.photo_seconds);
+	assert.equal(m.people[0].bytes(4).length, 7, 'then everyone else\'s picture');
+	m.room.hear(m.people[0].p, { t: 'submit', left: 9999, edits: { 1: { look: { contrast: 12, 'BAD KEY': 3, tint: 'x' }, crop: [0, 0, 1], angle: 900 } } });
+	const left = m.people[0].p.left;
+	assert.ok(left > 100 && left <= m.room.editEnd() - m.room.time() + 0.75, 'nobody can claim more time than there is');
+	assert.deepEqual(m.people[0].p.edits, { 1: { look: { contrast: 12 }, crop: [0, 0, 1, 1], aspect: 0, angle: 45 } });
+	m.room.hear(m.people[0].p, { t: 'edit', edits: {} });
+	assert.equal(m.people[0].p.edits[1].look.contrast, 12, 'locked means locked');
+	m.room.hear(m.people[1].p, { t: 'edit', edits: { 1: { look: { exposure: 0.5 } } } });
+	m.wait(m.room.editEnd() + 1.4 - m.room.time());
+	assert.equal(m.room.phase, 'match');
+	m.wait(0.3);
+	assert.equal(m.room.phase, 'scoring', 'locked by the clock');
+	const locked = m.people[7].last('locked');
+	assert.equal(locked.players[1].edits[1].look.exposure, 0.5, 'the last edits count without pressing anything');
+	assert.equal(locked.players[1].left, 0);
+	const of = m.people.map((q, i) => ({ slot: i, total: 100 + i, exact: 100.5 + i, photos: [20] }));
+	for (const [i, q] of m.people.entries()) m.room.hear(q.p, { t: 'scores', of: i === 0 ? of.map((v) => (v.slot === 0 ? { ...v, total: 510 } : v)) : of });
+	m.wait(0.1);
+	const r = m.people[3].last('results').list;
+	assert.deepEqual(r.map((e) => e.slot), [7, 6, 5, 4, 3, 2, 1, 0], 'ranked');
+	assert.equal(r[7].total, 100, 'one browser cannot raise its own score');
+	assert.equal(m.room.phase, 'lobby');
+	start(m);
+	assert.equal(m.room.phase, 'match', 'and again');
+	assert.notEqual(m.room.seed, told[0].seed);
+	assert.ok(m.people.every((q) => !q.p.shots.length && !q.p.done));
+});
+
+test('phases only go forward, whatever the server\'s own pace', () => {
+	for (const step of [0.1, 1.7, 60, 500]) {
+		const m = setup(2);
+		start(m);
+		const seen = [];
+		for (let i = 0; i < 260 / step + 30; i++) { m.jump(step); if (seen.at(-1) !== m.room.phase) seen.push(m.room.phase); }
+		assert.deepEqual(seen, ['match', 'scoring', 'lobby'].slice(seen[0] === 'match' ? 0 : 1), `steps of ${step} s`);
+		assert.equal(m.people[0].got.filter((g) => g.t === 'locked').length, 1);
+		assert.equal(m.people[0].got.filter((g) => g.t === 'results').length, 1);
+	}
+});
+
+test('everyone finished early: no waiting', () => {
+	const m = setup(2);
+	start(m);
+	m.wait(modes.modes.casual.photo_seconds + 6);
+	for (const q of m.people) m.room.hear(q.p, { t: 'submit', left: 50, edits: {} });
+	m.wait(0.1);
+	assert.equal(m.room.phase, 'scoring');
+});
+
+test('photos that cannot be true are refused', () => {
+	const m = setup(2);
+	const [a, b] = m.people;
+	shoot(m, a, 1);
+	assert.equal(a.last('refused').why, 'no match');
+	start(m);
+	m.wait(3);
+	shoot(m, a, 1);
+	assert.equal(a.last('refused').why, 'wrong time', 'not during the countdown');
+	m.wait(3);
+	shoot(m, a, 1, m.room.time() + 5);
+	assert.equal(a.last('refused').why, 'wrong time', 'not from the future');
+	m.room.hearBinary(a.p, move(0, 0));
+	m.room.hear(a.p, { t: 'shot', n: 1, at: m.room.time(), pose: pose(80, 0) });
+	assert.equal(a.last('refused').why, 'too far away');
+	for (const bad of ['', 'zzz', pose(0, 0, 40), pose(NaN)]) { m.room.hear(a.p, { t: 'shot', n: 1, at: m.room.time(), pose: bad }); assert.equal(a.last('refused').why, 'wrong pose'); }
+	for (let n = 1; n <= 10; n++) { shoot(m, a, n); m.wait(0.4); }
+	assert.equal(a.p.shots.length, 10);
+	shoot(m, a, 11);
+	assert.equal(a.last('refused').why, 'no camera uses left');
+	shoot(m, b, 1); shoot(m, b, 2);
+	assert.equal(b.last('refused').why, 'too fast');
+	m.room.hearBinary(b.p, small(2));
+	assert.ok(!b.p.shots[0].small, 'no picture without a photo');
+	m.wait(90);
+	shoot(m, b, 3);
+	assert.equal(b.last('refused').why, 'wrong time', 'not after the end');
+});
+
+test('nobody can teleport', () => {
+	const m = setup(2);
+	start(m);
+	m.wait(5);
+	const a = m.people[0].p;
+	m.room.hearBinary(a, move(0, 0));
+	m.wait(0.1);
+	m.room.hearBinary(a, move(60, 0));
+	assert.equal(a.at.x, 0);
+	m.wait(1);
+	m.room.hearBinary(a, move(9, 0));
+	assert.equal(a.at.x, 9, 'a second of running is fine');
+});
+
+test('a lost connection keeps its place, its photos and its edits', () => {
+	const m = setup(3);
+	start(m);
+	m.wait(8);
+	const [a, b] = m.people;
+	shoot(m, a, 1);
+	m.room.hearBinary(a.p, small(1));
+	m.room.drop(a.p, a.link);
+	assert.equal(m.room.host, b.p.id, 'someone else can start the next match');
+	assert.equal(b.last('room').players[0].on, false);
+	m.wait(40);
+	shoot(m, b, 1);
+	m.room.hearBinary(b.p, small(1));
+	m.wait(60);
+	const back = m.add('a', a.p.token);
+	assert.equal(back.p, a.p);
+	assert.equal(m.room.players.size, 3);
+	const r = back.last('room');
+	assert.ok(r.start === m.room.start && r.players[0].on);
+	m.wait(1);
+	assert.equal(back.bytes(4).length, 1, 'pictures that were missed come again');
+	m.room.drop(a.p, back.link);
+	m.wait(130);
+	assert.equal(b.last('locked').players.length, 3, 'whoever dropped out is still ranked');
+	for (const q of [m.people[1], m.people[2]]) m.room.hear(q.p, { t: 'scores', of: [0, 1, 2].map((slot) => ({ slot, total: 50, exact: 50, photos: [] })) });
+	m.wait(0.1);
+	assert.deepEqual(b.last('results').list.map((e) => e.place), [1, 1, 1], 'a tie is a tie');
+	m.wait(15);
+	assert.equal(m.room.players.size, 2, 'and leaves the lobby afterwards');
+});
+
+test('late joins', () => {
+	const m = setup(2);
+	start(m);
+	m.wait(10);
+	assert.equal(m.add().p.in, true, 'early enough to play');
+	m.wait(10);
+	const late = m.add();
+	assert.equal(late.p.in, false, 'too late: waits for the next one');
+	shoot(m, late, 1);
+	assert.equal(late.last('refused').why, 'no match');
+	const n = late.bytes(2).length;
+	m.wait(220);
+	assert.equal(late.bytes(2).length, n);
+	assert.equal(late.last('locked').players.length, 3);
+	m.wait(20);
+	start(m);
+	assert.equal(late.p.in, true);
+});
+
+test('two browsers that disagree: the lower score, marked', () => {
+	const m = setup(2);
+	start(m);
+	m.wait(100);
+	for (const q of m.people) m.room.hear(q.p, { t: 'submit', left: 1, edits: {} });
+	m.wait(0.1);
+	m.room.hear(m.people[0].p, { t: 'scores', of: [{ slot: 0, total: 400, exact: 400 }, { slot: 1, total: 200, exact: 200 }] });
+	m.room.hear(m.people[1].p, { t: 'scores', of: [{ slot: 0, total: 300, exact: 300 }, { slot: 1, total: 200, exact: 200 }] });
+	m.wait(0.1);
+	const [first, second] = m.people[0].last('results').list;
+	assert.deepEqual([first.total, first.sure, second.sure], [300, false, true]);
+});
+
+test('quick matches start by themselves, private ones do not', () => {
+	const open = setup(2, { open: true });
+	open.wait(19);
+	assert.equal(open.room.phase, 'lobby');
+	open.wait(2);
+	assert.equal(open.room.phase, 'match');
+	const closed = setup(2);
+	closed.wait(100);
+	assert.equal(closed.room.phase, 'lobby');
+	closed.room.hear(closed.people[1].p, { t: 'start' });
+	assert.equal(closed.room.phase, 'lobby', 'only the host may skip the wait');
+	closed.room.hear(closed.people[0].p, { t: 'start' });
+	assert.equal(closed.room.phase, 'match');
+});
+
+test('names and closed modes', () => {
+	assert.equal(cleanName('  <b>Zoë</b>  \n 雪 '), 'bZoëb 雪');
+	assert.equal(cleanName(''), 'Photographer');
+	const m = setup(0, { mode: 'elite' });
+	assert.equal(m.room.config.id, 'casual', 'ranked is closed');
+	m.add('Ana'); m.add('ana');
+	assert.equal(m.people[1].p.name, 'ana 2');
+});

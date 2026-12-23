@@ -1,0 +1,292 @@
+// One match room. It owns the clock, the phases, camera uses and the final ranking; browsers only
+// ask. No network and no timers in here: time comes in through now(), so tests can run a whole
+// match in a moment. Times are seconds. See documentation/MULTIPLAYER.md for every message.
+import { randomInt, randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+
+const modes = createRequire(import.meta.url)('../../data/match_modes.json');
+
+export const PLAYERS = 8;
+const CAMERA_USES = 10;
+const LEAD = 1.5; // everyone hears about the start before the countdown begins
+const LATE_JOIN = 15; // seconds into photography during which someone can still step in
+const LOCK_GRACE = 1.5; // for edits that were sent at the last moment
+const SCORE_WAIT = 20;
+const AUTO_START = 20; // a quick match with two or more players starts by itself
+const RESULTS_TIME = 45; // before a quick match goes on by itself
+const LOBBY_GRACE = 12; // how long a lost connection keeps its place in the lobby
+const TOP_SPEED = 14; // metres a second, well above sprinting downhill
+const MAX_SMALL = 40000;
+const POSE_FLOATS = 15; // 12 for the transform, zoom, focus, flash
+
+export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Photographer';
+const number = (v, low, high) => (Number.isFinite(v) ? Math.min(Math.max(v, low), high) : low);
+
+export class Room {
+	constructor(code, { open = false, mode = modes.default, now }) {
+		this.code = code;
+		this.open = open; // may strangers be placed here?
+		this.config = modes.modes[mode]?.open ? { id: mode, ...modes.modes[mode] } : { id: modes.default, ...modes.modes[modes.default] };
+		this.now = now;
+		this.players = new Map();
+		this.host = '';
+		this.phase = 'lobby'; // lobby, match, scoring
+		this.auto = 0;
+		this.start = 0;
+		this.match = 0;
+		this.seed = 0;
+		this.emptySince = now();
+	}
+
+	// --- people -------------------------------------------------------------------------------
+
+	connected() { return [...this.players.values()].filter((p) => p.link); }
+	playing() { return [...this.players.values()].filter((p) => p.in); }
+
+	join(link, { name, token }) {
+		let p = [...this.players.values()].find((q) => q.token === token);
+		if (p) {
+			p.link?.close(4001, 'opened somewhere else');
+			p.link = link;
+			p.backlog = this.imagesFor(p);
+		} else {
+			if (this.players.size >= PLAYERS) return null;
+			const used = new Set([...this.players.values()].map((q) => q.slot));
+			let slot = 0;
+			while (used.has(slot)) slot++;
+			p = { id: randomUUID().slice(0, 8), token: randomUUID(), slot, name: this.freeName(cleanName(name)), ready: false, in: false };
+			this.players.set(p.id, p);
+			p.link = link;
+			this.enter(p, this.phase === 'match' && this.time() < this.config_countdown() + LATE_JOIN);
+		}
+		p.heard = this.now();
+		if (!this.players.get(this.host)?.link) this.host = p.id;
+		this.send(p, { t: 'welcome', id: p.id, token: p.token, slot: p.slot });
+		this.tell();
+		if (this.phase === 'scoring') this.send(p, this.lockedMessage());
+		return p;
+	}
+
+	freeName(name) {
+		const taken = new Set([...this.players.values()].map((p) => p.name.toLowerCase()));
+		let out = name;
+		for (let i = 2; taken.has(out.toLowerCase()); i++) out = `${name.slice(0, 13)} ${i}`;
+		return out;
+	}
+
+	enter(p, taking_part) {
+		Object.assign(p, { in: taking_part, ready: false, shots: [], edits: {}, done: false, left: 0, at: null, moved: false, votes: null, backlog: [] });
+	}
+
+	drop(p, link) { // the connection is gone; the place stays for a while
+		if (p.link !== link) return;
+		p.link = null;
+		p.ready = false;
+		p.lostAt = this.now();
+		if (this.host === p.id) this.host = this.connected()[0]?.id ?? p.id;
+		if (!this.connected().length) this.emptySince = this.now();
+		this.tell();
+	}
+
+	leave(p) {
+		this.drop(p, p.link);
+		if (!p.in) this.players.delete(p.id);
+		else p.gone = true; // finished photos still count
+		this.tell();
+	}
+
+	// --- time ---------------------------------------------------------------------------------
+
+	config_countdown() { return modes.countdown_seconds; }
+	time() { return this.now() - this.start; }
+	photoEnd() { return this.config_countdown() + this.config.photo_seconds; }
+	editEnd() { return this.photoEnd() + this.config.edit_seconds; }
+
+	begin() {
+		this.phase = 'match';
+		this.match++;
+		this.seed = randomInt(1, 2 ** 31 - 1);
+		this.start = this.now() + LEAD;
+		this.auto = 0;
+		this.results = null;
+		for (const p of [...this.players.values()]) {
+			if (p.gone) this.players.delete(p.id);
+			else this.enter(p, Boolean(p.link));
+		}
+		this.tell();
+	}
+
+	// Called ten times a second. Each step can only move the match forward.
+	tick() {
+		const now = this.now();
+		if (this.phase === 'lobby') {
+			for (const p of [...this.players.values()]) if (!p.link && (p.gone || now - p.lostAt > LOBBY_GRACE)) { this.players.delete(p.id); this.tell(); }
+			const here = this.connected();
+			if (here.length < 2) { if (this.auto) { this.auto = 0; this.tell(); } }
+			else if (here.every((p) => p.ready)) this.begin();
+			else if (this.open && !this.auto) { this.auto = now + AUTO_START; this.tell(); }
+			else if (this.auto && now >= this.auto) this.begin();
+			return;
+		}
+		this.sendMoves();
+		this.sendImages();
+		if (this.phase === 'match') {
+			const people = this.playing();
+			if (this.time() >= this.editEnd() + LOCK_GRACE || (this.time() > this.photoEnd() && people.every((p) => p.done || p.gone))) this.lock();
+		} else if (this.phase === 'scoring') {
+			const waiting = this.playing().some((p) => p.link && !p.votes);
+			if (!waiting || now > this.lockedAt + SCORE_WAIT) this.finish();
+		}
+	}
+
+	lock() {
+		this.phase = 'scoring';
+		this.lockedAt = this.now();
+		for (const p of this.playing()) p.done = true;
+		this.send(null, this.lockedMessage());
+		this.tell();
+	}
+
+	lockedMessage() {
+		return { t: 'locked', match: this.match, players: this.playing().map((p) => ({ slot: p.slot, left: p.left, edits: p.edits, shots: p.shots.filter((s) => s.small).map(({ n, at, pose }) => ({ n, at, pose })) })) };
+	}
+
+	// Every browser counted every player's points from the same photos and edits. The result most of
+	// them agree on stands. If two of two disagree, the lower one stands and is marked.
+	finish() {
+		const votes = this.playing().filter((p) => p.votes);
+		const list = this.playing().map((p) => {
+			const found = votes.map((v) => v.votes[p.slot]).filter(Boolean);
+			const by = new Map();
+			for (const f of found) by.set(f.total, [...(by.get(f.total) ?? []), f]);
+			const best = [...by.values()].sort((a, b) => b.length - a.length || a[0].total - b[0].total)[0];
+			return { slot: p.slot, name: p.name, ...(best?.[0] ?? { total: 0, exact: 0, photos: [] }), sure: by.size <= 1 || best.length > found.length / 2 };
+		}).sort((a, b) => b.total - a.total || b.exact - a.exact);
+		let place = 0;
+		list.forEach((e, i) => { if (!i || e.exact !== list[i - 1].exact || e.total !== list[i - 1].total) place = i + 1; e.place = place; });
+		this.results = { t: 'results', match: this.match, list };
+		this.phase = 'lobby';
+		this.auto = this.open ? this.now() + RESULTS_TIME : 0;
+		this.send(null, this.results);
+		for (const p of this.players.values()) { p.in = false; if (!p.link) p.lostAt = Math.max(p.lostAt ?? 0, this.now()); }
+		this.tell();
+	}
+
+	// --- messages -----------------------------------------------------------------------------
+
+	hear(p, m) {
+		p.heard = this.now();
+		switch (m.t) {
+			case 'ping': return this.send(p, { t: 'pong', c: m.c, s: this.now() });
+			case 'ready': if (this.phase === 'lobby') { p.ready = Boolean(m.on); this.tell(); } return;
+			case 'start': if (this.phase === 'lobby' && p.id === this.host && this.connected().length > 1) this.begin(); return;
+			case 'shot': return this.shot(p, m);
+			case 'edit': if (this.editing(p)) p.edits = this.cleanEdits(p, m.edits); return;
+			case 'submit':
+				if (!this.editing(p)) return;
+				p.edits = this.cleanEdits(p, m.edits);
+				p.left = number(m.left, 0, Math.max(this.editEnd() - this.time() + 0.75, 0));
+				if (this.time() > this.editEnd()) p.left = 0;
+				p.done = true;
+				return this.tell();
+			case 'scores': if (this.phase === 'scoring' && p.in) p.votes = this.cleanVotes(m.of); return;
+			case 'leave': return this.leave(p);
+		}
+	}
+
+	editing(p) { return this.phase === 'match' && p.in && !p.done && this.time() > this.photoEnd() - 0.5; }
+
+	shot(p, m) {
+		const why = this.refuse(p, m);
+		if (why) return this.send(p, { t: 'refused', n: m.n, why });
+		p.shots.push({ n: m.n, at: m.at, pose: m.pose });
+	}
+
+	refuse(p, m) {
+		if (this.phase !== 'match' || !p.in) return 'no match';
+		if (p.shots.length >= CAMERA_USES) return 'no camera uses left';
+		const last = p.shots.at(-1);
+		if (!Number.isInteger(m.n) || m.n < 1 || m.n > CAMERA_USES || (last && m.n <= last.n)) return 'wrong number';
+		if (!Number.isFinite(m.at) || m.at < this.config_countdown() || m.at > this.photoEnd() + 0.1 || Math.abs(m.at - this.time()) > 2.5) return 'wrong time';
+		if (last && m.at - last.at < 0.3) return 'too fast';
+		const raw = Buffer.from(String(m.pose ?? ''), 'base64');
+		if (raw.length !== POSE_FLOATS * 4) return 'wrong pose';
+		const f = Array.from({ length: POSE_FLOATS }, (_, i) => raw.readFloatLE(i * 4));
+		if (!f.every(Number.isFinite) || f[12] < 0.99 || f[12] > 5.01 || f[13] <= 0) return 'wrong pose';
+		if (p.at && Math.hypot(f[9] - p.at.x, f[11] - p.at.z) > 3 + TOP_SPEED * Math.abs(m.at - p.at.time)) return 'too far away';
+		return '';
+	}
+
+	cleanEdits(p, edits) { // plain numbers only, for photos that exist; the game limits their range
+		const out = {};
+		for (const s of p.shots) {
+			const e = edits?.[s.n];
+			if (!e || typeof e !== 'object') continue;
+			const look = Object.fromEntries(Object.entries(e.look ?? {}).filter(([k, v]) => /^[a-z]{3,12}$/.test(k) && Number.isFinite(v)).slice(0, 12));
+			const crop = Array.isArray(e.crop) && e.crop.length === 4 && e.crop.every(Number.isFinite) ? e.crop : [0, 0, 1, 1];
+			out[s.n] = { look, crop, aspect: number(e.aspect, 0, 4), angle: number(e.angle, -45, 45) };
+		}
+		return out;
+	}
+
+	cleanVotes(of) {
+		const out = {};
+		for (const v of Array.isArray(of) ? of.slice(0, PLAYERS) : [])
+			if (Number.isInteger(v?.slot)) out[v.slot] = { total: Math.round(number(v.total, 0, 510)), exact: number(v.exact, 0, 510), photos: (Array.isArray(v.photos) ? v.photos : []).slice(0, 5).map((n) => Math.round(number(n, 0, 100))) };
+		return out;
+	}
+
+	hearBinary(p, b) {
+		p.heard = this.now();
+		if (b[0] === 1 && b.length === 11 && this.phase === 'match' && p.in) {
+			const time = this.time();
+			const x = b.readInt16LE(1) / 100, z = b.readInt16LE(5) / 100;
+			if (p.at && Math.hypot(x - p.at.x, z - p.at.z) > 1.5 + TOP_SPEED * (time - p.at.time)) return; // nobody is that fast
+			p.at = { x, z, time };
+			p.move = Buffer.from(b.subarray(1));
+			p.moved = true;
+		} else if (b[0] === 3 && b.length > 60 && b.length <= MAX_SMALL && this.phase === 'match' && p.in) {
+			const s = p.shots.find((q) => q.n === b[1]);
+			if (!s || s.small) return;
+			s.small = Buffer.from(b);
+			s.small[0] = 4;
+			for (const q of this.playing()) if (q !== p) q.backlog.push([p, s]);
+		}
+	}
+
+	imagesFor(p) { return this.playing().filter((q) => q !== p).flatMap((q) => q.shots.filter((s) => s.small).map((s) => [q, s])); }
+
+	// Small copies wait until nobody is running, then go out one at a time, so they never cause lag.
+	sendImages() {
+		if (this.time() < this.photoEnd()) return;
+		for (const p of this.playing()) {
+			const next = p.link && p.backlog.shift();
+			if (next) p.link.send(Buffer.concat([Buffer.from([4, next[0].slot]), next[1].small.subarray(1)]));
+		}
+	}
+
+	sendMoves() { // [2, match time in ms, then 11 bytes for each player who moved]
+		const moved = this.playing().filter((p) => p.moved && p.move);
+		if (!moved.length || this.phase !== 'match') return;
+		const head = Buffer.alloc(5);
+		head[0] = 2;
+		head.writeUInt32LE(Math.max(Math.round(this.time() * 1000), 0), 1);
+		const all = Buffer.concat([head, ...moved.flatMap((p) => { p.moved = false; return [Buffer.from([p.slot]), p.move]; })]);
+		for (const p of this.connected()) if (p.in) p.link.send(all);
+	}
+
+	send(p, m) {
+		const text = JSON.stringify(m);
+		if (p) p.link?.send(text);
+		else for (const q of this.connected()) q.link.send(text);
+	}
+
+	// The whole state, so a client that missed something is right again after one message.
+	tell() {
+		this.send(null, {
+			t: 'room', code: this.code, open: this.open, mode: this.config.id, host: this.host, phase: this.phase, auto: this.auto, now: this.now(),
+			match: this.match, seed: this.seed, start: this.start,
+			players: [...this.players.values()].filter((p) => !p.gone).map((p) => ({ id: p.id, slot: p.slot, name: p.name, on: Boolean(p.link), ready: p.ready, in: p.in, done: p.done })),
+		});
+	}
+}
