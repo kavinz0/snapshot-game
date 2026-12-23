@@ -2,15 +2,17 @@
 
 Thirty seconds. Five photographs. One park.
 
-SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, made with Godot 4.7. You run through a park at golden hour, find five subjects, and photograph each one before the clock ends. You have ten camera uses, and a missed objective earns nothing. Then you have thirty more seconds to edit all five.
+SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, made with Godot 4.7. You run through a park at golden hour, find five subjects, and photograph each one before the clock ends. You have ten camera uses. Then you have thirty more seconds to edit all five, and the game scores them.
 
 ![Lining up a photo of the dock](documentation/screenshots/03-components/camera.jpg)
 
 ![Editing the photos before the clock runs out](documentation/screenshots/05-animations/editing.gif)
 
+![The five photos are scored one after another](documentation/screenshots/05-animations/results.gif)
+
 ## Status
 
-Stages 1 and 2 of 7 work, solo only: 30 seconds of photography, 30 seconds of editing, then a review. There is no scoring, multiplayer or power-ups yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
+Stages 1 to 3 of 7 work, solo only: 30 seconds of photography, 30 seconds of editing, then scores. There is no multiplayer and there are no power-ups yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
 
 It has not been tested on a real Chromebook.
 
@@ -68,6 +70,22 @@ The mouse does all of this too. The wheel zooms into the photo, and a double cli
 Change any key in Settings, under "Change keys". Make your own three presets from the title screen, under "Presets".
 
 Browsers reserve Ctrl+W for closing the tab, so crouch is C there.
+
+## How points work
+
+| Per photo | Points | What counts |
+| --- | --- | --- |
+| Composition | 25 | A strong spot, a good size, nothing cut off or in the way, level horizon |
+| Lighting | 20 | Exposure, detail in bright and dark areas, light on the subject |
+| Color grading | 20 | Temperature, tint, saturation, one style across the set |
+| Technical quality | 15 | Focus, enough pixels after cropping, no heavy grain or sharpening |
+| Creative editing | 10 | The edit improves the photo without going too far. No edit is fine too |
+| Objective | 10 | The photo shows what was asked for |
+
+- Five photos make 500 points. Every second left when you submit adds one more, up to ten. That bonus shrinks with every objective you miss.
+- A photo that does not show its objective gets no objective points, and the rest counts half. An empty place gets nothing.
+- The same photo with the same edit always gets the same score. On the results screen, press a category to see every line behind it.
+- After a round, 1 to 5 pick a photo, Space compares before and after, and any key skips the counting.
 
 ## Documentation
 

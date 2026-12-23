@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 (22 December 2026): Stage 3, Scoring
+
+Added
+- Every photo is scored out of 100 in six categories, a round out of 500, plus up to 10 points for time left
+- Results screen: total, five photos with stars, best photo, a reason for every category, and every line behind it
+- The photos are counted one after another. Any key skips it, and reduced effects turn it off
+- Your ten best rounds are kept on the device, and each result says where it stands among them
+- Star rating with one tip in the editor
+- Two sounds, for counting a photo and for the final total
+- Tests for scoring rules, for cheating with sliders, and for the results screen. Photos from the park are part of the project for this
+
+Changed
+- The results screen replaces the review screen
+- A photo that shows its objective fills an empty place before other spare photos do
+
+
 ## 0.2.0 (22 December 2026): Stage 2, Editing
 
 Added
