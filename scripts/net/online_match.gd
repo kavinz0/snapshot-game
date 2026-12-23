@@ -276,9 +276,12 @@ static func pack_edits(s: EditSession) -> Dictionary:
 	var out := {}
 	for i in s.photos.size():
 		if s.photos[i] and not s.edits[i].untouched():
-			var e := s.edits[i]
-			out[str(s.photos[i].number)] = {"look": e.look, "crop": [e.crop.position.x, e.crop.position.y, e.crop.size.x, e.crop.size.y], "aspect": e.aspect, "angle": e.angle}
+			out[str(s.photos[i].number)] = pack_edit(s.edits[i])
 	return out
+
+
+static func pack_edit(e: PhotoEdit) -> Dictionary:
+	return {"look": e.look, "crop": [e.crop.position.x, e.crop.position.y, e.crop.size.x, e.crop.size.y], "aspect": e.aspect, "angle": e.angle}
 
 
 ## An edit from the network. What no editor could have made becomes an untouched value.

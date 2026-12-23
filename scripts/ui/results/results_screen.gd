@@ -206,8 +206,8 @@ func _footer() -> Control:
 	_again = retry
 	retry.tooltip_text = "Play again with the same five objectives"
 	retry.pressed.connect(func() -> void: again.emit(true))
-	var home := UiKit.button("Title", false, 14)
-	home.tooltip_text = "Back to the title screen"
+	var home := UiKit.button("Menu", false, 14)
+	home.tooltip_text = "Back to the main menu"
 	home.pressed.connect(func() -> void: quit_to_title.emit())
 	for b: Button in [retry, home]:
 		b.size_flags_horizontal = SIZE_EXPAND_FILL

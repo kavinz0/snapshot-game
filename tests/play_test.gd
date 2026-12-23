@@ -15,6 +15,7 @@ func _ready() -> void:
 	add_child(preload("res://scripts/dev/hidden_window.gd").new())
 	Settings.use_scratch()
 	main = load("res://scenes/main/main.tscn").instantiate()
+	main.straight_in = true
 	main.headless_bot = DisplayServer.get_name() == "headless"
 	add_child(main)
 	while not main.ready_to_play:
@@ -850,5 +851,5 @@ func _loop() -> void:
 	await _until(P.REVIEW)
 	check(ed.session != null and ed.session.locked and main.results.visible, "a round whose editor never opened still reaches the review")
 	main.go_title()
-	check(main.title.visible and not ed.visible and not Sfx._music.edit_calm.playing and not get_viewport().disable_3d, "leaving for the title cleans up")
+	check(main.title.visible and not ed.visible and not Sfx._music.edit_calm.playing and get_viewport().disable_3d, "leaving for the title cleans up")
 	await _tick(5)

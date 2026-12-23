@@ -58,7 +58,7 @@ func _ready() -> void:
 	_resume.pressed.connect(func() -> void: resume.emit())
 	col.add_child(_resume)
 	var line := UiKit.row(10)
-	for spec: Array in [["Restart round", restart], ["Leave to title", quit_to_title]]:
+	for spec: Array in [["Restart round", restart], ["Leave to menu", quit_to_title]]:
 		var b := UiKit.button(spec[0])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func() -> void: (spec[1] as Signal).emit())
@@ -77,7 +77,7 @@ func _ready() -> void:
 func open(in_round: bool, live := false) -> void:
 	_heading.text = ("The match goes on" if live else "Paused") if in_round else "Settings"
 	_restart.visible = not live
-	_leave.text = "Leave the match" if live else "Leave to title"
+	_leave.text = "Leave the match" if live else "Leave to menu"
 	_resume.text = "Resume" if in_round else "Done"
 	for b in _round_buttons:
 		b.visible = in_round

@@ -29,7 +29,16 @@ var pause: PauseMenu
 var editor: EditScreen
 var results: ResultsScreen
 var roll: PhotoRollView
-var ready_to_play := false
+var gallery: GalleryScreen
+var loading: LoadingScreen
+var startup: StartupScreen
+var online_layer: Control
+var ready_to_play := false ## the menu can be used
+var map_ready := false ## the park stands, with everything a round needs
+var straight_in := false ## tests and tools: load the park at once
+var challenge_day := "" ## this round counts for the challenge of that day
+var _then := Callable()
+var _front: CanvasLayer ## in front of the park: menu, lobby, pause, loading
 var headless_bot := false ## tests run without a renderer, so nothing is drawn or captured
 var unattended := false ## a script plays, so losing the mouse or the window does not pause
 
@@ -48,43 +57,156 @@ var _samples: Array[Photo] = [] ## taken once, for the preset workshop
 
 
 func _ready() -> void:
-	var loading := UiKit.label("Loading the park", 18, 560, UiKit.MUTED)
-	loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	loading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	director = MatchDirector.new()
+	director.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(director)
+	director.phase_changed.connect(_on_phase)
+	director.second_passed.connect(_on_second)
 	_ui = CanvasLayer.new()
 	add_child(_ui)
-	var cover := ColorRect.new()
-	cover.color = UiKit.INK
-	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	cover.add_child(loading)
-	_ui.add_child(cover)
-	for i in 2:
-		await get_tree().process_frame
+	_front = CanvasLayer.new()
+	_front.layer = 2
+	add_child(_front)
+	get_viewport().disable_3d = true
+	startup = StartupScreen.new()
+	_front.add_child(startup)
+	await get_tree().process_frame # the first picture stands before any work begins
 
-	_build_world()
-	_build_ui()
-	_ui.move_child(cover, -1)
-	if not headless_bot:
-		await _warm_up()
-	cover.queue_free()
-	ready_to_play = true
-	go_title()
+	var start := StepLoader.new()
+	start.moved.connect(func() -> void: startup.progress(start.share()))
+	start.add_files("Loading assets", StepLoader.files_in("res://assets/icons") + Backdrop.files(MapInfo.named("")))
+	for weight: int in [440, 460, 480, 500, 520, 560, 600, 650, 700]:
+		start.add("Loading assets", UiKit.font.bind(weight))
+	for clip: String in ["ambience", "zoom_tick", "toggle"]:
+		start.add("Loading assets", Sfx.prepare.bind(clip))
+	start.add("Loading assets", _build_front)
+	if not await start.run():
+		startup.fail(start.problem)
+		return
+	startup.leave()
 	var code := LobbyScreen.invited_to()
-	if code != "":
+	if straight_in:
+		title.skip()
+		await enter_map(go_title)
+	elif code != "":
+		title.skip()
 		open_online(code)
-	if PerfTest.requested():
-		add_child(PerfTest.new(self))
+	elif PerfTest.requested():
+		title.skip()
+		enter_map(func() -> void: add_child(PerfTest.new(self)))
+	else:
+		go_title()
+		title.reveal()
+	ready_to_play = true
+
+
+## Menu, gallery, settings and loading screen. They need no map.
+func _build_front() -> void:
+	title = TitleScreen.new()
+	title.play.connect(func() -> void: enter_map(func() -> void: start_round(randi())))
+	title.play_online.connect(open_online)
+	title.play_challenge.connect(func() -> void: enter_map(func() -> void:
+		start_round(Challenge.seed_for(Challenge.today()))
+		challenge_day = Challenge.today()))
+	title.open_presets.connect(func() -> void: enter_map(_open_workshop))
+	title.open_gallery.connect(func() -> void: gallery.open())
+	title.open_settings.connect(func() -> void: pause.open(false))
+	title.quit.connect(func() -> void: get_tree().quit())
+	title.visibility_changed.connect(func() -> void:
+		if map_ready and director.phase == MatchDirector.Phase.TITLE:
+			_show_world(not title.visible)) # behind the lobby, but not behind the menu's own picture
+	_front.add_child(title)
+	gallery = GalleryScreen.new()
+	gallery.closed.connect(func() -> void: title.back_in_front())
+	gallery.play.connect(func() -> void:
+		gallery.visible = false
+		title.play.emit())
+	_front.add_child(gallery)
+	online_layer = Control.new() # the lobby and the ranking come here, below the pause menu
+	online_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	online_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_front.add_child(online_layer)
+	pause = PauseMenu.new()
+	pause.visible = false
+	pause.resume.connect(_resume)
+	pause.restart.connect(func() -> void:
+		_resume()
+		_again(true))
+	pause.quit_to_title.connect(func() -> void:
+		_resume()
+		online.leave()
+		go_title())
+	_front.add_child(pause)
+	loading = LoadingScreen.new()
+	loading.back.connect(func() -> void:
+		loading.leave()
+		go_title())
+	loading.retry.connect(func() -> void: enter_map(_then))
+	_front.add_child(loading)
+	_front.add_child(PerfOverlay.new())
+	_front.move_child(startup, -1)
+
+
+## The one way into the park. Loads it if it is not there yet, then calls `then`.
+func enter_map(then: Callable) -> void:
+	if loading.busy:
+		return
+	if map_ready:
+		then.call()
+		return
+	_then = then
+	var map := MapInfo.named("")
+	var l := StepLoader.new()
+	loading.open(map, l)
+	title.visible = false
+	l.add_files("Loading the scenery", StepLoader.files_in(map.files))
+	if map.files != "" and not ResourceLoader.exists(map.files.path_join("park.res")):
+		l.add_files("Loading the scenery", [map.files.path_join("park.res")]) # so an empty folder is noticed
+	l.add_files("Loading the scenery", [map.scene])
+	for clip: String in Sfx.names():
+		l.add("Loading the sounds", Sfx.prepare.bind(clip))
+	var next := (load(map.scene) as PackedScene).instantiate() as EvergreenPark
+	next.by_steps = true
+	l.add("Preparing the light", func() -> void:
+		world = Node3D.new()
+		world.process_mode = Node.PROCESS_MODE_DISABLED
+		add_child(world)
+		world.add_child(next)
+		park = next)
+	for s: Array in next.steps():
+		l.add(s[0], s[1])
+	l.add("Placing the animals", func() -> void:
+		wildlife = Wildlife.new()
+		world.add_child(wildlife)
+		wildlife.populate(park))
+	l.add("Preparing the camera", _build_world)
+	l.add("Preparing the camera", _build_ui)
+	if not headless_bot:
+		l.add("Drawing the first pictures", _warm_up)
+	if not await l.run():
+		if park == null:
+			next.free()
+		_drop_map()
+		loading.fail(l.problem)
+		return
+	map_ready = true
+	then.call()
+	loading.leave()
+
+
+## After a failed attempt nothing half built may stay.
+func _drop_map() -> void:
+	for n: Node in [world, online] + _ui.get_children() + online_layer.get_children():
+		if n:
+			n.queue_free()
+	world = null
+	online = null
+	park = null
+	map_ready = false
+	get_viewport().disable_3d = true
 
 
 func _build_world() -> void:
-	world = Node3D.new()
-	world.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(world)
-	park = load("res://scenes/environment/evergreen_park.tscn").instantiate()
-	world.add_child(park)
-	wildlife = Wildlife.new()
-	world.add_child(wildlife)
-	wildlife.populate(park)
 	player = PlayerController.new()
 	world.add_child(player)
 	player.place(park.data.spawn, park.data.spawn_yaw)
@@ -98,11 +220,6 @@ func _build_world() -> void:
 	camera.subjects = _all
 	capture = PhotoCapture.new()
 	world.add_child(capture)
-	director = MatchDirector.new()
-	director.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(director)
-	director.phase_changed.connect(_on_phase)
-	director.second_passed.connect(_on_second)
 	power_ups = PowerUps.new(self)
 	world.add_child(power_ups)
 	online = OnlineMatch.new(self)
@@ -137,36 +254,19 @@ func _build_ui() -> void:
 		go_title())
 	_ui.add_child(editor)
 	results = ResultsScreen.new()
-	results.again.connect(func(same: bool) -> void: start_round(round_state.seed_value if same else randi()))
+	results.again.connect(_again)
 	results.quit_to_title.connect(func() -> void:
 		online.leave()
 		go_title())
 	results.to_ranking.connect(func() -> void: online.open_board())
 	_ui.add_child(results)
-	title = TitleScreen.new()
-	title.play.connect(func() -> void: start_round(randi()))
-	title.play_online.connect(open_online)
-	title.open_settings.connect(func() -> void: pause.open(false))
-	title.open_presets.connect(_open_workshop)
-	_ui.add_child(title)
-	online.build(_ui)
-	pause = PauseMenu.new()
-	pause.visible = false
-	pause.resume.connect(_resume)
-	pause.restart.connect(func() -> void:
-		_resume()
-		start_round(round_state.seed_value))
-	pause.quit_to_title.connect(func() -> void:
-		_resume()
-		online.leave()
-		go_title())
-	_ui.add_child(pause)
-	_ui.add_child(PerfOverlay.new())
+	online.build(online_layer)
 
 
 ## Draws every material and the capture pass once behind the loading cover, because WebGL
 ## compiles shaders on first use and that would otherwise stall the first photo.
 func _warm_up() -> void:
+	_show_world(true)
 	var ring := SubjectMarks.make_ring()
 	world.add_child(ring)
 	ring.global_position = player.global_position
@@ -200,17 +300,29 @@ func _show_world(on: bool) -> void:
 
 
 func go_title() -> void:
-	_show_world(true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	challenge_day = ""
+	if not map_ready:
+		title.visible = true
+		return
 	player.active = false
 	camera.reset()
 	_title_angle = 0.0
 	director.enter(MatchDirector.Phase.TITLE)
+	_show_world(not title.visible)
+
+
+## Another round: the same one, or a new one. A repeated challenge stays the challenge.
+func _again(same: bool) -> void:
+	var day := challenge_day if same else ""
+	start_round(round_state.seed_value if same else randi())
+	challenge_day = day
 
 
 ## `at` is when the countdown starts, on the director's clock. Online that is the server's moment.
 ## `shared` are the objectives that the server drew for everybody, `place` is this player's.
 func start_round(seed_value: int, config := MatchConfig.named(), at := director.now, shared: Array[String] = [], place := 0) -> void:
+	challenge_day = ""
 	round_state = PhotoRound.new()
 	round_state.seed_value = seed_value
 	_show_world(true)
@@ -273,6 +385,20 @@ func _on_phase(phase: MatchDirector.Phase) -> void:
 		MatchDirector.Phase.REVIEW:
 			_scoring.step(100000) # whatever a slow device has not counted yet
 			results.open(round_state, _scoring, editor.session.time_left, player.distance_run, Settings.record_round(_scoring.total))
+			if challenge_day != "":
+				Challenge.record(challenge_day, _scoring.total)
+			_keep_photos()
+
+
+## The finished photos go into the player's own album, one at a time so the results stay smooth.
+func _keep_photos() -> void:
+	var photos := round_state.selection()
+	var points := _scoring.scores
+	var asked := round_state.objectives
+	for i in photos.size():
+		if photos[i] and photos[i].image:
+			await get_tree().create_timer(0.4).timeout
+			Album.keep(photos[i].image, photos[i].edit, {"objective": asked[i].title, "score": points[i].total if points[i] else 0})
 
 
 func _begin_editing() -> void:
@@ -289,8 +415,9 @@ func _open_editor() -> void:
 
 
 func open_online(code := "") -> void:
-	title.visible = false
-	online.lobby.open({}, "", code)
+	enter_map(func() -> void:
+		title.visible = false
+		online.lobby.open({}, "", code))
 
 
 ## The player sends in their photos before the clock runs out.
@@ -341,7 +468,7 @@ func _on_second(left: int) -> void:
 # --- input ----------------------------------------------------------------------------------
 
 func _playing() -> bool:
-	return ready_to_play and director.phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY] and not pause.visible
+	return map_ready and director.phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY] and not pause.visible
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -393,6 +520,10 @@ func _pause() -> void:
 
 func _resume() -> void:
 	pause.visible = false
+	if title.visible:
+		title.back_in_front()
+	if not map_ready:
+		return
 	get_tree().paused = false
 	Sfx.hold_music(false)
 	player.active = director.phase == MatchDirector.Phase.PHOTOGRAPHY
@@ -602,7 +733,7 @@ func _look() -> void:
 
 
 func _process(delta: float) -> void:
-	if not ready_to_play:
+	if not map_ready:
 		return
 	if online.lobby.visible:
 		online.lobby.tick(online.net.server_time())

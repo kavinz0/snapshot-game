@@ -8,6 +8,8 @@ const SOLID_GROUPS := ["prop"]
 ## True while the bake renders the reflection panorama: no water, sky, ground cover or colliders.
 @export var bake_mode := false
 
+var by_steps := false ## somebody else calls steps(), one after the other, so the screen stays alive
+
 var data: ParkData
 var subjects: Array[PhotoSubject] = []
 
@@ -19,21 +21,34 @@ var _sky: MeshInstance3D
 
 
 func _ready() -> void:
+	if not by_steps:
+		for s: Array in steps():
+			(s[1] as Callable).call()
+
+
+const SLICES := 6
+
+## Everything that builds the park, in order: [name of the stage, work].
+func steps() -> Array:
+	var out := [["Preparing the light", _prepare]]
+	for row in 8:
+		out.append(["Shaping the ground", _build_terrain.bind(row)])
+	for i in SLICES:
+		out.append(["Planting trees and flowers", _build_batches.bind(i)])
+	out.append(["Planting trees and flowers", _build_landmarks])
+	if bake_mode:
+		out.append(["", _apply_distances.bind({"tree_lod": 500.0, "cover": 0.0, "density": 0.0})])
+		return out
+	out.append_array([["Filling the lake", _build_water], ["Filling the lake", _build_sky], ["Filling the lake", _build_collision], ["Placing the animals", _build_subjects], ["Placing the animals", func() -> void:
+		Graphics.profile_changed.connect(_on_profile_changed)
+		_on_profile_changed()]])
+	return out
+
+
+func _prepare() -> void:
 	data = load(DIR + "park.res")
 	Atmosphere.apply("golden_hour", data.sun_dir)
 	_make_materials()
-	_build_terrain()
-	_build_batches()
-	_build_landmarks()
-	if bake_mode:
-		_apply_distances({"tree_lod": 500.0, "cover": 0.0, "density": 0.0})
-		return
-	_build_water()
-	_build_sky()
-	_build_collision()
-	_build_subjects()
-	Graphics.profile_changed.connect(_on_profile_changed)
-	_on_profile_changed()
 
 
 func _process(_delta: float) -> void:
@@ -88,15 +103,17 @@ func _add_mesh(mesh: Mesh, mat: Material, xform := Transform3D.IDENTITY) -> Mesh
 	return m
 
 
-func _build_terrain() -> void:
-	for cz in 8:
-		for cx in 8:
-			_add_mesh(_mesh("terrain_%d_%d" % [cx, cz]), _mats.terrain)
-	_add_mesh(_mesh("mountains"), _mats.solid)
+func _build_terrain(cz: int) -> void:
+	for cx in 8:
+		_add_mesh(_mesh("terrain_%d_%d" % [cx, cz]), _mats.terrain)
+	if cz == 7:
+		_add_mesh(_mesh("mountains"), _mats.solid)
 
 
-func _build_batches() -> void:
-	for b in data.batches:
+func _build_batches(slice: int) -> void:
+	var many := data.batches.size()
+	for i in range(many * slice / SLICES, many * (slice + 1) / SLICES):
+		var b: Dictionary = data.batches[i]
 		if bake_mode and b.group in ["grass", "flower"]:
 			continue
 		var kind: String = "tree" if b.group == "tree" else ("cover" if b.group in ["grass", "flower"] else "solid")

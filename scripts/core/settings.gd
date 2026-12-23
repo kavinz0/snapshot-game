@@ -14,6 +14,8 @@ var effects_volume := 1.0
 var music_volume := 0.8 ## music and the sounds of the park
 var graphics_profile := "auto"
 var soft_flash := false ## a disruption is an even veil instead of static
+var challenge_day := "" ## the day that challenge_best belongs to
+var challenge_best := 0
 var player_name := "" ## what others in a match see
 
 var presets: Array[Dictionary] = Presets.defaults()
@@ -72,6 +74,12 @@ func _bind() -> void:
 	for group: Array in KEYS.values():
 		for k: Array in group:
 			_bind_action(k[0], keys_of(k[0]))
+	for pad: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]: # menus with a controller
+		var b := InputEventJoypadButton.new()
+		b.button_index = pad[1]
+		b.device = -1
+		if not InputMap.action_has_event(pad[0], b):
+			InputMap.action_add_event(pad[0], b)
 	for action: String in FIXED:
 		_bind_action(action, FIXED[action])
 
@@ -173,6 +181,10 @@ func use_scratch() -> void:
 	_custom.clear()
 	best_rounds.clear()
 	rounds_played = 0
+	challenge_day = ""
+	challenge_best = 0
+	Album.folder = "user://scratch_album/"
+	Album.clear()
 	_bind()
 
 
@@ -233,4 +245,4 @@ func record_round(total: int) -> String:
 
 
 func _saved() -> Array[String]:
-	return ["mouse_sensitivity", "invert_y", "head_bob", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile", "player_name", "soft_flash"]
+	return ["mouse_sensitivity", "invert_y", "head_bob", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile", "player_name", "soft_flash", "challenge_day", "challenge_best"]

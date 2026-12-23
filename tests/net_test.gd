@@ -26,6 +26,7 @@ func _ready() -> void:
 			Engine.time_scale = NetClient.speed
 	Settings.use_scratch()
 	main = load("res://scenes/main/main.tscn").instantiate()
+	main.straight_in = true
 	main.headless_bot = DisplayServer.get_name() == "headless"
 	add_child(main)
 	while not main.ready_to_play:

@@ -1,0 +1,225 @@
+extends Node
+## From the first screen into the park and back: the startup, the menu, real loading, the gallery and
+## the challenge of the day.   tools/gd.sh 55 --headless res://tests/menu_test.tscn
+
+var main: Main
+var _failed := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print("%s %s" % ["ok  " if ok else "FAIL", what])
+	if not ok:
+		_failed += 1
+
+
+func _ready() -> void:
+	add_child(preload("res://scripts/dev/hidden_window.gd").new())
+	Settings.use_scratch()
+	Album.folder = "user://test_album/"
+	Album.clear()
+	await _loader()
+	_maps()
+	_album()
+	_challenge()
+	main = load("res://scenes/main/main.tscn").instantiate()
+	main.headless_bot = DisplayServer.get_name() == "headless"
+	add_child(main)
+	await _menu()
+	await _into_the_park()
+	print("[menu] %d failed" % _failed)
+	get_tree().quit(1 if _failed else 0)
+
+
+func _frames(n := 2) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+# --- the loader -----------------------------------------------------------------------------
+
+func _loader() -> void:
+	var l := StepLoader.new()
+	var order := []
+	var seen := []
+	l.add_files("Files", ["res://assets/icons/duck.svg", "res://assets/icons/deer.svg"])
+	l.add("Work", func() -> void: order.append(1))
+	l.add("Work", func() -> void:
+		await get_tree().process_frame
+		order.append(2))
+	l.moved.connect(func() -> void: seen.append([l.stage, l.share()]))
+	check(l.share() == 0.0, "nothing is done before it starts")
+	var ok: bool = await l.run()
+	check(ok and order == [1, 2] and l.share() == 1.0, "every step ran in order, waiting ones too")
+	var rises := true
+	for i in range(1, seen.size()):
+		rises = rises and seen[i][1] >= seen[i - 1][1]
+	check(rises and seen.any(func(s: Array) -> bool: return s[1] > 0.0 and s[1] < 1.0), "the share only rises and shows what is really done")
+	check(l.kept.size() == 2, "loaded files are held until the park uses them")
+	var bad := StepLoader.new()
+	var after := []
+	bad.add_files("Files", ["res://assets/icons/nothing_here.svg"])
+	bad.add("Work", func() -> void: after.append(1))
+	check(not await bad.run() and "nothing_here" in bad.problem and after.is_empty() and bad.share() < 1.0, "a missing file stops the loading and says which")
+	var no := StepLoader.new()
+	no.add("Work", func() -> bool: return false)
+	check(not await no.run() and no.problem != "", "a step can report that it failed")
+
+
+func _maps() -> void:
+	var ids := MapInfo.ids()
+	check(ids.size() == 7 and ids[0] == "evergreen", "seven maps are described")
+	var whole := ids.all(func(id: String) -> bool:
+		var m := MapInfo.named(id)
+		return m.title != "" and m.line != "" and m.environment != "" and m.time != "" and m.weather != "")
+	check(whole, "each has a name, a line, an environment, a time and a weather")
+	check(ids.filter(func(id: String) -> bool: return MapInfo.named(id).open).size() == 1, "only the park that exists can be opened")
+	check(MapInfo.named("unknown").id == "evergreen", "an unknown name gives the park")
+	var last := ""
+	var same := 0
+	for i in 40:
+		var t := MapInfo.named("evergreen").next_tip()
+		same += int(t == last)
+		last = t
+	check(same == 0, "no tip comes twice in a row")
+
+
+func _album() -> void:
+	check(Album.all().is_empty(), "the album starts empty")
+	var img := Image.create(1280, 720, false, Image.FORMAT_RGB8)
+	img.fill(Color.ORANGE)
+	var e := PhotoEdit.new()
+	e.adjust("exposure", 0.5)
+	for i in Album.MOST + 3:
+		Album.keep(img, e, {"objective": "Photograph a duck", "score": i})
+	var all := Album.all()
+	check(all.size() == Album.MOST and int(all[0].score) == Album.MOST + 2, "it keeps the newest %d" % Album.MOST)
+	check(DirAccess.get_files_at(Album.folder).size() == Album.MOST + 1, "old pictures leave no files behind")
+	var p := Album.photo(all[0])
+	check(p != null and p.edit.value("exposure") == e.value("exposure") and p.image.get_width() == Album.WIDTH, "a photo comes back with its edit")
+	Album.remove(all[0].id)
+	check(Album.all().size() == Album.MOST - 1 and int(Album.all()[0].score) == Album.MOST + 1, "one photo can be deleted")
+	FileAccess.open(Album.folder + "album.json", FileAccess.WRITE).store_string("{broken")
+	check(Album.all().is_empty(), "a damaged list does not break the game")
+	Album.clear()
+
+
+func _challenge() -> void:
+	check(Challenge.seed_for("2026-12-23") == Challenge.seed_for("2026-12-23") and Challenge.seed_for("2026-12-23") != Challenge.seed_for("2026-12-24"), "every day has its own five objectives, the same for everybody")
+	Challenge.record("2026-12-23", 300)
+	Challenge.record("2026-12-23", 250)
+	check(Challenge.best("2026-12-23") == 300, "the best round of the day stays")
+	check(Challenge.best("2026-12-24") == -1, "the next day starts without a result")
+	Challenge.record("2026-12-24", 10)
+	check(Challenge.best("2026-12-24") == 10, "and has its own best")
+
+
+# --- the menu -------------------------------------------------------------------------------
+
+func _press(action: String) -> void:
+	for down in [true, false]:
+		var e := InputEventAction.new()
+		e.action = action
+		e.pressed = down
+		get_viewport().push_input(e)
+	await _frames()
+
+
+func _pad(button: JoyButton) -> void:
+	for down in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = button
+		e.pressed = down
+		get_viewport().push_input(e)
+	await _frames()
+
+
+func _focused() -> String:
+	var f := get_viewport().gui_get_focus_owner()
+	return f.get_meta("id", "") if f else ""
+
+
+func _menu() -> void:
+	check(main.startup.visible, "the startup screen is there from the first frame")
+	while not main.ready_to_play:
+		await get_tree().process_frame
+	await _frames(3)
+	check(main.title.visible and main.park == null, "the menu opens without loading the park")
+	check(not is_instance_valid(main.startup) or not main.startup.visible or main.startup.leaving, "the startup screen leaves")
+	main.title.skip()
+	await _frames()
+	check(_focused() == "play", "PLAY is chosen first")
+	var order := [_focused()]
+	for i in 4:
+		await _press("ui_down")
+		order.append(_focused())
+	check(order == ["play", "competitions", "gallery", "settings", "quit"], "the arrow keys reach all five")
+	await _press("ui_down")
+	check(_focused() == "play", "and go round")
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	check(_focused() == "competitions", "a controller moves the choice")
+	await _pad(JOY_BUTTON_A)
+	check(main.title.page == "competitions" and _focused() == "challenge", "and opens a page")
+	await _pad(JOY_BUTTON_B)
+	check(main.title.page == "main" and _focused() == "competitions", "B goes back to where it was")
+	await _press("ui_down")
+	await _press("ui_accept")
+	check(main.gallery.visible and main.park == null, "GALLERY opens the player's own photographs, without the park")
+	await _press("ui_cancel")
+	check(not main.gallery.visible and main.title.visible and _focused() == "gallery", "and closes again")
+	await _press("ui_down")
+	await _press("ui_accept")
+	check(main.pause.visible and main.park == null, "SETTINGS opens the settings")
+	main.pause.resume.emit()
+	await _frames()
+	check(not main.pause.visible and _focused() == "settings", "and closes again")
+	main.title.choose("quit", true)
+	await _frames()
+	check(main.title.page == "goodbye", "in a browser QUIT says goodbye, because a page cannot close itself")
+	main.title.choose("stay")
+	await _frames()
+	check(main.title.page == "main", "and one can stay")
+	main.title.open_page("play")
+	await _frames()
+	check(main.title.ids() == ["online", "solo", "practice", "back"], "PLAY offers online, solo and practice")
+
+
+# --- into the park --------------------------------------------------------------------------
+
+func _into_the_park() -> void:
+	var real: String = MapInfo.named("evergreen").files
+	MapInfo.named("evergreen").files = "res://assets/parks/missing/"
+	main.title.choose("solo")
+	while main.loading.busy:
+		await get_tree().process_frame
+	check(main.loading.visible and main.loading.failed and main.park == null, "a park that cannot be loaded says so")
+	main.loading.back.emit()
+	await get_tree().create_timer(0.5).timeout
+	check(main.title.visible and not main.loading.visible, "and leads back to the menu")
+	MapInfo.named("evergreen").files = real
+
+	main.title.choose("solo")
+	await _frames(1)
+	check(main.loading.visible and not main.title.visible, "the loading screen covers the change")
+	main.title.choose("solo") # a second press must not load a second park
+	var stages := []
+	var frames := 0
+	while main.loading.busy:
+		if main.loading.stage() not in stages:
+			stages.append(main.loading.stage())
+		frames += 1
+		await get_tree().process_frame
+	check(stages.size() >= 4 and frames >= 8, "it shows %d real stages over %d frames" % [stages.size(), frames])
+	check(main.world.get_children().filter(func(n: Node) -> bool: return n is EvergreenPark).size() == 1, "there is one park")
+	check(main.director.phase == MatchDirector.Phase.COUNTDOWN and main.map_ready, "the round starts when the park is ready")
+	var before := main.park
+	main.go_title()
+	await _frames()
+	check(main.title.visible and get_viewport().disable_3d, "back in the menu, the park is not drawn")
+	main.title.choose("challenge")
+	await _frames(1)
+	check(main.park == before and not main.loading.busy and main.director.phase == MatchDirector.Phase.COUNTDOWN, "the second time nothing is loaded again")
+	check(main.round_state.seed_value == Challenge.seed_for(Challenge.today()) and main.challenge_day == Challenge.today(), "the challenge plays today's objectives")
+	main.go_title()
+	main.start_round(5)
+	check(main.challenge_day == "", "an ordinary round does not count for the challenge")
+	main.go_title()

@@ -79,6 +79,14 @@ func hold_music(on: bool) -> void:
 		m.stream_paused = on
 
 
+func prepare(clip: String) -> void:
+	_load(clip)
+
+
+func names() -> Array:
+	return StepLoader.files_in(DIR.trim_suffix("/")).map(func(f: String) -> String: return f.get_file().get_basename())
+
+
 func _load(clip: String) -> AudioStream:
 	if not _clips.has(clip):
 		var path := DIR + clip + ".wav"

@@ -1,0 +1,96 @@
+{
+	"about": "Every map the loading screen can show. A map without a scene does not exist yet and cannot be opened.",
+	"tips": [
+		"Try photographing through objects to create natural framing.",
+		"Reflections can add another layer to your composition.",
+		"Pay attention to the direction of natural light.",
+		"A different perspective can transform an ordinary subject.",
+		"Look for patterns and repetition in your environment.",
+		"Sometimes the smallest details make the strongest photograph.",
+		"Crouch. Low angles make small animals look important.",
+		"Hold the focus key to focus by hand when leaves are in the way."
+	],
+	"maps": {
+		"evergreen": {
+			"title": "Evergreen Park",
+			"line": "An afternoon of quiet discoveries.",
+			"environment": "Nature",
+			"time": "Golden hour",
+			"weather": "Clear",
+			"tips": [
+				"The ducks swim in circles. Wait for one to come to you.",
+				"Deer stand in the clearing at the western edge of the park.",
+				"The bridge and the gazebo both have a reflection in the lake."
+			],
+			"files": "res://assets/parks/evergreen/",
+			"scene": "res://scenes/environment/evergreen_park.tscn",
+			"picture": "res://assets/maps/evergreen"
+		},
+		"coastal": {
+			"title": "Coastal Bay",
+			"line": "Where the land runs out.",
+			"environment": "Coast",
+			"time": "Afternoon",
+			"weather": "Changing skies",
+			"tips": [],
+			"files": "",
+			"scene": "",
+			"picture": ""
+		},
+		"autumn": {
+			"title": "Autumn Valley",
+			"line": "Streams, mist and the last leaves.",
+			"environment": "Forest",
+			"time": "Morning",
+			"weather": "Mist",
+			"tips": [],
+			"files": "",
+			"scene": "",
+			"picture": ""
+		},
+		"sakura": {
+			"title": "Sakura Gardens",
+			"line": "A garden where nothing is an accident.",
+			"environment": "Garden",
+			"time": "Late morning",
+			"weather": "Clear",
+			"tips": [],
+			"files": "",
+			"scene": "",
+			"picture": ""
+		},
+		"alpine": {
+			"title": "Alpine Reserve",
+			"line": "Small people, large mountains.",
+			"environment": "Mountains",
+			"time": "Early morning",
+			"weather": "Clear",
+			"tips": [],
+			"files": "",
+			"scene": "",
+			"picture": ""
+		},
+		"glasshouse": {
+			"title": "Glasshouse",
+			"line": "A jungle under glass.",
+			"environment": "Botanical garden",
+			"time": "Midday",
+			"weather": "Indoors",
+			"tips": [],
+			"files": "",
+			"scene": "",
+			"picture": ""
+		},
+		"metropolis": {
+			"title": "Metropolis",
+			"line": "Neon on wet streets.",
+			"environment": "City",
+			"time": "Night",
+			"weather": "Rain",
+			"tips": [],
+			"files": "",
+			"scene": "",
+			"picture": ""
+		}
+	}
+}

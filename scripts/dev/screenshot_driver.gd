@@ -16,6 +16,7 @@ func _ready() -> void:
 	Graphics.dynamic_resolution = false
 	Graphics.set_profile("quality")
 	main = load("res://scenes/main/main.tscn").instantiate()
+	main.straight_in = not wanted.any(func(s: String) -> bool: return s.begins_with("menu"))
 	add_child(main)
 	while not main.ready_to_play:
 		await get_tree().process_frame
@@ -621,3 +622,64 @@ func shot_contest() -> void:
 	await _wait(maxf(now + 12.45 - main.director.since_start(), 0.0))
 	await _save(kind + "-free")
 	main.online.playing = false
+
+
+# --- startup, menu and loading ---------------------------------------------------------------
+
+func shot_menu() -> void:
+	main.title.skip()
+	await get_tree().create_timer(0.4).timeout
+
+
+func shot_menu_play() -> void:
+	main.title.open_page("play")
+	await get_tree().create_timer(0.3).timeout
+
+
+func shot_menu_competitions() -> void:
+	main.title.open_page("competitions")
+	await get_tree().create_timer(0.3).timeout
+
+
+func shot_menu_goodbye() -> void:
+	main.title.choose("quit", true)
+	await get_tree().create_timer(0.3).timeout
+
+
+func shot_menu_gallery_empty() -> void:
+	main.gallery.open()
+	await get_tree().create_timer(0.3).timeout
+
+
+## The real loading of the park, saved while it happens. Saving a picture takes a moment, so this
+## run is slower than a normal one.
+func shot_menu_loading() -> void:
+	main.gallery.visible = false
+	Settings.reduced_effects = true # without the fade even the first moment can be photographed
+	main.title.choose("solo")
+	var wanted := [0.0, 0.35, 0.6, 0.9]
+	while main.loading.busy:
+		await get_tree().process_frame
+		if not wanted.is_empty() and main.loading._shown >= wanted[0] and main.loading.modulate.a >= 0.99:
+			wanted.pop_front()
+			await _save("loading-%d" % (4 - wanted.size()))
+	Settings.reduced_effects = false
+	await get_tree().create_timer(0.12).timeout
+	await _save("loading-5-into-the-park")
+	await get_tree().create_timer(0.6).timeout
+
+
+## A round with real photos ends up in the album.
+func shot_menu_gallery() -> void:
+	for v: Array in [["dock", -3.4, 29.2], ["gazebo", -22.0, 24.0], ["bridge", 2.0, -28.0], ["fountain", 51.0, 6.0]]:
+		if not main.map_ready:
+			await main.enter_map(func() -> void: main.start_round(7))
+		_begin()
+		await _stand(v[1], v[2], _subject(v[0]).global_position, 1.2)
+		var p := main.photo_here()
+		await main._develop(p, p.pose)
+		p.edit.set_look(Presets.defaults()[0].look)
+		Album.keep(p.image, p.edit, {"objective": "Photograph the " + v[0], "score": 0})
+	main.go_title()
+	main.gallery.open()
+	await get_tree().create_timer(0.5).timeout
