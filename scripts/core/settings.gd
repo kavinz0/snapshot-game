@@ -3,66 +3,195 @@ extends Node
 
 signal changed
 
-const PATH := "user://settings.cfg"
+var path := "user://settings.cfg"
 
 var mouse_sensitivity := 1.0
 var invert_y := false
 var head_bob := true
-var reduced_effects := false ## softens the shutter kick and landing dips
+var reduced_effects := false ## softens the shutter kick, landing dips and pulses
 var volume := 0.8
+var effects_volume := 1.0
+var music_volume := 0.8 ## music and the sounds of the park
 var graphics_profile := "auto"
 
-## action -> events. On the web Ctrl is never bound to movement: Ctrl+W closes the tab.
+var presets: Array[Dictionary] = Presets.defaults()
+
+## Every key the player can change. [action, name on the controls screen, default keys]. A key may
+## do one job per group; Ctrl is left out of movement on the web because Ctrl+W closes the tab.
+const CTRL := KEY_MASK_CTRL
+const SHIFT := KEY_MASK_SHIFT
 const KEYS := {
-	"move_forward": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN], "move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
-	"sprint": [KEY_SHIFT], "jump": [KEY_SPACE], "crouch": [KEY_C, KEY_CTRL],
-	"camera_raise": [KEY_V], "shutter": [KEY_ENTER], "focus": [KEY_R], "flash": [KEY_F], "grid": [KEY_G], "lens_reset": [KEY_X],
-	"zoom_in": [KEY_EQUAL], "zoom_out": [KEY_MINUS],
-	"photo_roll": [KEY_TAB], "pause": [KEY_ESCAPE, KEY_P], "dev_overlay": [KEY_QUOTELEFT, KEY_F3],
+	"park": [
+		["move_forward", "Move forward", [KEY_W, KEY_UP]], ["move_back", "Move back", [KEY_S, KEY_DOWN]],
+		["move_left", "Move left", [KEY_A, KEY_LEFT]], ["move_right", "Move right", [KEY_D, KEY_RIGHT]],
+		["sprint", "Sprint", [KEY_SHIFT]], ["jump", "Jump, vault", [KEY_SPACE]], ["crouch", "Crouch, slide", [KEY_C, KEY_CTRL]],
+		["camera_raise", "Raise camera", [KEY_V]], ["shutter", "Take photo", [KEY_ENTER]], ["focus", "Focus", [KEY_R]],
+		["flash", "Flash", [KEY_F]], ["grid", "Grid", [KEY_G]], ["lens_reset", "Reset lens", [KEY_X]],
+		["zoom_in", "Zoom in", [KEY_EQUAL]], ["zoom_out", "Zoom out", [KEY_MINUS]],
+		["photo_roll", "Photos so far", [KEY_TAB]], ["pause", "Pause", [KEY_ESCAPE, KEY_P]],
+	],
+	"editing": [
+		["edit_inventory", "All five photos", [KEY_TAB]],
+		["edit_photo_1", "Photo 1", [KEY_1]], ["edit_photo_2", "Photo 2", [KEY_2]], ["edit_photo_3", "Photo 3", [KEY_3]],
+		["edit_photo_4", "Photo 4", [KEY_4]], ["edit_photo_5", "Photo 5", [KEY_5]],
+		["edit_confirm", "Photo done, next", [KEY_ENTER, KEY_KP_ENTER]], ["edit_back", "Back", [KEY_ESCAPE]],
+		["edit_prev", "Setting above", [KEY_UP]], ["edit_next", "Setting below", [KEY_DOWN]],
+		["edit_less", "Less (Shift: fine)", [KEY_LEFT]], ["edit_more", "More (Shift: fine)", [KEY_RIGHT]],
+		["edit_tab_prev", "Previous tab", [KEY_Q]], ["edit_tab_next", "Next tab", [KEY_E]],
+		["edit_compare", "Before and after", [KEY_SPACE]],
+		["edit_copy", "Copy settings", [CTRL | KEY_C]], ["edit_paste", "Paste settings", [CTRL | KEY_V]],
+		["edit_undo", "Undo", [CTRL | KEY_Z]], ["edit_redo", "Redo", [CTRL | SHIFT | KEY_Z, CTRL | KEY_Y]],
+		["edit_preset_1", "Preset 1 (Shift: all)", [KEY_6]], ["edit_preset_2", "Preset 2 (Shift: all)", [KEY_7]], ["edit_preset_3", "Preset 3 (Shift: all)", [KEY_8]],
+		["edit_reset", "Reset photo", [KEY_R]], ["edit_submit", "Submit all", [CTRL | KEY_ENTER]],
+	],
 }
+const FIXED := {"dev_overlay": [KEY_QUOTELEFT, KEY_F3]}
 const MOUSE := {
 	"camera_raise": MOUSE_BUTTON_RIGHT, "shutter": MOUSE_BUTTON_LEFT,
 	"zoom_in": MOUSE_BUTTON_WHEEL_UP, "zoom_out": MOUSE_BUTTON_WHEEL_DOWN,
 }
 
+var _custom := {} ## action -> key code with modifiers, only where it differs from the default
+
 
 func _enter_tree() -> void:
-	_bind()
 	_load()
+	_bind()
 
+
+# --- keys -----------------------------------------------------------------------------------
 
 func _bind() -> void:
-	for action: String in KEYS:
-		if InputMap.has_action(action):
-			InputMap.erase_action(action)
+	for group: Array in KEYS.values():
+		for k: Array in group:
+			_bind_action(k[0], keys_of(k[0]))
+	for action: String in FIXED:
+		_bind_action(action, FIXED[action])
+
+
+func _bind_action(action: String, codes: Array) -> void:
+	if InputMap.has_action(action):
+		InputMap.action_erase_events(action)
+	else:
 		InputMap.add_action(action, 0.2)
-		for key: Key in KEYS[action]:
-			if key == KEY_CTRL and OS.has_feature("web"):
-				continue
-			var e := InputEventKey.new()
-			e.physical_keycode = key
-			InputMap.action_add_event(action, e)
-		if MOUSE.has(action):
-			var m := InputEventMouseButton.new()
-			m.button_index = MOUSE[action]
-			InputMap.action_add_event(action, m)
+	for code: int in codes:
+		var e := InputEventKey.new()
+		e.physical_keycode = (code & KEY_CODE_MASK) as Key
+		e.ctrl_pressed = code & KEY_MASK_CTRL and e.physical_keycode != KEY_CTRL
+		e.shift_pressed = code & KEY_MASK_SHIFT and e.physical_keycode != KEY_SHIFT
+		e.alt_pressed = code & KEY_MASK_ALT and e.physical_keycode != KEY_ALT
+		InputMap.action_add_event(action, e)
+	if MOUSE.has(action):
+		var m := InputEventMouseButton.new()
+		m.button_index = MOUSE[action]
+		InputMap.action_add_event(action, m)
+
+
+## The keys that trigger an action now.
+func keys_of(action: String) -> Array:
+	if _custom.has(action):
+		return [_custom[action]]
+	for group: Array in KEYS.values():
+		for k: Array in group:
+			if k[0] == action:
+				return k[2].filter(func(c: int) -> bool: return not (c == KEY_CTRL and OS.has_feature("web")))
+	return []
+
+
+## A key press as one number: the key plus Ctrl, Shift and Alt. Cmd on a Mac counts as Ctrl.
+static func code_of(e: InputEventKey) -> int:
+	var key := e.physical_keycode if e.physical_keycode != KEY_NONE else e.keycode
+	var code := int(key)
+	if (e.ctrl_pressed or e.meta_pressed) and key not in [KEY_CTRL, KEY_META]:
+		code |= KEY_MASK_CTRL
+	if e.shift_pressed and key != KEY_SHIFT:
+		code |= KEY_MASK_SHIFT
+	if e.alt_pressed and key != KEY_ALT:
+		code |= KEY_MASK_ALT
+	return code
+
+
+## True when this exact key combination is bound to the action.
+func pressed(e: InputEventKey, action: String, with_shift := false) -> bool:
+	var code := code_of(e)
+	return code in keys_of(action) or (with_shift and (code & ~KEY_MASK_SHIFT) in keys_of(action))
+
+
+static func key_name(code: int) -> String:
+	var key := code & KEY_CODE_MASK
+	var short := {KEY_ESCAPE: "Esc", KEY_ENTER: "Enter", KEY_KP_ENTER: "Num Enter", KEY_LEFT: "←", KEY_RIGHT: "→", KEY_UP: "↑", KEY_DOWN: "↓", KEY_EQUAL: "=", KEY_MINUS: "-", KEY_CTRL: "Ctrl", KEY_QUOTELEFT: "`"}
+	var out := PackedStringArray()
+	for m: Array in [[KEY_MASK_CTRL, "Ctrl"], [KEY_MASK_ALT, "Alt"], [KEY_MASK_SHIFT, "Shift"]]:
+		if code & m[0]:
+			out.append(m[1])
+	out.append(short.get(key, OS.get_keycode_string(key as Key)))
+	return "+".join(out)
+
+
+func key_label(action: String) -> String:
+	var keys := keys_of(action)
+	return key_name(keys[0]) if not keys.is_empty() else ""
+
+
+## Gives an action a new key. If another action in the same group had it, the two swap, so no
+## action is ever left without a key. Returns the name of the swapped action, or "".
+func rebind(action: String, code: int) -> String:
+	var swapped := ""
+	for group: Array in KEYS.values():
+		if not group.any(func(k: Array) -> bool: return k[0] == action):
+			continue
+		for k: Array in group:
+			if k[0] != action and code in keys_of(k[0]):
+				_custom[k[0]] = keys_of(action)[0]
+				swapped = k[1]
+	_custom[action] = code
+	_bind()
+	save()
+	return swapped
+
+
+func reset_keys() -> void:
+	_custom.clear()
+	_bind()
+	save()
+
+
+# --- saving ---------------------------------------------------------------------------------
+
+## Tests and screenshot tools start from the defaults and never touch the player's own file.
+func use_scratch() -> void:
+	path = "user://scratch_settings.cfg"
+	DirAccess.remove_absolute(path)
+	presets = Presets.defaults()
+	_custom.clear()
+	_bind()
 
 
 func _load() -> void:
 	var f := ConfigFile.new()
-	if f.load(PATH) != OK:
+	if f.load(path) != OK:
 		return
 	for p in _saved():
-		set(p, f.get_value("player", p, get(p)))
+		var v: Variant = f.get_value("player", p, get(p))
+		if typeof(v) == typeof(get(p)):
+			set(p, v)
+	presets = Presets.clean(f.get_value("editing", "presets", []))
+	var saved: Variant = f.get_value("editing", "keys", {})
+	for group: Array in KEYS.values():
+		for k: Array in group:
+			if saved is Dictionary and saved.get(k[0]) is int:
+				_custom[k[0]] = saved[k[0]]
 
 
 func save() -> void:
 	var f := ConfigFile.new()
 	for p in _saved():
 		f.set_value("player", p, get(p))
-	f.save(PATH)
+	f.set_value("editing", "presets", presets)
+	f.set_value("editing", "keys", _custom)
+	f.save(path)
 	changed.emit()
 
 
 func _saved() -> Array[String]:
-	return ["mouse_sensitivity", "invert_y", "head_bob", "reduced_effects", "volume", "graphics_profile"]
+	return ["mouse_sensitivity", "invert_y", "head_bob", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile"]
