@@ -16,6 +16,7 @@ var online: OnlineMatch
 var power_ups: PowerUps
 var dazzle: FlashOverlay
 var round_state: PhotoRound
+var sets := [] ## what each place in an online match has to photograph
 
 var hud: Hud
 var finder_view: Viewfinder
@@ -196,14 +197,16 @@ func go_title() -> void:
 
 
 ## `at` is when the countdown starts, on the director's clock. Online that is the server's moment.
-func start_round(seed_value: int, config := MatchConfig.named(), at := director.now) -> void:
+## `shared` are the objectives that the server drew for everybody, `place` is this player's.
+func start_round(seed_value: int, config := MatchConfig.named(), at := director.now, shared: Array[String] = [], place := 0) -> void:
 	round_state = PhotoRound.new()
 	round_state.seed_value = seed_value
 	_show_world(true)
 	wildlife.use(config)
 	wildlife.clock = 0.0
 	wildlife.settle() # objectives depend on where animals start, so all devices look at the same moment
-	round_state.objectives = ObjectiveGenerator.generate(seed_value, park.data.spawn, _all, config)
+	sets = ObjectiveGenerator.sets(seed_value, park.data.spawn, _all, config, shared) if not shared.is_empty() else []
+	round_state.objectives = ObjectiveGenerator.generate(seed_value, park.data.spawn, _all, config) if sets.is_empty() else sets[place]
 	player.active = false
 	player.place(park.data.spawn, park.data.spawn_yaw)
 	camera.reset()
@@ -461,7 +464,7 @@ func _look() -> void:
 			if not o.done() and o.accepts(s.kind):
 				finder_view.sighting = s
 				finder_view.wanted = true
-				finder_view.hint = o.judge(s, pose, park.data.is_water)
+				finder_view.hint = o.judge(s, pose, park.data.is_water, seen)
 				if finder_view.hint == "" and s.sharp < 0.35:
 					finder_view.hint = "Out of focus, press R"
 				return

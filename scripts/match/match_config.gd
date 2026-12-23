@@ -22,6 +22,9 @@ var flash_seconds := 5.0 ## how long another player's flash disturbs
 var flash_safe := 12.0 ## and how long nobody can repeat it afterwards
 var flash_reach := 30.0 ## metres
 
+var shared: Array = ["animal", "landmark"] ## what kind of thing each shared objective is, one or two
+var exhaustible: Array = [] ## families of which the park has several, so one can be out of reach for a while
+
 # Difficulty. Each number changes the match in one way and is the same for every player.
 var route_min := 80.0 ## metres between subjects, shortest way round
 var route_max := 200.0
@@ -56,6 +59,8 @@ static func named(mode: String = "", difficulty := "") -> MatchConfig:
 	c.flash_seconds = float(file().flash.seconds)
 	c.flash_safe = float(file().flash.safe_seconds)
 	c.flash_reach = float(file().flash.reach)
+	c.shared = file().competition.shared
+	c.exhaustible = file().competition.exhaustible
 	c.countdown = float(file().countdown_seconds)
 	c.photo_seconds = maxf(float(m.photo_seconds), 5.0)
 	c.edit_seconds = maxf(float(m.edit_seconds), 5.0)

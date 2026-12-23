@@ -3,6 +3,7 @@
 // match in a moment. Times are seconds. See documentation/MULTIPLAYER.md for every message.
 import { randomInt, randomUUID } from 'node:crypto';
 import modes from '../../data/match_modes.json' with { type: 'json' };
+import catalog from '../../data/objectives.json' with { type: 'json' };
 
 export const PLAYERS = 8;
 const CAMERA_USES = 10;
@@ -19,6 +20,7 @@ const EXTRA_TIME = 3; // a Time Fragment, as in PowerUps.EXTRA_TIME
 const POSE_FLOATS = 15; // 12 for the transform, zoom, focus, flash
 
 export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Photographer';
+const draw = (list) => list[randomInt(list.length)];
 const number = (v, low, high) => (Number.isFinite(v) ? Math.min(Math.max(v, low), high) : low);
 
 export class Room {
@@ -34,6 +36,7 @@ export class Room {
 		this.start = 0;
 		this.match = 0;
 		this.seed = 0;
+		this.shared = []; // ids of the objectives that everybody has
 		this.emptySince = now();
 	}
 
@@ -108,6 +111,7 @@ export class Room {
 		this.phase = 'match';
 		this.match++;
 		this.seed = randomInt(1, 2 ** 31 - 1);
+		this.shared = modes.competition.shared.map((family) => draw(catalog.objectives.filter((o) => o.family === family && !o.alone)).id);
 		this.start = this.now() + LEAD;
 		this.auto = 0;
 		this.results = null;
@@ -308,7 +312,7 @@ export class Room {
 	tell() {
 		this.send(null, {
 			t: 'room', code: this.code, open: this.open, mode: this.config.id, host: this.host, phase: this.phase, auto: this.auto, now: this.now(),
-			match: this.match, seed: this.seed, start: this.start,
+			match: this.match, seed: this.seed, shared: this.shared, start: this.start,
 			players: [...this.players.values()].filter((p) => !p.gone).map((p) => ({ id: p.id, slot: p.slot, name: p.name, on: Boolean(p.link), ready: p.ready, in: p.in, done: p.done })),
 		});
 	}

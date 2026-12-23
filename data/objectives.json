@@ -1,0 +1,32 @@
+{
+	"about": "Everything a match can ask for. The game and the match server both read this file. level: how hard, 1 to 4. alone: never shared, because it needs two animals and only one can be taken from the others.",
+	"objectives": [
+		{"id": "duck", "kind": "duck", "title": "Photograph a duck", "icon": "duck", "level": 2, "family": "animal"},
+		{"id": "duck_close", "kind": "duck", "title": "Close-up of a duck", "icon": "duck", "level": 3, "family": "animal", "rule": "close_up"},
+		{"id": "deer", "kind": "deer", "title": "Photograph a deer", "icon": "deer", "level": 3, "family": "animal"},
+		{"id": "butterfly", "kind": "butterfly", "title": "Photograph a butterfly", "icon": "butterfly", "level": 3, "family": "animal"},
+		{"id": "duck_pair", "kind": "duck", "title": "Two ducks in one photo", "icon": "duck", "level": 3, "family": "animal", "rule": "pair", "alone": true},
+		{"id": "deer_close", "kind": "deer", "title": "Close-up of a deer", "icon": "deer", "level": 4, "family": "animal", "rule": "close_up"},
+		{"id": "deer_pair", "kind": "deer", "title": "Two deer in one photo", "icon": "deer", "level": 3, "family": "animal", "rule": "pair", "alone": true},
+		{"id": "butterfly_close", "kind": "butterfly", "title": "Close-up of a butterfly", "icon": "butterfly", "level": 4, "family": "animal", "rule": "close_up"},
+		{"id": "butterfly_pair", "kind": "butterfly", "title": "Two butterflies in one photo", "icon": "butterfly", "level": 4, "family": "animal", "rule": "pair", "alone": true},
+		{"id": "bridge", "kind": "bridge", "title": "Photograph the stone bridge", "icon": "bridge", "level": 1, "family": "landmark"},
+		{"id": "bridge_reflection", "kind": "bridge", "title": "The bridge and its reflection", "icon": "reflection", "level": 2, "family": "landmark", "rule": "reflection"},
+		{"id": "gazebo", "kind": "gazebo", "title": "Photograph the gazebo", "icon": "gazebo", "level": 1, "family": "landmark"},
+		{"id": "gazebo_reflection", "kind": "gazebo", "title": "The gazebo and its reflection", "icon": "reflection", "level": 2, "family": "landmark", "rule": "reflection"},
+		{"id": "dock", "kind": "dock", "title": "Photograph the dock", "icon": "dock", "level": 1, "family": "landmark"},
+		{"id": "fountain", "kind": "fountain", "title": "Photograph the fountain", "icon": "fountain", "level": 2, "family": "landmark"},
+		{"id": "lookout", "kind": "lookout", "title": "Photograph the lookout tower", "icon": "tower", "level": 2, "family": "landmark"},
+		{"id": "playground", "kind": "playground", "title": "Photograph the playground", "icon": "swing", "level": 1, "family": "landmark"},
+		{"id": "stones", "kind": "stones", "title": "Photograph the standing stones", "icon": "stones", "level": 2, "family": "landmark"},
+		{"id": "bench", "kind": "bench", "title": "Photograph a park bench", "icon": "bench", "level": 1, "family": "detail"},
+		{"id": "lily", "kind": "lily", "title": "Photograph water lilies", "icon": "lily", "level": 1, "family": "detail"},
+		{"id": "flower_pink", "kind": "flower_pink", "title": "Photograph pink flowers", "icon": "flower", "level": 1, "family": "detail"},
+		{"id": "flower_violet", "kind": "flower_violet", "title": "Photograph violet flowers", "icon": "flower", "level": 1, "family": "detail"},
+		{"id": "flower_white", "kind": "flower_white", "title": "Photograph white flowers", "icon": "flower", "level": 2, "family": "detail"},
+		{"id": "flower_gold", "kind": "flower_gold", "title": "Photograph golden flowers", "icon": "flower", "level": 2, "family": "detail"},
+		{"id": "lily_close", "kind": "lily", "title": "Close-up of water lilies", "icon": "lily", "level": 2, "family": "detail", "rule": "close_up"},
+		{"id": "flower_pink_close", "kind": "flower_pink", "title": "Close-up of pink flowers", "icon": "flower", "level": 2, "family": "detail", "rule": "close_up"},
+		{"id": "flower_violet_close", "kind": "flower_violet", "title": "Close-up of violet flowers", "icon": "flower", "level": 2, "family": "detail", "rule": "close_up"}
+	]
+}

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import modes from '../../data/match_modes.json' with { type: 'json' };
+import catalog from '../../data/objectives.json' with { type: 'json' };
 import { cleanName, Room } from './room.mjs';
 
 function setup(n, options = {}) {
@@ -72,6 +73,21 @@ test('eight players, one whole casual match', () => {
 	assert.equal(m.room.phase, 'match', 'and again');
 	assert.notEqual(m.room.seed, told[0].seed);
 	assert.ok(m.people.every((q) => !q.p.shots.length && !q.p.done));
+});
+
+test('the server draws one animal and one landmark for everybody', () => {
+	const drawn = new Set();
+	for (let i = 0; i < 40; i++) {
+		const m = setup(3);
+		start(m);
+		const all = m.people.map((q) => q.last('room').shared);
+		assert.deepEqual(all[0], all[2], 'the same for everybody');
+		const found = all[0].map((id) => catalog.objectives.find((o) => o.id === id));
+		assert.deepEqual(found.map((o) => o.family), ['animal', 'landmark']);
+		assert.ok(found.every((o) => !o.alone), 'none that is only fair for one player');
+		drawn.add(all[0].join());
+	}
+	assert.ok(drawn.size > 10, 'and not always the same two');
 });
 
 test('phases only go forward, whatever the server\'s own pace', () => {

@@ -13,6 +13,7 @@ const MUTED := Color("aeb2ba")
 const ICON := Color("cfd1dc")
 const BLUE := Color("3f7df5")
 const GREEN := Color("86e08f")
+const ICE := Color("a4dcf5") ## what everybody shares, and subjects out of reach
 const AMBER := Color("ffc266")
 const RED := Color("ff7a72")
 

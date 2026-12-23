@@ -13,7 +13,7 @@ signal moves(list: Array) ## [{slot, time, at, yaw, pitch, flags}]
 signal picture(slot: int, number: int, small: Image)
 signal closed(why: String) ## for good; a short drop only changes `online`
 
-const PROTOCOL := 1
+const PROTOCOL := 2
 const PING_EVERY := 3.0
 const SILENT := 10.0
 const TRIES := 12 ## with growing pauses, about a minute and a half

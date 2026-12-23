@@ -12,6 +12,8 @@ run() { local name=$1; shift; GD_LINES=200 tools/gd.sh 110 "$@" >"$out/$name" 2>
 run 1-unit --headless res://tests/run_tests.tscn &
 run 2-moves --headless --fixed-fps 60 $play -- moves &
 run 2-power-ups --headless --fixed-fps 60 $play -- extras &
+run 2-rivals --headless --fixed-fps 60 $play -- rivals &
+run 2-possible --headless --fixed-fps 60 $play -- possible &
 run 3-rounds --headless --fixed-fps 60 $play -- rounds 1 3 &
 run 4-rounds --headless --fixed-fps 60 $play -- rounds 4 7 &
 run 4-rounds-b --headless --fixed-fps 60 $play -- rounds 8 10 &

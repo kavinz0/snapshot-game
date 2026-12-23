@@ -3,7 +3,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { Room } from './room.mjs';
 
-export const PROTOCOL = 1; // must match NetClient.PROTOCOL; old pages are asked to reload
+export const PROTOCOL = 2; // must match NetClient.PROTOCOL; old pages are asked to reload
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O: they look like 1 and 0
 const instance = randomUUID().slice(0, 6);
 const rooms = new Map();

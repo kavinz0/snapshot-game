@@ -149,7 +149,9 @@ func _begin(room: Dictionary) -> void:
 	playing = true
 	_main.director.follow = net.server_time
 	_main.director.now = net.server_time()
-	_main.start_round(int(room.seed), MatchConfig.named(room.mode), room.start)
+	var drawn: Array[String] = []
+	drawn.assign(room.shared)
+	_main.start_round(int(room.seed), MatchConfig.named(room.mode), room.start, drawn, net.slot)
 	for p: Dictionary in room.players:
 		if p.id != net.id and p.in:
 			var r := RemotePlayer.new(int(p.slot), p.name, load(EvergreenPark.DIR + "light.res"))
@@ -377,7 +379,7 @@ func alone() -> bool:
 func _plan_counting() -> void:
 	for p: Dictionary in _locked.players:
 		var r := PhotoRound.new()
-		for o in _main.round_state.objectives:
+		for o: Objective in _main.sets[int(p.slot)]:
 			r.objectives.append(o.copy())
 		_jobs.append({"slot": int(p.slot), "round": r, "shots": (p.shots as Array).duplicate(), "edits": p.edits, "left": float(p.left), "score": null})
 

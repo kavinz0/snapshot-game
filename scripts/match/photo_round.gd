@@ -39,7 +39,7 @@ func file(photo: Photo, is_water: Callable) -> Dictionary:
 				var o := objectives[i]
 				if o.done() != (pass_index == 1) or not o.accepts(s.kind):
 					continue
-				var missing := o.judge(s, photo.pose, is_water)
+				var missing := o.judge(s, photo.pose, is_water, photo.sightings)
 				if missing == "":
 					hit = i
 					photo.subject = s

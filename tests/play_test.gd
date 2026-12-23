@@ -28,6 +28,10 @@ func _ready() -> void:
 		await _loop()
 	elif args[0] == "extras":
 		await _extras()
+	elif args[0] == "rivals":
+		await _rivals()
+	elif args[0] == "possible":
+		await _everything_is_possible()
 	else:
 		await _rounds(int(args[1]), int(args[2]))
 	print("[play] %d failed" % _failed)
@@ -296,6 +300,8 @@ func _try_shot(s: PhotoSubject, o: Objective) -> Photo:
 		var pose := Framing.Pose.new()
 		var eye := player.global_position + Vector3(0, PlayerController.STAND_EYE, 0)
 		var aim := s.global_position
+		if o.rule == Objective.Rule.PAIR:
+			aim = (aim + _companion(s).global_position) * 0.5
 		if o.rule == Objective.Rule.REFLECTION:
 			aim.y = 0.0
 		if eye.distance_to(aim) < 1.0:
@@ -304,12 +310,21 @@ func _try_shot(s: PhotoSubject, o: Objective) -> Photo:
 		pose.zoom = zoom
 		pose.focus = eye.distance_to(s.global_position)
 		for x in main._finder.look(pose, main._all):
-			if o.judge(x, pose, main.park.data.is_water) == "":
+			if o.judge(x, pose, main.park.data.is_water, main._finder.look(pose, main._all)) == "":
 				var p := Photo.new()
 				p.pose = pose
 				p.sightings = main._finder.look(pose, main._all)
 				return p
 	return null
+
+
+## The nearest other one of its kind.
+func _companion(s: PhotoSubject) -> PhotoSubject:
+	var out := s
+	for o in main._all:
+		if o != s and o.kind == s.kind and (out == s or o.global_position.distance_to(s.global_position) < out.global_position.distance_to(s.global_position)):
+			out = o
+	return out
 
 
 # --- power-ups --------------------------------------------------------------------------------
@@ -431,6 +446,65 @@ func _aiming() -> void:
 			was = k
 			most = maxf(most, k)
 		check(turns == 1 and was == 0.0 and most <= (0.31 if soft else 0.95), "the %s flash rises once and fades once, at most %d%%" % ["softer" if soft else "normal", roundi(most * 100)])
+
+
+# --- competing for the same subjects ----------------------------------------------------------
+
+const SHARED: Array[String] = ["duck", "fountain"]
+
+
+func _begin_match(place := 3, shared := SHARED) -> void:
+	main.start_round(7, MatchConfig.named(), main.director.now, shared, place)
+	main.director.enter(MatchDirector.Phase.PHOTOGRAPHY, 600.0)
+	player.active = true
+
+
+func _titles(list: Array) -> Array:
+	return list.map(func(o: Objective) -> String: return o.title)
+
+
+func _rivals() -> void:
+	await _own_objectives()
+
+
+func _own_objectives() -> void:
+	_begin_match(3)
+	var mine := _titles(main.round_state.objectives)
+	check(mine.slice(0, 2) == ["Photograph a duck", "Photograph the fountain"], "shared objectives come first: %s" % [mine])
+	check(main.sets.size() == 8 and mine == _titles(main.sets[3]), "this player has the set of place 3")
+	var headings := main.hud.headings()
+	check(headings == ["Shared by everyone", "Only yours"], "the list says which are shared: %s" % [headings])
+	_begin_match(5)
+	check(_titles(main.round_state.objectives) != mine and _titles(main.round_state.objectives).slice(0, 2) == mine.slice(0, 2), "another place has other objectives, but the same shared ones")
+	_begin(7)
+	check(main.hud.headings().is_empty() and main.sets.is_empty() and not main.round_state.objectives.any(func(o: Objective) -> bool: return o.shared), "alone, nothing is shared")
+
+
+## Every objective in the catalog, from the ground or wading, at three moments.
+func _everything_is_possible() -> void:
+	_begin(7)
+	var data := main.park.data
+	for c: Dictionary in ObjectiveGenerator.catalog():
+		var o := Objective.new()
+		o.kind = c.kind
+		o.rule = Objective.RULES[c.get("rule", "show")]
+		var moments := 0
+		for t: float in [10.0, 45.0, 80.0]:
+			main.wildlife.clock = t
+			main.wildlife.settle()
+			await _tick()
+			var found := false
+			for s in main._all:
+				if s.kind != o.kind or found:
+					continue
+				for r: float in [3.0, 5.0, 7.0, 9.0, 12.0, 16.0, 21.0, 28.0]:
+					for i in 24:
+						var p := s.global_position + Vector3(r, 0, 0).rotated(Vector3.UP, TAU * i / 24.0)
+						if not found: # the lake is a metre deep, so a player can stand anywhere
+							player.global_position = Vector3(p.x, data.height_at(p.x, p.z), p.z)
+							found = _try_shot(s, o) != null
+			moments += 1 if found else 0
+		check(moments == 3, "\"%s\" can be photographed (%d of 3 moments)" % [c.title, moments])
 
 
 # --- the whole minute -----------------------------------------------------------------------

@@ -226,6 +226,88 @@ func test_objectives_are_fair() -> void:
 		s.free()
 
 
+## The park with its real animals, as every device sees it when the countdown starts.
+func _real_subjects(data: ParkData, animals: Wildlife) -> Array[PhotoSubject]:
+	var out: Array[PhotoSubject] = []
+	for s in data.subjects:
+		out.append(_subject(s.kind, s.xform.origin, s.zone, s.half))
+	var park := EvergreenPark.new()
+	park.data = data
+	animals.populate(park)
+	animals.settle()
+	out.append_array(animals.critters)
+	park.free()
+	return out
+
+
+## Two objectives for all, three for each player alone: different, but equally hard and equally far.
+func test_eight_different_sets_are_equally_hard() -> void:
+	var data: ParkData = load("res://assets/parks/evergreen/park.res")
+	var animals := Wildlife.new()
+	var subjects := _real_subjects(data, animals)
+	var places := {}
+	for s in subjects:
+		places.get_or_add(s.kind, []).append(s)
+	var config := MatchConfig.named()
+	var may := func(family: String) -> Array: return ObjectiveGenerator.catalog().filter(func(c: Dictionary) -> bool: return c.family == family and not c.get("alone", false))
+	var gaps: Array[float] = []
+	var slowest := 0
+	var a_few: Array = may.call("animal")
+	var marks: Array = may.call("landmark")
+	for i in a_few.size() * marks.size(): # every pair the server can draw
+		var shared: Array[String] = [a_few[i % a_few.size()].id, marks[i / a_few.size()].id]
+		var before := Time.get_ticks_msec()
+		var sets := ObjectiveGenerator.sets(i, data.spawn, subjects, config, shared)
+		slowest = maxi(slowest, Time.get_ticks_msec() - before)
+		check(sets.size() == 8, "a set for each of eight places")
+		var routes: Array[float] = []
+		var levels := {}
+		var different := {}
+		var users := {}
+		for list: Array[Objective] in sets:
+			check(list.size() == 5, "five objectives")
+			check(list[0].id == shared[0] and list[1].id == shared[1], "the shared ones come first, match %d" % i)
+			check(list.map(func(o: Objective) -> bool: return o.shared) == [true, true, false, false, false], "two shared, three alone")
+			check(list[0].contested and not list[1].contested, "only what exists several times is contested")
+			var kinds := {}
+			var level := 0
+			for o in list:
+				kinds[o.kind] = true
+				level += o.difficulty
+				if not o.shared:
+					users[o.id] = users.get(o.id, 0) + 1
+			check(kinds.size() == 5, "no subject twice, match %d" % i)
+			levels[level] = true
+			different[",".join(list.map(func(o: Objective) -> String: return o.id))] = true
+			routes.append(ObjectiveGenerator.shortest_route(list, data.spawn, places))
+		check(levels.size() == 1, "the same difficulty for all, match %d: %s" % [i, levels.keys()])
+		check(different.size() == 8, "eight different sets, match %d" % i)
+		check(users.values().max() <= 3, "at most three players on one individual objective, match %d: %s" % [i, users])
+		check(routes.max() <= config.route_limit() + 0.01, "match %d has a route of %.0f m" % [i, routes.max()])
+		gaps.append(routes.max() - routes.min())
+	gaps.sort()
+	print("  difference in walking distance: median %.0f m, 95%% %.0f m, worst %.0f m; slowest draw %d ms" % [gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.95)], gaps[-1], slowest])
+	check(gaps[int(gaps.size() * 0.95)] <= 25.0, "95%% of matches differ by at most 25 m, not %.0f" % gaps[int(gaps.size() * 0.95)])
+	var titles := func() -> Array: return ObjectiveGenerator.sets(7, data.spawn, subjects, config, ["duck", "fountain"]).map(func(l: Array[Objective]) -> Array: return l.map(func(o: Objective) -> String: return o.title))
+	check(titles.call() == titles.call(), "every device works out the same eight sets")
+	for s in subjects:
+		if not s.moves:
+			s.free()
+	animals.free()
+
+
+func test_two_of_a_kind_in_one_photo() -> void:
+	var o := _open("duck", Objective.Rule.PAIR)
+	var dry := func(_x: float, _z: float) -> bool: return false
+	var one := _sighting("duck")
+	var two := _sighting("duck")
+	check(o.judge(one, _pose(), dry, [one]) != "", "one duck is not enough")
+	check(o.judge(one, _pose(), dry, [one, two]) == "", "two are")
+	check(o.judge(one, _pose(), dry, [one, _sighting("deer")]) != "", "a duck and a deer are not two ducks")
+	check(o.judge(one, _pose(), dry, [one, _sighting("duck", "Something is in the way")]) != "", "the second one must be visible too")
+	check(o.judge(one, _pose(), dry, [one, _sighting("duck", "", 0.3, 90.0)]) != "", "and not at the horizon")
+
+
 func test_wildlife_is_deterministic_and_in_place() -> void:
 	var data: ParkData = load("res://assets/parks/evergreen/park.res")
 	var a := Wildlife.new()
