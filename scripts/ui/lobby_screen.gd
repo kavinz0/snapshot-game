@@ -75,7 +75,7 @@ func _build_entry() -> Control:
 	_name = _field("Photographer", 16, WIDTH)
 	_name.text = Settings.player_name
 	_name.tooltip_text = "Other players in the match see this. Please do not use your full name."
-	_name.text_submitted.connect(func(_t: String) -> void: _go("*"))
+	_name.text_submitted.connect(func(_t: String) -> void: _go(_code.text if _code.text.length() == 4 else "*"))
 	col.add_child(_name)
 	var two := UiKit.row(12)
 	var quick := UiKit.button("Quick match", true, 18)
@@ -240,7 +240,7 @@ func open(room: Dictionary, me: String, code := "") -> void:
 		if code != "":
 			_code.text = code
 		if fresh:
-			(_name if _name.text == "" else _buttons[0]).grab_focus.call_deferred()
+			(_name if _name.text == "" else _buttons[2 if code != "" else 0]).grab_focus.call_deferred()
 		return
 	var c := MatchConfig.named(room.mode)
 	_title.text = "Quick match" if room.open else "Private match"
