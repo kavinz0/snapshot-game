@@ -468,6 +468,7 @@ func _rivals() -> void:
 	await _own_objectives()
 	await _photos_of_contested_ducks()
 	await _back_after_a_drop()
+	await _marks_in_the_park()
 
 
 ## A photo of this very subject, from wherever it is possible. Moves the player there.
@@ -509,6 +510,14 @@ func _photos_of_contested_ducks() -> void:
 	var t := main.director.since_start()
 	on._on_message({"t": "taken", "id": "duck_0", "by": 1, "n": 1, "at": t, "until": t + 12.0})
 	var shot := await _photo_of("duck_0")
+	main.camera.set_raised(true, true)
+	player.yaw = shot.pose.xform.basis.get_euler().y
+	player.pitch = shot.pose.xform.basis.get_euler().x
+	main.camera.zoom_goal = shot.pose.zoom
+	await _tick(40)
+	main._look()
+	check(main.finder_view.sighting.get("id", "") == "duck_0" and main.finder_view.hint.begins_with("Unavailable for ") and not main.finder_view.wanted, "the viewfinder says so before anyone presses: %s" % main.finder_view.hint)
+	main.camera.set_raised(false, true)
 	check(not main.may_take(shot) and r.uses_left == 10 and r.photos.is_empty(), "a duck out of reach: no photo, no camera use")
 	check(_toast().begins_with("Duck unavailable. Try again in 1") and _toast().ends_with(" seconds"), "and the reason: %s" % _toast())
 	shot = await _photo_of("duck_1")
@@ -528,6 +537,42 @@ func _photos_of_contested_ducks() -> void:
 	main.file_photo(shot)
 	on._on_message({"t": "refused", "n": 3, "why": "too far away"})
 	check(r.photos.size() == 1 and r.uses_left == 9 and main.contest.is_free("duck_3", main.director.since_start()), "a photo that the match does not accept is given back and locks nothing: %s" % _toast())
+	on.playing = false
+
+
+## The ring on the ground and the dial above an animal that is out of reach.
+func _marks_in_the_park() -> void:
+	var on := _online_match()
+	var marks := main.marks
+	var shot := await _photo_of("duck_0")
+	await _tick(20)
+	check(marks.rings().is_empty() and marks.dials().is_empty(), "no marks while everything is free")
+	var now := main.director.since_start()
+	on._on_message({"t": "taken", "id": "duck_0", "by": 1, "n": 1, "at": now, "until": now + 2.5})
+	await _tick(20)
+	var duck: PhotoSubject = main._all.filter(func(x: PhotoSubject) -> bool: return x.id == "duck_0")[0]
+	check(marks.rings().keys() == ["duck_0"], "one ring, around the duck that was taken")
+	var ring: MeshInstance3D = marks.rings().duck_0
+	check(ring.layers == PhotoCapture.EXTRAS_LAYER, "photos never show it")
+	check(Vector2(ring.global_position.x - duck.global_position.x, ring.global_position.z - duck.global_position.z).length() < 0.2, "it follows the animal")
+	check(marks.dials() == {"duck_0": "3"}, "and a dial counts the seconds: %s" % [marks.dials()])
+	check(_toast() == "Lily photographed this duck", "whoever stands near hears of it: %s" % _toast())
+	check(not main.may_take(shot), "it cannot be photographed")
+	player.global_position += Vector3(34, 0, 0)
+	await _tick(20)
+	check(marks.dials().is_empty() and marks.rings().size() == 1, "from far away there is no dial")
+	player.global_position -= Vector3(34, 0, 0)
+	await _tick(130)
+	check(marks.dials() == {"duck_0": "check"} and _toast() == "Duck available again", "a sign when it is free again, and a word to whoever had tried: %s, %s" % [marks.dials(), _toast()])
+	check(main.may_take(shot), "and it can be photographed")
+	await _tick(90)
+	check(marks.rings().is_empty() and marks.dials().is_empty(), "then the marks are gone")
+	now = main.director.since_start()
+	on._on_message({"t": "taken", "id": "duck_3", "by": 1, "n": 2, "at": now, "until": now + 12.0})
+	await _tick(5)
+	main.director.enter(MatchDirector.Phase.TITLE)
+	await _tick(5)
+	check(marks.rings().is_empty(), "the end of photography clears everything")
 	on.playing = false
 
 

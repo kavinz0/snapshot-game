@@ -553,3 +553,38 @@ func _turn_to(p: Vector3) -> void:
 	var d := p - main.camera.global_position
 	main.player.yaw = atan2(-d.x, -d.z)
 	main.player.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+
+
+## An animal that another player has taken: ring, dial, viewfinder, the moment it is free again.
+## The server's message is the real one, sent by hand because this window plays alone.
+func shot_contest() -> void:
+	var kind := "deer" if "--deer" in OS.get_cmdline_user_args() else "duck"
+	main._resume()
+	main.start_round(7, MatchConfig.named(), main.director.now, [kind, "fountain"] as Array[String], 0)
+	main.director.enter(MatchDirector.Phase.PHOTOGRAPHY, main.director.config.photo_seconds)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	main._had_mouse = false # or the menu opens when another window gets the mouse
+	main.online.playing = true
+	main.online._names = {1: "Lily"}
+	var s := main.subject("deer_1" if kind == "deer" else "duck_1")
+	var from := s.global_position + (Vector3(5, 0, -5) if kind == "deer" else Vector3(-3.0, 0, 7))
+	await _stand(from.x, from.z, s.global_position + Vector3(0, 0.6, 0))
+	var now := main.director.since_start()
+	main.online._on_message({"t": "taken", "id": s.id, "by": 1, "n": 1, "at": now, "until": now + 12.0})
+	await _wait(1.6)
+	await _save(kind + "-taken")
+	main.camera.set_raised(true, true)
+	main.camera.zoom_goal = 1.6
+	for i in 30:
+		_turn_to(s.global_position)
+		await get_tree().process_frame
+	await _save(kind + "-viewfinder")
+	main.may_take(main.photo_here())
+	await _wait(0.1)
+	await _save(kind + "-refused")
+	main.camera.set_raised(false, true)
+	await _wait(maxf(now + 11.3 - main.director.since_start(), 0.0))
+	await _save(kind + "-recovering")
+	await _wait(maxf(now + 12.45 - main.director.since_start(), 0.0))
+	await _save(kind + "-free")
+	main.online.playing = false

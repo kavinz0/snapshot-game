@@ -17,6 +17,8 @@ var power_ups: PowerUps
 var dazzle: FlashOverlay
 var round_state: PhotoRound
 var sets := [] ## what each place in an online match has to photograph
+var marks: SubjectMarks
+var _refused := {} ## subjects this player has tried to photograph while they were out of reach
 var contest := Contest.new(MatchConfig.named()) ## what other players have put out of reach
 
 var hud: Hud
@@ -107,6 +109,8 @@ func _build_world() -> void:
 
 
 func _build_ui() -> void:
+	marks = SubjectMarks.new(self, world)
+	_ui.add_child(marks)
 	finder_view = Viewfinder.new()
 	finder_view.camera = camera
 	_ui.add_child(finder_view)
@@ -209,6 +213,8 @@ func start_round(seed_value: int, config := MatchConfig.named(), at := director.
 	sets = ObjectiveGenerator.sets(seed_value, park.data.spawn, _all, config, shared) if not shared.is_empty() else []
 	round_state.objectives = ObjectiveGenerator.generate(seed_value, park.data.spawn, _all, config) if sets.is_empty() else sets[place]
 	contest = Contest.new(config)
+	_refused.clear()
+	marks.clear()
 	player.active = false
 	player.place(park.data.spawn, park.data.spawn_yaw)
 	camera.reset()
@@ -416,13 +422,7 @@ func shoot() -> void:
 	if _exposing or director.now < _next_shot:
 		return
 	_next_shot = director.now + SHUTTER_GAP
-	wildlife.clock = director.since_start()
-	wildlife.settle()
-	var photo := Photo.new()
-	photo.pose = camera.pose()
-	photo.taken_at = director.since_start() - director.config.countdown
-	photo.look = PowerUps.PRISM.duplicate() if power_ups.is_on("prism_filter") else {}
-	photo.sightings = _finder.look(photo.pose, _all)
+	var photo := photo_here()
 	if not may_take(photo):
 		return
 	_exposing = true
@@ -434,6 +434,18 @@ func shoot() -> void:
 	camera.kick()
 	_exposing = false
 	file_photo(photo)
+
+
+## What a photo from here and now would show, before it is developed.
+func photo_here() -> Photo:
+	wildlife.clock = director.since_start()
+	wildlife.settle()
+	var photo := Photo.new()
+	photo.pose = camera.pose()
+	photo.taken_at = director.since_start() - director.config.countdown
+	photo.look = PowerUps.PRISM.duplicate() if power_ups.is_on("prism_filter") else {}
+	photo.sightings = _finder.look(photo.pose, _all)
+	return photo
 
 
 ## Before the shutter: is there a camera use left, and is the subject within reach? A photo that
@@ -449,6 +461,7 @@ func may_take(photo: Photo) -> bool:
 	if a.busy != "":
 		Sfx.play("empty")
 		hud.toast(unavailable(a.busy), false)
+		_refused[a.busy] = true
 		return false
 	photo.claim = a.claim
 	photo.waiting = a.claim != "" and online.playing
@@ -457,7 +470,37 @@ func may_take(photo: Photo) -> bool:
 
 func unavailable(id: String) -> String:
 	var s := ceili(contest.left(id, director.since_start()))
-	return "%s unavailable. Try again in %d second%s" % [id.get_slice("_", 0).capitalize(), s, "" if s == 1 else "s"]
+	return "%s unavailable. Try again in %d second%s" % [_kind(id), s, "" if s == 1 else "s"]
+
+
+func _kind(id: String) -> String:
+	return id.get_slice("_", 0).capitalize()
+
+
+func subject(id: String) -> PhotoSubject:
+	for s in _all:
+		if s.id == id:
+			return s
+	return null
+
+
+## Another player has photographed a contested subject. Only whoever stands near hears of it.
+func subject_taken(id: String, by: String) -> void:
+	if _far_from(id) < SubjectMarks.DIAL_RANGE:
+		Sfx.play("closed", -6.0)
+		hud.toast("%s photographed this %s" % [by, _kind(id).to_lower()], false)
+
+
+func subject_free(id: String) -> void:
+	if _far_from(id) < SubjectMarks.DIAL_RANGE:
+		Sfx.play("open", -6.0)
+	if _refused.erase(id):
+		hud.toast("%s available again" % _kind(id), true)
+
+
+func _far_from(id: String) -> float:
+	var s := subject(id)
+	return s.global_position.distance_to(player.global_position) if s else INF
 
 
 func file_photo(photo: Photo) -> void:
@@ -485,7 +528,7 @@ func photo_counts(number: int) -> void:
 			p.waiting = false
 			hud.update_round(round_state)
 			if hud.visible:
-				Sfx.play("objective", -4.0)
+				Sfx.play("shared", -4.0)
 				hud.toast("Shared objective complete", true)
 
 
@@ -527,18 +570,21 @@ func _look() -> void:
 	finder_view.hint = ""
 	if camera.powered and camera.focus_mode == HandheldCamera.Focus.AUTO and not seen.is_empty() and seen[0].sharp < 0.8:
 		camera.autofocus()
-	for s in seen:
+	var now := director.since_start()
+	for s in seen: # the best one that would count; otherwise the most prominent one that is wanted
 		for o in round_state.objectives:
-			if not o.done() and o.accepts(s.kind):
+			if o.done() or not o.accepts(s.kind):
+				continue
+			var busy: bool = o.contested and s.issue == "" and not contest.is_free(s.id, now)
+			var hint := "Unavailable for %d s" % ceili(contest.left(s.id, now)) if busy else o.judge(s, pose, park.data.is_water, seen)
+			if hint == "" or finder_view.sighting.is_empty():
 				finder_view.sighting = s
-				if o.contested and not contest.is_free(s.id, director.since_start()):
-					finder_view.hint = "Unavailable for %d s" % ceili(contest.left(s.id, director.since_start()))
-					return
-				finder_view.wanted = true
-				finder_view.hint = o.judge(s, pose, park.data.is_water, seen)
-				if finder_view.hint == "" and s.sharp < 0.35:
-					finder_view.hint = "Out of focus, press R"
+				finder_view.wanted = not busy
+				finder_view.hint = "Out of focus, press R" if hint == "" and s.sharp < 0.35 else hint
+			if hint == "":
 				return
+	if not finder_view.sighting.is_empty():
+		return
 	if not seen.is_empty() and seen[0].issue == "":
 		finder_view.sighting = seen[0]
 

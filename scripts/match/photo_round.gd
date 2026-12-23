@@ -39,8 +39,8 @@ func aim(photo: Photo, is_water: Callable, free: Callable) -> Dictionary:
 				if o.done() != retake or not o.accepts(s.kind):
 					continue
 				var missing := o.judge(s, photo.pose, is_water, photo.sightings)
-				if missing == "" and o.contested and not free.call(s.id):
-					busy = s.id if busy == "" else busy
+				if o.contested and s.issue == "" and (missing == "" or not retake) and not free.call(s.id):
+					busy = s.id if busy == "" else busy # in plain sight, so the player is after it
 				elif missing == "":
 					return {"objective": i, "sighting": s, "retake": retake, "message": o.title, "claim": s.id if o.contested else "", "busy": ""}
 				elif hint == "" and not retake:

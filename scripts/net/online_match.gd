@@ -193,6 +193,8 @@ func _on_message(m: Dictionary) -> void:
 				_main.contest.hear(m.id, int(m.by), m.until)
 				if int(m.by) == net.slot:
 					_main.photo_counts(int(m.n))
+				else:
+					_main.subject_taken(m.id, _faster(int(m.by)))
 		"lost":
 			if playing:
 				_main.contest.hear(m.id, int(m.by), m.until)

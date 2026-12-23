@@ -177,7 +177,11 @@ func test_a_contested_subject_is_claimed() -> void:
 	var small := _of(["duck_3"])
 	small.sightings[0].issue = "Too small"
 	a = r.aim(small, no_water, busy)
-	check(a.busy == "" and a.message == "Too small", "a duck that would not count anyway is no reason to refuse the photo")
+	check(a.busy == "" and a.message == "Too small", "a duck that can hardly be seen is no reason to refuse the photo")
+	var distant := _of(["duck_3"])
+	distant.sightings[0].depth = 99.0
+	a = r.aim(distant, no_water, busy)
+	check(a.objective == -1 and a.busy == "duck_3", "one in plain sight is, also from too far away, as the viewfinder says")
 
 
 func test_only_the_claimed_subject_counts() -> void:

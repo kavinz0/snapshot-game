@@ -128,3 +128,19 @@ save("result", b, 0.6)
 b = buf(0.7)  # notice: "one minute left", two soft falling notes
 for i, f in enumerate((783.99, 587.33)): add(b, i * 0.13, 0.5, bell(f, 0.2), 0.45)
 save("notice", b, 0.45)
+# Subjects that everybody is after, and the disruption.
+b = buf(0.5)  # closed: a soft falling pair with a shutter's tick
+add(b, 0, 0.05, click(700, 0.006, 0.6), 0.5); add(b, 0.02, 0.4, bell(493.88, 0.12), 0.6); add(b, 0.11, 0.35, bell(369.99, 0.14), 0.6); save("closed", b, 0.4)
+b = buf(0.6)  # open: the same pair rising
+add(b, 0, 0.4, bell(739.99, 0.14), 0.5); add(b, 0.10, 0.45, bell(1108.73, 0.18), 0.5); save("open", b, 0.34)
+b = buf(1.1)  # shared: the objective sound with a third voice, so it is told apart from one's own
+for i, f in enumerate((659.3, 830.6, 987.8, 1318.5)): add(b, i * 0.075, 0.9, bell(f, 0.32), 0.7 - i * 0.06)
+save("shared", b, 0.55)
+b = buf(0.9)  # jammed: a camera that loses its signal
+hold = [0.0, 0.0]
+def static(t):
+    if int(t * 900) != hold[0]: hold[0] = int(t * 900); hold[1] = R.uniform(-1, 1)
+    return (hold[1] * 0.5 + math.sin(math.tau * (190 - 90 * t) * t) * 0.6) * min(t / 0.004, 1) * math.exp(-t / 0.22)
+add(b, 0, 0.85, static); save("jammed", b, 0.42)
+b = buf(0.4)  # ready: two quick ticks and a clear note
+add(b, 0, 0.05, click(900, 0.006, 0.7), 0.5); add(b, 0.07, 0.05, click(1300, 0.006, 0.7), 0.5); add(b, 0.13, 0.26, bell(1174.7, 0.08), 0.6); save("ready", b, 0.36)
