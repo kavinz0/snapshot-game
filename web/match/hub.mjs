@@ -1,12 +1,15 @@
 // Connections and rooms. Works on Vercel (web/api/play.js) and on any computer (web/serve.mjs).
 import { randomInt, randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
+import { answer as reply, open } from './entries.mjs';
 import { Room } from './room.mjs';
 
 export const PROTOCOL = 3; // must match NetClient.PROTOCOL; old pages are asked to reload
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O: they look like 1 and 0
 const instance = randomUUID().slice(0, 6);
 const rooms = new Map();
+const entries = open();
+export const answer = (req, res) => reply(req, res, entries);
 const MOST_ROOMS = 300, MOST_MESSAGES = 60, SILENT = 15000, FORGET = 90;
 const now = () => (Date.now() / 1000) * Number(process.env.SNAPSHOT_SPEED ?? 1); // tests run a match faster
 let timer;
@@ -26,7 +29,7 @@ function find(m) {
 	if (rooms.size >= MOST_ROOMS) return undefined;
 	let code;
 	do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
-	const r = new Room(code, { open: wanted === '*', mode: m.mode, now });
+	const r = new Room(code, { open: wanted === '*', mode: m.mode, now, entries: entries?.enter });
 	rooms.set(code, r);
 	timer ??= setInterval(tick, 50);
 	return r;

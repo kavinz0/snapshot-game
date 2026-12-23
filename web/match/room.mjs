@@ -2,6 +2,7 @@
 // ask. No network and no timers in here: time comes in through now(), so tests can run a whole
 // match in a moment. Times are seconds. See documentation/MULTIPLAYER.md for every message.
 import { randomInt, randomUUID } from 'node:crypto';
+import { fingerprint } from './entries.mjs';
 import modes from '../../data/match_modes.json' with { type: 'json' };
 import catalog from '../../data/objectives.json' with { type: 'json' };
 import themes from '../../data/themes.json' with { type: 'json' };
@@ -31,11 +32,12 @@ const playable = (id, ranked) => typeof id === 'string' && Object.hasOwn(themes.
 const number = (v, low, high) => (Number.isFinite(v) ? Math.min(Math.max(v, low), high) : low);
 
 export class Room {
-	constructor(code, { open = false, mode = modes.default, now }) {
+	constructor(code, { open = false, mode = modes.default, now, entries }) {
 		this.code = code;
 		this.open = open; // may strangers be placed here?
 		this.config = modes.modes[mode]?.open ? { id: mode, ...modes.modes[mode] } : { id: modes.default, ...modes.modes[modes.default] };
 		this.now = now;
+		this.entries = entries; // saves a photo for judging: async (entry) => 'ok', 'already' or 'failed'
 		this.players = new Map();
 		this.host = '';
 		this.phase = 'lobby'; // lobby, match, scoring
@@ -77,7 +79,7 @@ export class Room {
 		}
 		p.heard = this.now();
 		if (!this.players.get(this.host)?.link) this.host = p.id;
-		this.send(p, { t: 'welcome', id: p.id, token: p.token, slot: p.slot, kept: p.shots.map((s) => s.n), lost: p.lost });
+		this.send(p, { t: 'welcome', id: p.id, token: p.token, slot: p.slot, kept: p.shots.map((s) => s.n), lost: p.lost, entered: p.entry?.done ? p.entry.n : 0 });
 		this.tell();
 		if (this.phase === 'scoring') this.send(p, this.lockedMessage());
 		else if (this.phase === 'lobby' && this.results) this.send(p, this.results);
@@ -92,7 +94,7 @@ export class Room {
 	}
 
 	enter(p, taking_part) {
-		Object.assign(p, { in: taking_part, ready: false, shots: [], lost: [], number: 0, edits: {}, done: false, left: 0, flashes: 0, safe: 0, hit: 0, jammed: 0, rested: 0, extra: 0, at: null, moved: false, votes: null, backlog: [] });
+		Object.assign(p, { in: taking_part, ready: false, shots: [], lost: [], number: 0, edits: {}, done: false, left: 0, flashes: 0, safe: 0, hit: 0, jammed: 0, rested: 0, extra: 0, at: null, moved: false, votes: null, backlog: [], entry: null });
 	}
 
 	drop(p, link) { // the connection is gone; the place stays for a while
@@ -135,6 +137,7 @@ export class Room {
 	begin() {
 		this.phase = 'match';
 		this.match++;
+		this.matchId = randomUUID(); // means nothing outside the database
 		this.seed = randomInt(1, 2 ** 31 - 1);
 		this.theme = this.drawTheme();
 		this.wish = '';
@@ -232,8 +235,27 @@ export class Room {
 				p.done = true;
 				return this.tell();
 			case 'scores': if (this.phase === 'scoring' && p.in) p.votes = this.cleanVotes(m.of); return;
+			case 'enter': return this.enterPhoto(p, m);
 			case 'leave': return this.leave(p);
 		}
+	}
+
+	// One photo of this player goes to the judges. Everything about it comes from what this server
+	// recorded during the match; the browser only says which photo, and which objective it was for.
+	async enterPhoto(p, m) {
+		const say = (n, why) => this.send(p, { t: 'entered', n, ok: !why, ...(why && { why }) });
+		const s = p.shots.find((q) => q.n === m.n), owner = fingerprint(m.by), theme = themes.themes[this.theme];
+		if (!this.entries || !p.done || p.entry && !p.entry.done) return say(m.n, 'not now');
+		if (p.entry) return say(p.entry.n);
+		if (!s || s.open) return say(m.n, 'no photo');
+		if (!owner) return say(m.n, 'no code');
+		if (!theme.objectives.includes(m.for)) return say(m.n, 'wrong objective');
+		const entry = p.entry = { n: s.n, done: false };
+		const recipe = { park: themes.parks[theme.map], mode: this.config.id, at: s.at, pose: s.pose, edit: p.edits[s.n] ?? {} };
+		const saved = await this.entries({ match: this.matchId, seat: p.slot, owner, map: theme.map, theme: this.theme, objective: m.for, recipe });
+		if (saved === 'ok') entry.done = true;
+		else if (p.entry === entry) p.entry = null; // the next match may have begun meanwhile
+		say(s.n, saved === 'ok' ? '' : saved);
 	}
 
 	editing(p) { return this.phase === 'match' && p.in && !p.done && this.time() > this.photoEnd() - 0.5; }
@@ -241,7 +263,7 @@ export class Room {
 	shot(p, m) {
 		const why = this.refuse(p, m);
 		if (why) return this.send(p, { t: 'refused', n: m.n, why });
-		const s = { n: m.n, at: m.at, pose: m.pose };
+		const s = { n: m.n, at: m.at, pose: Buffer.from(m.pose, 'base64').toString('base64') };
 		if (m.on !== undefined) Object.assign(s, { on: m.on, open: true, heard: this.now(), fair: Math.max(m.at, this.time() - LAG_EXCUSE) });
 		p.number = m.n;
 		p.shots.push(s);
@@ -326,7 +348,7 @@ export class Room {
 		if (!Number.isFinite(m.at) || m.at < this.config_countdown() || m.at > this.photoEnd() + p.extra + 0.1 || m.at > this.time() + 0.5 || m.at < this.time() - patience) return 'wrong time';
 		if (last && m.at - last.at < 0.3) return 'too fast';
 		if (this.isJammed(p, m.at)) return 'disrupted';
-		const raw = Buffer.from(String(m.pose ?? ''), 'base64');
+		const raw = Buffer.from(typeof m.pose === 'string' ? m.pose : '', 'base64');
 		if (raw.length !== POSE_FLOATS * 4) return 'wrong pose';
 		const f = Array.from({ length: POSE_FLOATS }, (_, i) => raw.readFloatLE(i * 4));
 		if (!f.every(Number.isFinite) || f[12] < 0.99 || f[12] > ZOOM_MAX + 0.01 || f[13] <= 0) return 'wrong pose';
@@ -402,7 +424,7 @@ export class Room {
 	// The whole state, so a client that missed something is right again after one message.
 	tell() {
 		this.send(null, {
-			t: 'room', code: this.code, open: this.open, mode: this.config.id, host: this.host, phase: this.phase, auto: this.auto, now: this.now(),
+			t: 'room', code: this.code, open: this.open, entries: Boolean(this.entries), mode: this.config.id, host: this.host, phase: this.phase, auto: this.auto, now: this.now(),
 			match: this.match, seed: this.seed, theme: this.theme, wish: this.wish, shared: this.shared, taken: Object.fromEntries([...this.taken].filter(([, v]) => v.until > this.time())), start: this.start,
 			players: [...this.players.values()].filter((p) => !p.gone).map((p) => ({ id: p.id, slot: p.slot, name: p.name, on: Boolean(p.link), ready: p.ready, in: p.in, done: p.done })),
 		});

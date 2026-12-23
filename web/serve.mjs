@@ -3,7 +3,7 @@
 import { createServer } from 'node:http';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
-import { attach } from './match/hub.mjs';
+import { answer, attach } from './match/hub.mjs';
 
 const port = Number(process.argv[2] ?? 8061);
 const root = process.argv[3] ?? new URL('../build/site', import.meta.url).pathname;
@@ -12,6 +12,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/p
 
 const server = createServer((req, res) => {
 	const path = normalize(new URL(req.url, 'http://x').pathname);
+	if (path === '/api/play') return answer(req, res);
 	const file = join(root, path === '/' ? 'index.html' : path);
 	let size;
 	try { size = statSync(file).size; } catch { res.writeHead(404).end(); return; }

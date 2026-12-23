@@ -1,6 +1,7 @@
 {
-	"about": "Every theme a match can have. The game and the match server both read this file. casual and ranked: where it may be played; neither means that the map cannot offer it yet, and needs says why. again: how likely a theme is, compared with the others, right after it was played, one match later and two matches later.",
+	"about": "Every theme a match can have. The game and the match server both read this file. casual and ranked: where it may be played; neither means that the map cannot offer it yet, and needs says why. again: how likely a theme is, compared with the others, right after it was played, one match later and two matches later. parks: the version of each map; raise it with every change that makes a stored photo look different when it is drawn again.",
 	"again": [0.1, 0.25, 0.5],
+	"parks": {"evergreen": 1},
 	"themes": {
 		"quiet_moments": {
 			"title": "The Quiet Moments",
