@@ -6,11 +6,11 @@ Needs Godot 4.7.2 at `/Applications/Godot.app`, or set `GODOT` to its path. Pyth
 
 | Command | What it does |
 | --- | --- |
-| `tools/test.sh` | All tests, a few seconds |
+| `tools/test.sh` | All tests at once, about 25 seconds. Add `headless` on a computer with no screen; that skips the shader and full-round tests |
 | `tools/bake.sh` | Rebuilds the park, about 12 seconds |
 | `tools/export_web.sh` | Builds the browser version into `build/web` |
 | `tools/perf.sh quality` | Repeatable stress run (`performance`, `balanced`, `quality`) |
-| `tools/shots.sh out 1366x768 vista camera` | Real screenshots; names are the `shot_` functions in `scripts/dev/screenshot_driver.gd` |
+| `tools/shots.sh out 1366x768 vista camera` | Real screenshots; names are the `shot_` functions in `scripts/dev/screenshot_driver.gd`. Set `AT=x,y` to run several side by side |
 | `tools/gd.sh 30 <args>` | Runs Godot with a time limit and stops at the first script error |
 | `python3 tools/make_audio.py` | Regenerates the sound effects |
 
@@ -19,7 +19,13 @@ In the game, press the key left of 1 (or F3) for the performance overlay. In a b
 ## Tests
 
 - `tests/run_tests.gd`: framing, focus, objectives, camera uses, clock, objective fairness over many seeds, wildlife.
-- `tests/play_test.gd`: a bot that uses the real controller. It walks the dock, bridge, gazebo and lookout, vaults, slides, climbs out of the lake, tries to leave the park, and plays ten full rounds.
+- `tests/play_test.gd`: a bot that uses the real controller. It walks the dock, bridge, gazebo and lookout, vaults, slides, climbs out of the lake, tries to leave the park, and plays ten full rounds. With `-- loop` it plays one whole 60 seconds: photography, editing, submit at zero, review.
+- `tests/edit_test.gd`: sends real key and mouse events to the editing screen, presses every button, and checks that nothing overlaps, is cut off or leaves the screen at six window sizes, with the longest texts the game can produce.
+- `tests/shader_test.gd`: reads back pixels. An untouched photo must stay identical, and every slider must do what its name says.
+
+macOS stops drawing a window that is fully covered, and the game waits for a drawn frame before it stores a photo. Tests that open windows therefore each get their own place on the screen. Leave them uncovered while they run.
+
+Tests and developer tools use their own settings file. They never touch the player's.
 
 ## Changing the park
 
