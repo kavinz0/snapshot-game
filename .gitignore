@@ -1,0 +1,22 @@
+# Godot editor + import cache
+.godot/
+.import/
+*.translation
+
+# Exports
+build/
+export_credentials.cfg
+
+# Third-party reference images (other studios' work): kept locally, never published
+assets/references/*
+!assets/references/.gdignore
+
+# OS / editor noise
+.DS_Store
+*.tmp
+.vscode/
+.idea/
+
+# Secrets
+.env
+.env.*

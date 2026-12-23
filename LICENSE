@@ -1,0 +1,8 @@
+SNAPSHOT
+Copyright (c) 2026 the SNAPSHOT authors. All rights reserved.
+
+No licence is granted yet. Replace this file to open-source the project.
+
+Third-party components
+- Inter typeface: SIL Open Font License 1.1 (assets/fonts/Inter-OFL.txt)
+- Godot Engine (runtime in exported builds): MIT License, https://godotengine.org/license
