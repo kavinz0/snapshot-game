@@ -471,6 +471,7 @@ func _aim_and_shoot(i: int) -> void:
 ## and the review, all on their own. Then a second round that is sent in early.
 func _loop() -> void:
 	main.set_process_unhandled_input(false) # the real mouse stays out of it
+	main.unattended = true # and so does whoever is using the computer meanwhile
 	var P := MatchDirector.Phase
 	main.start_round(11)
 	check(absf(await _until(P.PHOTOGRAPHY) - 3.0) < 0.05, "3 second countdown")
@@ -478,6 +479,7 @@ func _loop() -> void:
 	for i in 3:
 		await _aim_and_shoot(i)
 	check(main.round_state.photos.size() == 3, "three real photographs")
+	main.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	while main.director.left() > 0.02:
 		await get_tree().process_frame
 	main.shoot() # pressed in the very last frame
