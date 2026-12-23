@@ -1,0 +1,75 @@
+class_name TitleScreen
+extends Control
+## Opening screen over the live park.
+
+signal play
+signal open_settings
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := TextureRect.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(0.05, 0.06, 0.08, 0.80))
+	g.set_color(1, Color(0.05, 0.06, 0.08, 0.0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill_to = Vector2(0.62, 0)
+	tex.width = 128
+	tex.height = 4
+	shade.texture = tex
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(shade)
+	var foot := shade.duplicate() as TextureRect # keeps the key hints readable over bright grass
+	var up := tex.duplicate() as GradientTexture2D
+	up.fill_from = Vector2(0, 1)
+	up.fill_to = Vector2(0, 0)
+	up.width = 4
+	up.height = 64
+	foot.texture = up
+	add_child(foot)
+	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	foot.offset_top = -190
+
+	var col := UiKit.column(16)
+	var brand := UiKit.row(18)
+	var mark := UiKit.icon("camera", 58)
+	mark.texture = load("res://assets/icons/aperture.svg")
+	brand.add_child(mark)
+	var word := UiKit.label("SNAPSHOT", 60, 700)
+	var wide := (UiKit.font(700) as FontVariation).duplicate() as FontVariation
+	wide.spacing_glyph = 7
+	word.add_theme_font_override("font", wide)
+	brand.add_child(word)
+	col.add_child(brand)
+	var pitch := UiKit.label("Thirty seconds. Five photographs. One park.", 21, 460, UiKit.TEXT)
+	col.add_child(pitch)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 12
+	col.add_child(gap)
+	var buttons := UiKit.row(12)
+	var go := UiKit.button("Play solo round", true, 19)
+	go.pressed.connect(func() -> void: play.emit())
+	buttons.add_child(go)
+	var settings := UiKit.button("Settings", false, 19)
+	settings.pressed.connect(func() -> void: open_settings.emit())
+	buttons.add_child(settings)
+	col.add_child(buttons)
+	add_child(col)
+	UiKit.pin(col, Control.PRESET_CENTER_LEFT, Vector2(72, -20))
+
+	var keys := HFlowContainer.new()
+	keys.add_theme_constant_override("h_separation", 22)
+	keys.add_theme_constant_override("v_separation", 10)
+	var crouch := "C" if OS.has_feature("web") else "C / Ctrl"
+	for h in [["WASD", "Move"], ["Shift", "Sprint"], ["Space", "Jump, vault"], [crouch, "Crouch, slide"], ["Right click", "Raise camera"], ["Left click", "Take photo"], ["Wheel", "Zoom"], ["R", "Focus, hold for manual"], ["F", "Flash"], ["G", "Grid"], ["X", "Reset lens"], ["Tab", "Photos so far"]]:
+		keys.add_child(UiKit.key_hint(h[0], h[1]))
+	add_child(keys)
+	keys.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	keys.offset_left = 72
+	keys.offset_right = -72
+	keys.offset_top = -96
+	keys.offset_bottom = -26
+	go.grab_focus.call_deferred()

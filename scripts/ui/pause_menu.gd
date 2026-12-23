@@ -1,0 +1,140 @@
+class_name PauseMenu
+extends Control
+## Pause and settings. Every control applies immediately and is saved.
+
+signal resume
+signal restart
+signal quit_to_title
+
+var _heading: Label
+var _round_buttons: Array[Control] = []
+var _resume: Button
+var _graphics_note: Label
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.03, 0.04, 0.05, 0.62)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var p := UiKit.panel(UiKit.box(UiKit.PANEL_SOLID, 18, 28, 24))
+	p.custom_minimum_size.x = 520
+	center.add_child(p)
+	var col := UiKit.column(12)
+	p.add_child(col)
+	_heading = UiKit.label("Paused", 26, 720)
+	col.add_child(_heading)
+	_slider(col, "Mouse sensitivity", 0.2, 3.0, Settings.mouse_sensitivity, func(v: float) -> String: return "%.2f" % v, func(v: float) -> void: Settings.mouse_sensitivity = v)
+	_slider(col, "Volume", 0.0, 1.0, Settings.volume, func(v: float) -> String: return "%d%%" % roundi(v * 100), func(v: float) -> void: Settings.volume = v)
+	_choice(col)
+	_toggle(col, "Invert vertical look", Settings.invert_y, func(v: bool) -> void: Settings.invert_y = v)
+	_toggle(col, "Head bob", Settings.head_bob, func(v: bool) -> void: Settings.head_bob = v)
+	_toggle(col, "Reduced camera shake", Settings.reduced_effects, func(v: bool) -> void: Settings.reduced_effects = v)
+	_toggle(col, "Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN, func(v: bool) -> void: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED))
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 4
+	col.add_child(gap)
+	_resume = UiKit.button("Resume", true)
+	_resume.pressed.connect(func() -> void: resume.emit())
+	col.add_child(_resume)
+	var line := UiKit.row(10)
+	for spec: Array in [["Restart round", restart], ["Leave to title", quit_to_title]]:
+		var b := UiKit.button(spec[0])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func() -> void: (spec[1] as Signal).emit())
+		line.add_child(b)
+	_round_buttons.append(line)
+	col.add_child(line)
+
+
+func open(in_round: bool) -> void:
+	_heading.text = "Paused" if in_round else "Settings"
+	_resume.text = "Resume" if in_round else "Done"
+	for b in _round_buttons:
+		b.visible = in_round
+	_note()
+	visible = true
+	_resume.grab_focus.call_deferred()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("pause"):
+		resume.emit()
+		get_viewport().set_input_as_handled()
+
+
+func _line(col: Container, caption: String) -> HBoxContainer:
+	var r := UiKit.row(14)
+	r.custom_minimum_size.y = 32
+	var l := UiKit.label(caption, 16, 480)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(l)
+	col.add_child(r)
+	return r
+
+
+func _slider(col: Container, caption: String, lo: float, hi: float, value: float, show_value: Callable, apply: Callable) -> void:
+	var r := _line(col, caption)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = 0.01
+	s.value = value
+	s.custom_minimum_size.x = 210
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.add_theme_stylebox_override("slider", UiKit.box(Color(1, 1, 1, 0.16), 3, 0, 3, Color.TRANSPARENT, 0))
+	for area in ["grabber_area", "grabber_area_highlight"]:
+		s.add_theme_stylebox_override(area, UiKit.box(UiKit.BLUE, 3, 0, 3, Color.TRANSPARENT, 0))
+	var out := UiKit.label(show_value.call(value), 15, 620)
+	out.custom_minimum_size.x = 48
+	out.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	s.value_changed.connect(func(v: float) -> void:
+		out.text = show_value.call(v)
+		apply.call(v)
+		Settings.changed.emit())
+	s.drag_ended.connect(func(_c: bool) -> void: Settings.save())
+	r.add_child(s)
+	r.add_child(out)
+
+
+func _toggle(col: Container, caption: String, value: bool, apply: Callable) -> void:
+	var r := _line(col, caption)
+	var b := UiKit.button("On" if value else "Off", false, 15)
+	b.toggle_mode = true
+	b.button_pressed = value
+	b.custom_minimum_size.x = 84
+	b.toggled.connect(func(v: bool) -> void:
+		b.text = "On" if v else "Off"
+		apply.call(v)
+		Settings.save())
+	r.add_child(b)
+
+
+func _choice(col: Container) -> void:
+	var r := _line(col, "Graphics")
+	var group := ButtonGroup.new()
+	var box := UiKit.row(4)
+	for id: String in ["auto", "performance", "balanced", "quality"]:
+		var b := UiKit.button({"auto": "Auto", "performance": "Low", "balanced": "Medium", "quality": "High"}[id], false, 14)
+		for state in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(state, UiKit.box(UiKit.BLUE if state == "pressed" else UiKit.RAISED, 9, 12, 7, Color(1, 1, 1, 0.1)))
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = Settings.graphics_profile == id
+		b.pressed.connect(func() -> void:
+			Graphics.choose(id)
+			_note())
+		box.add_child(b)
+	r.add_child(box)
+	_graphics_note = UiKit.label("", 13, 460, UiKit.MUTED)
+	col.add_child(_graphics_note)
+
+
+func _note() -> void:
+	var s := Graphics.internal_size()
+	_graphics_note.text = "3D drawn at %d × %d. Photos are the same size on every setting." % [s.x, s.y]

@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Synthesises every sound in the game (standard library only). Run: python3 tools/make_audio.py"""
+import array, math, os, random, wave
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "audio")
+SR = 32000
+R = random.Random(7)
+
+
+def buf(seconds): return [0.0] * int(SR * seconds)
+
+
+def add(b, at, seconds, fn, gain=1.0):
+    i0 = int(at * SR)
+    for i in range(int(seconds * SR)):
+        if i0 + i >= len(b): break
+        b[i0 + i] += fn(i / SR) * gain
+
+
+def env(t, attack, decay): return min(t / attack, 1.0) * math.exp(-max(t - attack, 0) / decay)
+
+
+def click(tone, decay, bright=0.6):
+    """A small mechanical tick: filtered noise over a short pitched body."""
+    state = [0.0]
+    def f(t):
+        state[0] += (R.uniform(-1, 1) - state[0]) * bright
+        return (state[0] * 0.8 + math.sin(math.tau * tone * t) * 0.5) * env(t, 0.0006, decay)
+    return f
+
+
+def bell(freq, decay, partials=((1, 1), (2.01, 0.35), (3.02, 0.12))):
+    return lambda t: sum(a * math.sin(math.tau * freq * p * t) * math.exp(-t * p / decay) for p, a in partials) * min(t / 0.004, 1)
+
+
+def save(name, b, peak=0.8, loop=False):
+    m = max(abs(x) for x in b) or 1
+    if not loop:  # no click at the tail
+        n = min(400, len(b))
+        for i in range(n): b[-1 - i] *= i / n
+    data = array.array("h", (int(max(-1, min(1, x / m * peak)) * 32767) for x in b))
+    with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(data.tobytes())
+    print(f"{name:12s} {len(b)/SR:5.2f}s")
+
+
+b = buf(0.34)  # shutter: mirror up, curtain, mirror down
+add(b, 0.000, 0.05, click(190, 0.010, 0.75)); add(b, 0.012, 0.05, click(1250, 0.005, 0.95), 0.55)
+add(b, 0.075, 0.06, click(260, 0.012, 0.60), 0.85); add(b, 0.088, 0.09, click(120, 0.024, 0.30), 0.9)
+add(b, 0.13, 0.16, lambda t: R.uniform(-1, 1) * 0.05 * math.exp(-t / 0.05))
+save("shutter", b, 0.9)
+b = buf(0.12); add(b, 0, 0.1, click(320, 0.008, 0.5)); save("empty", b, 0.45)
+b = buf(0.26); add(b, 0, 0.07, bell(2350, 0.05)); add(b, 0.095, 0.10, bell(2350, 0.06)); save("focus_lock", b, 0.32)
+b = buf(0.10); add(b, 0, 0.09, bell(420, 0.03)); save("focus_miss", b, 0.4)
+def cloth(t):
+    s = cloth.s = cloth.s + (R.uniform(-1, 1) - cloth.s) * 0.16
+    return s * math.sin(math.pi * min(t / 0.2, 1)) ** 1.5
+cloth.s = 0.0
+b = buf(0.24); add(b, 0, 0.2, cloth); add(b, 0.15, 0.05, click(480, 0.006, 0.6), 0.25); save("raise", b, 0.4)
+b = buf(0.20); add(b, 0, 0.18, cloth); save("lower", b, 0.3)
+b = buf(0.03); add(b, 0, 0.028, click(1800, 0.003, 0.9)); save("zoom_tick", b, 0.22)
+b = buf(0.05); add(b, 0, 0.045, click(900, 0.006, 0.7)); save("toggle", b, 0.35)
+b = buf(0.9)  # objective done: rising fifth
+add(b, 0, 0.8, bell(659.3, 0.30), 0.8); add(b, 0.085, 0.8, bell(987.8, 0.38)); save("objective", b, 0.55)
+b = buf(0.35); add(b, 0, 0.3, bell(587.3, 0.10)); save("count", b, 0.42)
+b = buf(1.2)
+for f, g in ((587.3, .7), (880, .8), (1174.7, .6)): add(b, 0, 1.1, bell(f, 0.42), g)
+save("go", b, 0.6)
+b = buf(0.14); add(b, 0, 0.12, bell(1046.5, 0.035)); save("tick", b, 0.4)
+b = buf(1.7)
+for i, f in enumerate((880, 698.5, 587.3)): add(b, i * 0.13, 1.4, bell(f, 0.55), 0.8)
+save("time_up", b, 0.6)
+
+# Ambience: wind, lapping water and sparse birds, 16 s, cross-faded into a seamless loop.
+L, X = 16.0, 2.0
+b = buf(L + X)
+lo = lo2 = hi = 0.0
+for i in range(len(b)):
+    t = i / SR; n = R.uniform(-1, 1)
+    lo += (n - lo) * 0.012; lo2 += (lo - lo2) * 0.05; hi += (n - hi) * 0.25
+    gust = 0.55 + 0.45 * math.sin(math.tau * t / 8.0) * math.sin(math.tau * t / 16.0 + 1)
+    lap = max(0, math.sin(math.tau * t / 3.2)) ** 3
+    b[i] = lo2 * 5.0 * gust + (hi - lo) * 0.016 * gust + (hi - lo) * 0.02 * lap
+def chirp(f0, f1, dur, wob):
+    return lambda t: math.sin(math.tau * (f0 * t + (f1 - f0) * t * t / (2 * dur)) + wob * math.sin(math.tau * 38 * t)) * math.sin(math.pi * min(t / dur, 1)) ** 2
+for k in range(15):
+    at = R.uniform(0.3, L - 1.6); f = R.choice((2700, 3200, 3900, 4400)); g = R.uniform(0.012, 0.045)
+    for j in range(R.randint(2, 5)):
+        d = R.uniform(0.06, 0.13); add(b, at + j * R.uniform(0.13, 0.19), d, chirp(f, f * R.uniform(0.8, 1.3), d, R.uniform(0, 1.6)), g)
+n = int(X * SR); body = b[: int(L * SR)]
+for i in range(n):
+    k = i / n; body[i] = body[i] * math.sqrt(k) + b[int(L * SR) + i] * math.sqrt(1 - k)
+save("ambience", body, 0.5, loop=True)
