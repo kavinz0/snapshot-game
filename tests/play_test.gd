@@ -250,10 +250,16 @@ func _rounds(from: int, to: int) -> void:
 						target = s
 			left.erase(pick)
 			var shot: Array = [null]
-			var ok := await _run_to(target.global_position, 14.0, 0.8, func() -> bool:
+			var look := func() -> bool:
 				if Engine.get_physics_frames() % 6 == 0:
 					shot[0] = _try_shot(target, pick)
-				return shot[0] != null)
+				return shot[0] != null
+			await _run_to(target.global_position, 25.0, 0.8, look)
+			# A reflection is only there from across the water: walk round to a shore that has it.
+			if shot[0] == null and pick.rule == Objective.Rule.REFLECTION:
+				for p in _shores(target.global_position).slice(0, 6):
+					if shot[0] == null:
+						await _run_to(p, 12.0, 1.5, look)
 			if shot[0] == null:
 				stuck = "%s (%.0f m away), bot is at %s, floor %s, moving %.1f m/s, touching %s" % [pick.title, target.global_position.distance_to(player.global_position), player.global_position.snappedf(0.1), player.is_on_floor(), player.ground_speed(), _touching()]
 				break
@@ -265,6 +271,20 @@ func _rounds(from: int, to: int) -> void:
 			await _tick(54) # time a person needs to raise, frame and shoot
 		var took := main.director.now - clock
 		check(stuck == "", "round %d: %s" % [seed_value, stuck if stuck else "5 of 5 in %.1f s, %.0f m run" % [took, player.distance_run]])
+
+
+## Dry places with water between them and the subject, nearest to the player first.
+func _shores(of: Vector3) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var data := main.park.data
+	for r: float in [10.0, 15.0, 21.0, 28.0]:
+		for i in 24:
+			var p := of + Vector3(r, 0, 0).rotated(Vector3.UP, TAU * i / 24.0)
+			if data.height_at(p.x, p.z) > 0.1 and data.is_water(lerpf(p.x, of.x, 0.4), lerpf(p.z, of.z, 0.4)):
+				out.append(p)
+	var here := player.global_position
+	out.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(here) < b.distance_squared_to(here))
+	return out
 
 
 ## Would a photo from here, aimed at the subject, count? Tries the zoom a player would pick.
@@ -323,7 +343,7 @@ func _aim_and_shoot(i: int) -> void:
 			return
 
 
-## No shortcuts: the real countdown, 30 seconds of photographs, 30 seconds of editing, the lock
+## No shortcuts: the real countdown, 90 seconds of photographs, 120 seconds of editing, the lock
 ## and the review, all on their own. Then a second round that is sent in early.
 func _loop() -> void:
 	main.set_process_unhandled_input(false) # the real mouse stays out of it
@@ -338,7 +358,7 @@ func _loop() -> void:
 		await get_tree().process_frame
 	main.shoot() # pressed in the very last frame
 	await _until(P.EDITING)
-	check(absf(main.director.now - began - 30.0) < 0.05, "photography lasts 30 s (%.2f)" % (main.director.now - began))
+	check(absf(main.director.now - began - 90.0) < 0.05, "photography lasts 90 s (%.2f)" % (main.director.now - began))
 	began = main.director.now
 	while not main.editor.visible:
 		await get_tree().process_frame
@@ -360,13 +380,13 @@ func _loop() -> void:
 	main._resume()
 	check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and not Sfx._music.edit_calm.stream_paused, "resuming keeps the pointer and brings the music back")
 	var loud := []
-	for t: float in [25.0, 14.0, 6.0, 1.0]:
+	for t: float in [35.0, 14.0, 6.0, 1.0]:
 		while main.director.left() > t:
 			await get_tree().process_frame
 		loud.append([Sfx._music.edit_pulse.volume_db > -30.0, Sfx._music.edit_rush.volume_db > -40.0])
 	check(loud == [[false, false], [true, false], [true, true], [true, true]], "music builds up in the right order %s" % [loud])
 	await _until(P.SUBMITTED)
-	check(absf(main.director.now - began - 30.0) < 0.05, "editing lasts 30 s (%.2f)" % (main.director.now - began))
+	check(absf(main.director.now - began - 120.0) < 0.05, "editing lasts 120 s (%.2f)" % (main.director.now - began))
 	check(ed.session.locked and ed.session.time_left == 0.0, "submitted by itself at zero")
 	check(not Sfx._music.edit_calm.playing, "music stops")
 	await _until(P.REVIEW)
@@ -399,12 +419,12 @@ func _loop() -> void:
 	while not ed.visible:
 		await get_tree().process_frame
 	check(ed.session.current().untouched() and not ed.session.locked and not ed.session.can_undo(), "a new round starts with clean photos")
-	while main.director.left() > 21.0:
+	while main.director.left() > 111.0:
 		await get_tree().process_frame
 	await _press(KEY_MASK_CTRL | KEY_ENTER)
-	check(ed.session.locked and absf(ed.session.time_left - 21.0) < 0.1, "Ctrl+Enter submits early with %.1f s left" % ed.session.time_left)
+	check(ed.session.locked and absf(ed.session.time_left - 111.0) < 0.1, "Ctrl+Enter submits early with %.1f s left" % ed.session.time_left)
 	await _until(P.REVIEW)
-	check("21." in main.results._summary.text or "20.9" in main.results._summary.text, "the results say so: " + main.results._summary.text)
+	check("111" in main.results._summary.text or "110.9" in main.results._summary.text or "1:5" in main.results._summary.text, "the results say so: " + main.results._summary.text)
 
 	main.start_round(13)
 	await _until(P.PHOTOGRAPHY)

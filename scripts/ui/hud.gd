@@ -74,14 +74,14 @@ func _build_left() -> void:
 func _build_timer() -> void:
 	_timer_panel = UiKit.panel(UiKit.box(UiKit.PANEL, 14, 20, 6))
 	var c := UiKit.column(2)
-	_timer = UiKit.label("0:30", 36, 760)
+	_timer = UiKit.label("", 36, 760)
 	_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_timer.custom_minimum_size.x = 150
 	c.add_child(_timer)
 	_timer_bar = ProgressBar.new()
 	_timer_bar.show_percentage = false
 	_timer_bar.custom_minimum_size = Vector2(150, 5)
-	_timer_bar.max_value = RoundRules.PHOTO_SECONDS
+	_timer_bar.max_value = MatchConfig.named().photo_seconds
 	_timer_bar.step = 0.0
 	_timer_bar.add_theme_stylebox_override("background", UiKit.box(Color(1, 1, 1, 0.16), 3, 0, 0, Color.TRANSPARENT, 0))
 	_timer_bar.add_theme_stylebox_override("fill", UiKit.box(UiKit.BLUE, 3, 0, 0, Color.TRANSPARENT, 0))
@@ -213,9 +213,11 @@ func update_round(r: PhotoRound) -> void:
 	_shutter_ring.queue_redraw()
 
 
-func set_time(left: float) -> void:
+## `total` is the full length of the phase, for the bar.
+func set_time(left: float, total: float) -> void:
+	_timer_bar.max_value = total
 	var s := ceili(left)
-	_timer.text = "0:%02d" % s
+	_timer.text = MatchConfig.clock_text(left)
 	_timer_bar.value = left
 	var urgent := s <= 5
 	var close := s <= 10
@@ -223,7 +225,8 @@ func set_time(left: float) -> void:
 	_timer.add_theme_color_override("font_color", col)
 	# Urgency is also size and rhythm, never colour alone.
 	var beat := left - floorf(left)
-	var k := (0.10 if urgent else 0.05) * beat * beat if close else 0.0
+	var told := s + 1 in MatchConfig.notices(total) # the second after "30 seconds left"
+	var k := (0.10 if urgent or told else 0.05) * beat * beat if close or told else 0.0
 	_timer_panel.pivot_offset = Vector2(_timer_panel.size.x * 0.5, 0)
 	_timer_panel.scale = Vector2.ONE * (1.0 + k + (0.12 if urgent else 0.0))
 

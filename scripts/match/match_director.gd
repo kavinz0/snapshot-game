@@ -1,7 +1,9 @@
 class_name MatchDirector
 extends Node
 ## Runs the phases on one clock. Phases end at a moment in time, not after a number of frames, so
-## a slow device never gets a longer round. In multiplayer the server will own `now`.
+## a slow device never gets a longer round. Time a late frame takes comes off the next phase, and
+## each phase is entered once and in order, however late. In multiplayer `follow` hands the clock
+## to the server.
 
 signal phase_changed(phase: Phase)
 signal second_passed(left: int)
@@ -11,6 +13,9 @@ enum Phase { TITLE, COUNTDOWN, PHOTOGRAPHY, EDITING, SUBMITTED, REVIEW }
 var phase := Phase.TITLE
 var now := 0.0
 var ends_at := INF
+var config := MatchConfig.named()
+var began := 0.0 ## when this round's countdown started
+var follow := Callable() ## returns the server's time while a match is online
 
 var _last_second := -1
 
@@ -26,12 +31,25 @@ func left() -> float:
 	return maxf(ends_at - now, 0.0)
 
 
-func start_round() -> void:
-	enter(Phase.COUNTDOWN, RoundRules.COUNTDOWN_SECONDS)
+## `at` is the moment the countdown starts. Online it is the same moment for everyone.
+func start_round(c: MatchConfig, at := now) -> void:
+	config = c
+	began = at
+	enter(Phase.COUNTDOWN, at + c.countdown - now)
+
+
+## Seconds since the countdown began: the one clock that animals and photos use.
+func since_start() -> float:
+	return now - began
+
+
+## How long the phase that is running lasts in full.
+func full() -> float:
+	return config.photo_seconds if phase == Phase.PHOTOGRAPHY else config.edit_seconds
 
 
 func _process(delta: float) -> void:
-	now += delta
+	now = maxf(now, follow.call()) if follow.is_valid() else now + delta # never backwards
 	if ends_at == INF:
 		return
 	var s := ceili(left())
@@ -41,7 +59,7 @@ func _process(delta: float) -> void:
 	if now >= ends_at:
 		var late := now - ends_at
 		match phase:
-			Phase.COUNTDOWN: enter(Phase.PHOTOGRAPHY, RoundRules.PHOTO_SECONDS - late)
-			Phase.PHOTOGRAPHY: enter(Phase.EDITING, RoundRules.EDIT_SECONDS - late)
+			Phase.COUNTDOWN: enter(Phase.PHOTOGRAPHY, config.photo_seconds - late)
+			Phase.PHOTOGRAPHY: enter(Phase.EDITING, config.edit_seconds - late)
 			Phase.EDITING: enter(Phase.SUBMITTED, RoundRules.SUBMITTED_SECONDS)
 			Phase.SUBMITTED: enter(Phase.REVIEW)

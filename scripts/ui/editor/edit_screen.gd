@@ -353,7 +353,8 @@ func _tool_line(text: String, icon: String) -> Button:
 
 # --- opening --------------------------------------------------------------------------------
 
-func open(s: EditSession, objectives: Array[Objective]) -> void:
+func open(s: EditSession, objectives: Array[Objective], config := MatchConfig.named()) -> void:
+	clock.config = config
 	workshop = false
 	_objectives = objectives
 	_titles.clear()
@@ -364,7 +365,7 @@ func open(s: EditSession, objectives: Array[Objective]) -> void:
 		var spare := s.photos[i] != null and s.photos[i].objective < 0
 		_titles.append("Spare photo" if spare else t[0].to_upper() + t.substr(1))
 	_start(s)
-	set_time(RoundRules.EDIT_SECONDS)
+	set_time(config.edit_seconds)
 
 
 ## Edit the three presets on sample photos, without a clock.
@@ -524,7 +525,7 @@ func set_time(left: float) -> void:
 
 
 func _urgency(left: float) -> void:
-	var band := RoundRules.pressure(left)
+	var band := clock.config.tension(left)
 	var secs := ceili(left)
 	if session.locked:
 		return
@@ -537,8 +538,8 @@ func _urgency(left: float) -> void:
 		_second = secs
 		if band == 3 and secs > 0:
 			_set_pill("time", "SUBMITTING IN %d" % secs, UiKit.RED, true)
-	# The pulse joins between 20 and 11 seconds, the fast notes in the last ten.
-	Sfx.set_tension(clampf(inverse_lerp(20.0, 11.0, left), 0.0, 1.0), clampf(inverse_lerp(10.0, 5.0, left), 0.0, 1.0) * 0.9 + (0.1 if left <= 10.0 else 0.0))
+	# The pulse fades in until ten seconds are left, the fast notes join after that.
+	Sfx.set_tension(clampf(inverse_lerp(clock.config.builds_at(), 11.0, left), 0.0, 1.0), clampf(inverse_lerp(10.0, 5.0, left), 0.0, 1.0) * 0.9 + (0.1 if left <= 10.0 else 0.0))
 	if band >= 2:
 		var beat := 0.35 if Settings.reduced_effects else 0.18 + 0.40 * pow(1.0 - fposmod(secs - left, 1.0), 2.0)
 		_edge_box.border_color = Color(UiKit.AMBER if band == 2 else UiKit.RED, beat * (0.6 if band == 2 else 1.0))

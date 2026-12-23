@@ -13,6 +13,7 @@ var title := ""
 var icon := "camera"
 var zone := ""
 var difficulty := 1
+var min_size := 0.0 ## how much of the frame it must fill, set by the match's difficulty
 var photo: Photo
 
 
@@ -29,6 +30,8 @@ func judge(sighting: Dictionary, pose: Framing.Pose, is_water: Callable) -> Stri
 	var range_m: float = sighting.subject.photo_range() * (REFLECTION_RANGE if rule == Rule.REFLECTION else 1.0)
 	if sighting.depth > range_m:
 		return "Get %d m closer" % ceili(sighting.depth - range_m)
+	if sighting.span < min_size:
+		return "Closer: make it bigger in the frame"
 	match rule:
 		Rule.REFLECTION:
 			var s: PhotoSubject = sighting.subject

@@ -39,6 +39,21 @@ func _add(species: Critter.Species, seed_number: int, at: Vector3, data: ParkDat
 	critters.append(c)
 
 
+var speed := 1.0
+var predictability := 1.0
+
+
+## Same config, same clock, same animals for every player.
+func use(c: MatchConfig) -> void:
+	speed = c.wildlife_speed
+	predictability = c.wildlife_predictability
+
+
+## Each animal's own time. Unpredictable ones rush and dawdle, but never walk backwards.
+func moment(i: int, at := clock) -> float:
+	return at * speed + (1.0 - predictability) * speed * 0.75 * sin(at * 0.9 + i * 1.7) / 0.9
+
+
 func _process(delta: float) -> void:
 	clock += delta
 	_tick += 1
@@ -47,10 +62,10 @@ func _process(delta: float) -> void:
 	for i in critters.size():
 		var c := critters[i]
 		if c.position.distance_squared_to(eye) < FAR * FAR or (_tick + i) % 4 == 0:
-			c.show_at(clock)
+			c.show_at(moment(i))
 
 
 ## Exact placement at the moment of a photo, whatever the update rate was.
 func settle() -> void:
-	for c in critters:
-		c.show_at(clock)
+	for i in critters.size():
+		critters[i].show_at(moment(i))

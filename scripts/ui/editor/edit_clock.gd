@@ -5,8 +5,8 @@ extends Control
 
 const BAR := 472.0
 
-var total := RoundRules.EDIT_SECONDS
-var _left := RoundRules.EDIT_SECONDS
+var config := MatchConfig.named()
+var _left := 0.0
 var _band := 0
 var _beat := 0.0
 var _grow := 0.0
@@ -21,8 +21,10 @@ func _init() -> void:
 func show_time(left: float) -> void:
 	if ceili(left) != ceili(_left) and left <= 10.0:
 		_beat = 1.0 if left <= 5.0 else 0.5
+	if ceili(left) != ceili(_left) and ceili(left) in MatchConfig.notices(config.edit_seconds):
+		_beat = 1.0
 	_left = left
-	_band = RoundRules.pressure(left)
+	_band = config.tension(left)
 
 
 func _process(delta: float) -> void:
@@ -42,12 +44,12 @@ func _draw() -> void:
 	draw_set_transform(Vector2(size.x * 0.5, 40), 0.0, Vector2.ONE * scale_by)
 	draw_string(font, Vector2(-width * 0.5, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, _tone)
 	draw_set_transform(Vector2.ZERO)
-	var note := "SECONDS REMAINING"
+	var note := "TIME REMAINING" if secs >= 60 else "SECONDS REMAINING"
 	var small := UiKit.font(560)
 	var w := small.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	draw_string(small, Vector2((size.x - w) * 0.5, 58), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UiKit.MUTED)
 	var x := (size.x - BAR) * 0.5
 	draw_style_box(UiKit.flat(Color("2c2e3a"), 4), Rect2(x, 68, BAR, 8))
-	var share := clampf(_left / total, 0.0, 1.0)
+	var share := clampf(_left / config.edit_seconds, 0.0, 1.0)
 	if share > 0.0:
 		draw_style_box(UiKit.flat(UiKit.BLUE if _band < 2 else _tone, 4), Rect2(x, 68, maxf(BAR * share, 8.0), 8))

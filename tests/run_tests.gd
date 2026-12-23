@@ -171,16 +171,16 @@ func test_camera_uses_run_out() -> void:
 
 func test_phase_times() -> void:
 	var d := MatchDirector.new()
-	d.start_round()
+	d.start_round(MatchConfig.named())
 	for i in 190:
 		d._process(1.0 / 60.0)
 	check(d.phase == MatchDirector.Phase.PHOTOGRAPHY, "photography after three seconds")
 	var fast := d.left()
-	d._process(29.0) # one enormous frame must not stretch the round
-	near(d.left(), fast - 29.0, "clock follows time, not frames", 0.01)
+	d._process(89.0) # one enormous frame must not stretch the round
+	near(d.left(), fast - 89.0, "clock follows time, not frames", 0.01)
 	d._process(1.0)
 	check(d.phase == MatchDirector.Phase.EDITING, "editing starts by itself")
-	near(d.left(), RoundRules.EDIT_SECONDS - (1.0 - (fast - 29.0)), "time lost to a slow frame comes off the next phase", 0.01)
+	near(d.left(), 120.0 - (1.0 - (fast - 89.0)), "time lost to a slow frame comes off the next phase", 0.01)
 	d._process(d.left())
 	check(d.phase == MatchDirector.Phase.SUBMITTED, "editing ends by itself at zero")
 	d._process(RoundRules.SUBMITTED_SECONDS + 0.01)
@@ -217,7 +217,7 @@ func test_objectives_are_fair() -> void:
 		var route := ObjectiveGenerator.shortest_route(picks, data.spawn, places)
 		longest = maxf(longest, route)
 		total += route
-		check(route <= ObjectiveGenerator.MAX_ROUTE + 0.01, "seed %d needs a %.0f m route" % [i, route])
+		check(route <= MatchConfig.named().route_limit() + 0.01, "seed %d needs a %.0f m route" % [i, route])
 	var a := ObjectiveGenerator.generate(99, data.spawn, subjects).map(func(o: Objective) -> String: return o.title)
 	var b := ObjectiveGenerator.generate(99, data.spawn, subjects).map(func(o: Objective) -> String: return o.title)
 	check(a == b, "same seed gives the same objectives")
@@ -416,5 +416,120 @@ func test_keys() -> void:
 
 
 func test_pressure_bands() -> void:
-	for pair: Array in [[30.0, 0], [20.01, 0], [20.0, 1], [10.01, 1], [10.0, 2], [5.01, 2], [5.0, 3], [0.0, 3]]:
-		check(RoundRules.pressure(pair[0]) == pair[1], "%.2f s is band %d" % pair)
+	for pair: Array in [[120.0, 0], [30.01, 0], [30.0, 1], [10.01, 1], [10.0, 2], [5.01, 2], [5.0, 3], [0.0, 3]]:
+		check(MatchConfig.named().tension(pair[0]) == pair[1], "%.2f s is band %d" % pair)
+
+
+func test_match_modes() -> void:
+	var want := {"casual": [90, 120], "bronze": [90, 120], "silver": [80, 110], "gold": [70, 100], "platinum": [60, 90], "diamond": [50, 80], "elite": [40, 70]}
+	check(MatchConfig.ids() == want.keys(), "every mode is configured")
+	for id: String in want:
+		var c := MatchConfig.named(id)
+		check(c.photo_seconds == want[id][0] and c.edit_seconds == want[id][1], "%s lasts %s" % [id, want[id]])
+		check(c.open == (id == "casual") and c.ranked == (id != "casual"), "only casual can be played")
+		check(c.builds_at() > 10.0 and c.builds_at() <= 30.0 and c.tension(c.edit_seconds) == 0, "%s builds up before the last ten seconds" % id)
+	check(MatchConfig.named("nonsense").id == "casual", "an unknown mode falls back to casual")
+	check(MatchConfig.clock_text(90.0) == "1:30" and MatchConfig.clock_text(9.2) == "0:10" and MatchConfig.clock_text(0.0) == "0:00", "clock text")
+	check(MatchConfig.notices(90.0) == [60, 30] and MatchConfig.notices(50.0) == [30] and MatchConfig.notices(40.0).is_empty(), "notices fit the length")
+
+
+## Slow, uneven frames, for every mode: each phase once, in order, ending on the second.
+func test_phases_never_skip_or_repeat() -> void:
+	var P := MatchDirector.Phase
+	var rng := RandomNumberGenerator.new()
+	for id: String in MatchConfig.ids():
+		for worst: float in [0.02, 1.5, 70.0]:
+			var d := MatchDirector.new()
+			var seen := []
+			var real := 0.0
+			var ended := []
+			d.phase_changed.connect(func(p: MatchDirector.Phase) -> void:
+				seen.append(p)
+				ended.append(d.ends_at))
+			d.start_round(MatchConfig.named(id))
+			while d.phase != P.REVIEW and real < 900.0:
+				var step := rng.randf_range(0.001, worst)
+				real += step
+				d._process(step)
+			check(seen == [P.COUNTDOWN, P.PHOTOGRAPHY, P.EDITING, P.SUBMITTED, P.REVIEW], "%s, frames up to %.2f s: %s" % [id, worst, seen])
+			near(ended[2], 3.0 + d.config.photo_seconds + d.config.edit_seconds, "%s ends on time" % id, 0.001)
+			d.free()
+
+
+## Two devices with different frame rates and one server clock always agree.
+func test_followed_clock() -> void:
+	var server := [100.0]
+	var pair: Array[MatchDirector] = [MatchDirector.new(), MatchDirector.new()]
+	for d in pair:
+		d.follow = func() -> float: return server[0]
+		d.now = server[0]
+	pair[0].start_round(MatchConfig.named("elite"), 102.0)
+	server[0] = 104.0 # the second device hears about it later
+	pair[1].start_round(MatchConfig.named("elite"), 102.0)
+	var rng := RandomNumberGenerator.new()
+	for i in 4000:
+		server[0] += rng.randf_range(0.0, 0.05)
+		pair[0]._process(0.016)
+		pair[1]._process(0.25)
+		check(pair[0].phase == pair[1].phase and pair[0].ends_at == pair[1].ends_at, "same phase at %.1f" % server[0])
+	server[0] -= 5.0
+	var was := pair[0].now
+	pair[0]._process(0.016)
+	check(pair[0].now == was, "a corrected clock never runs backwards")
+	for d in pair:
+		d.free()
+
+
+## Every knob of the difficulty does what it says, and gives everyone the same match.
+func test_difficulty() -> void:
+	var data: ParkData = load("res://assets/parks/evergreen/park.res")
+	var subjects: Array[PhotoSubject] = []
+	for s in data.subjects:
+		subjects.append(_subject(s.kind, s.xform.origin, s.zone, s.half))
+	for a in [["duck", Vector3(4, 0, 14), "Lakeside"], ["deer", Vector3(-56, 3, -40), "Old Forest"], ["butterfly", Vector3(55, 1, -3), "Flower Gardens"]]:
+		subjects.append(_subject(a[0], a[1], a[2]))
+	var facts := func(c: MatchConfig) -> Dictionary:
+		var out := {"route": 0.0, "living": 0, "level": 0, "worst": 0.0}
+		var places := {}
+		for s in subjects:
+			places.get_or_add(s.kind, []).append(s)
+		for i in 40:
+			var picks := ObjectiveGenerator.generate(i, data.spawn, subjects, c)
+			var again := ObjectiveGenerator.generate(i, data.spawn, subjects, c)
+			check(picks.map(func(o: Objective) -> String: return o.title) == again.map(func(o: Objective) -> String: return o.title), "same objectives for everyone")
+			var route := ObjectiveGenerator.shortest_route(picks, data.spawn, places)
+			out.route += route / 40.0
+			out.worst = maxf(out.worst, route)
+			for o in picks:
+				out.living += 1 if o.kind in ["duck", "deer", "butterfly"] else 0
+				out.level += o.difficulty
+		return out
+	var easy: Dictionary = facts.call(MatchConfig.named("casual"))
+	var hard: Dictionary = facts.call(MatchConfig.named("casual", "demanding"))
+	var elite: Dictionary = facts.call(MatchConfig.named("elite"))
+	print("  casual %s\n  demanding %s\n  elite %s" % [easy, hard, elite])
+	check(hard.route > easy.route and hard.living > easy.living and hard.level > easy.level, "demanding is further, livelier and more complex")
+	check(elite.worst <= MatchConfig.named("elite").route_limit() + 0.01, "a short match never gets a route nobody can run")
+	var w := Wildlife.new()
+	var pace := func(at: float) -> float: return (w.moment(3, at + 0.1) - w.moment(3, at)) / 0.1
+	w.use(MatchConfig.named("casual"))
+	check(is_equal_approx(w.moment(3, 12.5), 12.5), "standard animals move as before")
+	w.use(MatchConfig.named("casual", "demanding"))
+	var least := INF
+	var most := 0.0
+	for i in 300:
+		least = minf(least, pace.call(i * 0.1))
+		most = maxf(most, pace.call(i * 0.1))
+	check(least > 0.0 and most > 1.4 and most > least * 2.0, "less predictable, never backwards: %.2f to %.2f" % [least, most])
+	w.free()
+	var o := Objective.new()
+	o.kind = "duck"
+	o.min_size = 0.3
+	var duck := _subject("duck", Vector3.ZERO, "lake", Vector3.ONE * 0.3)
+	var seen := {"kind": "duck", "issue": "", "subject": duck, "depth": 3.0, "span": 0.2}
+	check(o.judge(seen, null, Callable()) != "", "a small subject is not enough when size is required")
+	seen.span = 0.4
+	check(o.judge(seen, null, Callable()) == "", "a bigger one is")
+	duck.free()
+	for s in subjects:
+		s.free()
