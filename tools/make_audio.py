@@ -91,3 +91,33 @@ n = int(X * SR); body = b[: int(L * SR)]
 for i in range(n):
     k = i / n; body[i] = body[i] * math.sqrt(k) + b[int(L * SR) + i] * math.sqrt(1 - k)
 save("ambience", body, 0.5, loop=True)
+
+
+# Editing: feedback clicks, then three music layers that start together. The screen fades the
+# second and third in as time runs out, so the tension follows the clock on every device.
+b = buf(0.07); add(b, 0, 0.06, click(620, 0.009, 0.45)); save("select", b, 0.3)
+b = buf(0.5)
+for i, f in enumerate((880, 1174.7, 1396.9)): add(b, i * 0.035, 0.4, bell(f, 0.12), 0.8 - i * 0.15)
+save("preset", b, 0.32)
+b = buf(1.6)
+for i, f in enumerate((587.3, 880, 1174.7, 1760)): add(b, i * 0.055, 1.4, bell(f, 0.5), 0.8)
+add(b, 0, 0.05, click(190, 0.010, 0.75), 1.2)
+save("submit", b, 0.6)
+
+L = 8.0
+def whole(f): return round(f * L) / L  # whole cycles per loop, so the seam is silent
+b = buf(L)
+notes = [(whole(f), g, k) for f, g, k in ((73.4, .55, 1), (146.8, .8, 2), (220, .55, 3), (261.6, .32, 1), (349.2, .30, 2), (440, .16, 3))]
+for i in range(len(b)):
+    t = i / SR
+    b[i] = sum(g * (0.62 + 0.38 * math.sin(math.tau * k * t / L + k)) * (math.sin(math.tau * f * t) + 0.3 * math.sin(math.tau * 2 * f * t) + 0.35 * math.sin(math.tau * (f + 1 / L * k) * t)) for f, g, k in notes)
+save("edit_calm", b, 0.5, loop=True)
+b = buf(2.0)  # 120 beats a minute
+for k in range(4):
+    add(b, k * 0.5, 0.3, lambda t: math.sin(math.tau * (62 * t + 1.6 * (1 - math.exp(-t * 30)))) * env(t, 0.004, 0.085), 1.0)
+    add(b, k * 0.5 + 0.25, 0.05, click(2400, 0.006, 0.9), 0.16)
+save("edit_pulse", b, 0.55, loop=True)
+b = buf(2.0)
+for k in range(16):
+    add(b, k * 0.125, 0.1, bell((587.3, 880, 698.5, 880)[k % 4], 0.045), 0.7 if k % 4 == 0 else 0.42)
+save("edit_rush", b, 0.32, loop=True)
