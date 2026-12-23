@@ -10,6 +10,7 @@ var _heading: Label
 var _round_buttons: Array[Control] = []
 var _resume: Button
 var _graphics_note: Label
+var _controls := ControlsMenu.new()
 
 
 func _ready() -> void:
@@ -25,17 +26,23 @@ func _ready() -> void:
 	var p := UiKit.panel(UiKit.box(UiKit.PANEL_SOLID, 18, 28, 24))
 	p.custom_minimum_size.x = 520
 	center.add_child(p)
-	var col := UiKit.column(12)
+	var col := UiKit.column(9)
 	p.add_child(col)
 	_heading = UiKit.label("Paused", 26, 720)
 	col.add_child(_heading)
 	_slider(col, "Mouse sensitivity", 0.2, 3.0, Settings.mouse_sensitivity, func(v: float) -> String: return "%.2f" % v, func(v: float) -> void: Settings.mouse_sensitivity = v)
 	_slider(col, "Volume", 0.0, 1.0, Settings.volume, func(v: float) -> String: return "%d%%" % roundi(v * 100), func(v: float) -> void: Settings.volume = v)
+	_slider(col, "Effects volume", 0.0, 1.0, Settings.effects_volume, func(v: float) -> String: return "%d%%" % roundi(v * 100), func(v: float) -> void: Settings.effects_volume = v)
+	_slider(col, "Music and park volume", 0.0, 1.0, Settings.music_volume, func(v: float) -> String: return "%d%%" % roundi(v * 100), func(v: float) -> void: Settings.music_volume = v)
 	_choice(col)
 	_toggle(col, "Invert vertical look", Settings.invert_y, func(v: bool) -> void: Settings.invert_y = v)
 	_toggle(col, "Head bob", Settings.head_bob, func(v: bool) -> void: Settings.head_bob = v)
-	_toggle(col, "Reduced camera shake", Settings.reduced_effects, func(v: bool) -> void: Settings.reduced_effects = v)
+	_toggle(col, "Reduced motion", Settings.reduced_effects, func(v: bool) -> void: Settings.reduced_effects = v)
 	_toggle(col, "Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN, func(v: bool) -> void: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED))
+	var keys := _line(col, "Keys")
+	var change := UiKit.button("Change keys", false, 15)
+	change.pressed.connect(func() -> void: _controls.open())
+	keys.add_child(change)
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
 	col.add_child(gap)
@@ -50,6 +57,8 @@ func _ready() -> void:
 		line.add_child(b)
 	_round_buttons.append(line)
 	col.add_child(line)
+	add_child(_controls)
+	_controls.closed.connect(func() -> void: change.grab_focus())
 
 
 func open(in_round: bool) -> void:
@@ -63,7 +72,7 @@ func open(in_round: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("pause"):
+	if visible and not _controls.visible and event.is_action_pressed("pause"):
 		resume.emit()
 		get_viewport().set_input_as_handled()
 
