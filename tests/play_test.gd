@@ -435,6 +435,14 @@ func _aiming() -> void:
 
 # --- the whole minute -----------------------------------------------------------------------
 
+## Lets the clock run without drawing thousands of frames that nobody looks at.
+func _wait_left(seconds: float) -> void:
+	RenderingServer.render_loop_enabled = false
+	while main.director.left() > seconds:
+		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
+
+
 func _until(phase: MatchDirector.Phase, limit := 40.0) -> float: # returns how long it took
 	var from := main.director.now
 	while main.director.phase != phase and main.director.now - from < limit:
@@ -480,8 +488,7 @@ func _loop() -> void:
 		await _aim_and_shoot(i)
 	check(main.round_state.photos.size() == 3, "three real photographs")
 	main.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
-	while main.director.left() > 0.02:
-		await get_tree().process_frame
+	await _wait_left(0.02)
 	main.shoot() # pressed in the very last frame
 	await _until(P.EDITING)
 	check(absf(main.director.now - began - 90.0) < 0.05, "photography lasts 90 s (%.2f)" % (main.director.now - began))
@@ -507,8 +514,7 @@ func _loop() -> void:
 	check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and not Sfx._music.edit_calm.stream_paused, "resuming keeps the pointer and brings the music back")
 	var loud := []
 	for t: float in [35.0, 14.0, 6.0, 1.0]:
-		while main.director.left() > t:
-			await get_tree().process_frame
+		await _wait_left(t)
 		loud.append([Sfx._music.edit_pulse.volume_db > -30.0, Sfx._music.edit_rush.volume_db > -40.0])
 	check(loud == [[false, false], [true, false], [true, true], [true, true]], "music builds up in the right order %s" % [loud])
 	await _until(P.SUBMITTED)
@@ -545,8 +551,7 @@ func _loop() -> void:
 	while not ed.visible:
 		await get_tree().process_frame
 	check(ed.session.current().untouched() and not ed.session.locked and not ed.session.can_undo(), "a new round starts with clean photos")
-	while main.director.left() > 111.0:
-		await get_tree().process_frame
+	await _wait_left(111.0)
 	await _press(KEY_MASK_CTRL | KEY_ENTER)
 	check(ed.session.locked and absf(ed.session.time_left - 111.0) < 0.1, "Ctrl+Enter submits early with %.1f s left" % ed.session.time_left)
 	await _until(P.REVIEW)
