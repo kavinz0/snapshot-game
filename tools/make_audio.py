@@ -121,3 +121,7 @@ b = buf(2.0)
 for k in range(16):
     add(b, k * 0.125, 0.1, bell((587.3, 880, 698.5, 880)[k % 4], 0.045), 0.7 if k % 4 == 0 else 0.42)
 save("edit_rush", b, 0.32, loop=True)
+b = buf(0.55); add(b, 0, 0.5, bell(523.25, 0.16)); add(b, 0.0, 0.05, click(900, 0.004, 0.9), 0.25); save("score", b, 0.5)
+b = buf(2.6)  # result: a warm chord that opens up
+for i, f in enumerate((261.63, 392.0, 523.25, 659.25, 783.99)): add(b, i * 0.07, 2.2, bell(f, 0.75), 0.5 - i * 0.04)
+save("result", b, 0.6)

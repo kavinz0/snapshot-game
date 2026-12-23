@@ -147,11 +147,50 @@ func shot_capture() -> void: # a finished round of real photos, then mid-round H
 	_begin(7)
 	await _play_round(3)
 
-func shot_review() -> void:
-	_begin(11)
-	await _play_round(5)
-	main.director.enter(MatchDirector.Phase.REVIEW)
-	await _wait(0.4)
+## A real round, edited like a player would, sent in and counted. Stops the reveal at `at` seconds.
+func _result(count := 5, seed_value := 11, at := INF) -> ResultsScreen:
+	var ed := await _edit_round(count, seed_value, 12.4)
+	for v: Array in [["exposure", 0.5], ["shadows", 20], ["saturation", 10]]:
+		ed.session.adjust(v[0], v[1])
+	await _press_key(KEY_2)
+	await _press_key(KEY_7)
+	await _press_key(KEY_3)
+	ed.session.adjust("exposure", 0.4)
+	main.submit()
+	while not main.results.visible:
+		await get_tree().process_frame
+	while main.results.revealing() and main.results._time < at:
+		await get_tree().process_frame
+	if at == INF:
+		await _wait(0.6)
+	return main.results
+
+func shot_results() -> void:
+	await _result()
+
+func shot_results_reveal() -> void:
+	await _result(5, 11, ResultsScreen.EACH * 2.0 + 0.2)
+
+func shot_results_detail() -> void:
+	var r := await _result(5, 7)
+	r.select(0)
+	r._open_category("lighting")
+	await _wait(0.5)
+
+func shot_results_missed() -> void:
+	var r := await _result(3, 42)
+	r.select(4)
+	await _wait(0.5)
+
+func shot_results_motion() -> void: # the whole reveal as single frames; run with EXTRA="--fixed-fps 20"
+	await _result(5, 11, 0.0)
+	var i := 0
+	while main.results.revealing() or i < 100:
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		img.resize(960, 540, Image.INTERPOLATE_LANCZOS)
+		img.save_png(out.path_join("motion-%03d.png" % i))
+		i += 1
 
 ## A real round with real photos, then the editor. `count` = how many objectives get a photo.
 func _edit_round(count := 5, seed_value := 11, seconds := 24.0) -> EditScreen:
@@ -218,12 +257,6 @@ func shot_edit_submitted() -> void:
 	await _press_key(KEY_MASK_SHIFT | KEY_6)
 	main.submit()
 	await _wait(0.8)
-
-func shot_edit_review() -> void:
-	var ed := await _edit_round(5, 11, 9.0)
-	await _press_key(KEY_MASK_SHIFT | KEY_6)
-	main.submit()
-	await _wait(1.6)
 
 func shot_edit_worst() -> void: # longest names, a long key, the widest numbers, one missed photo
 	for i in 3:
@@ -381,3 +414,50 @@ func shot_presets_compare() -> void: # one photo under each preset, for judging 
 			await _press_key(KEY_6 + i - 1)
 		await _wait(0.4)
 		await _save("look_%d" % i)
+
+## Real photographs for tests/score_test.gd: good ones from three rounds, then deliberate mistakes.
+## Writes the small copies and everything the rules know about them to `out`, plus large ones to look at.
+func shot_samples() -> void:
+	var rows: Array[Dictionary] = []
+	for seed_value: int in [7, 11, 21, 33]:
+		_begin(seed_value)
+		await _play_round(5)
+		for i in 5:
+			var p := main.round_state.objectives[i].photo
+			if p:
+				_keep_sample(rows, "good", p, main.round_state.objectives[i])
+	# name, subject, where to stand, how far to turn away, zoom, focus error
+	for v: Array in [
+			["edge", "gazebo", Vector2(-22, 24), Vector2(0.17, 0.0), 1.2, 1.0], ["third", "gazebo", Vector2(-22, 24), Vector2(0.07, -0.02), 1.0, 1.0],
+			["blurred", "bench", Vector2.ZERO, Vector2.ZERO, 2.5, 0.12], ["far", "fountain", Vector2(30, 20), Vector2.ZERO, 1.0, 1.0],
+			["sky", "", Vector2(0, 30), Vector2(0.0, 0.9), 1.0, 1.0], ["ground", "", Vector2(0, 30), Vector2(0.0, -1.1), 1.0, 1.0],
+			["forest", "", Vector2(-45, -30), Vector2(0.4, 0.0), 1.0, 1.0], ["cut", "lookout", Vector2.ZERO, Vector2(0.24, 0.1), 1.4, 1.0]]:
+		_begin(7)
+		var s := _subject(v[1]) if v[1] else null
+		var at: Vector2 = v[2]
+		if at == Vector2.ZERO:
+			at = Vector2(s.global_position.x, s.global_position.z + s.size_radius() * 2.2 + 2.2)
+		var target := s.global_position if s else Vector3(at.x, main.park.data.height_at(at.x, at.y) + PlayerController.STAND_EYE, at.y - 10.0)
+		await _stand(at.x, at.y, target, v[4])
+		main.player.yaw += v[3].x
+		main.player.pitch += v[3].y
+		await _wait(0.5)
+		var photo := Photo.new()
+		photo.pose = main.camera.pose()
+		if s:
+			photo.pose.focus = photo.pose.xform.origin.distance_to(s.global_position) * float(v[5])
+		photo.sightings = main._finder.look(photo.pose, main._all)
+		await main._develop(photo, photo.pose)
+		main.round_state.file(photo, main.park.data.is_water)
+		_keep_sample(rows, v[0], photo, main.round_state.objectives[photo.objective] if photo.objective >= 0 else null)
+	FileAccess.open(out.path_join("photos.json"), FileAccess.WRITE).store_string(JSON.stringify(rows, "\t"))
+
+
+func _keep_sample(rows: Array[Dictionary], tag: String, p: Photo, o: Objective) -> void:
+	var id := "%02d-%s-%s" % [rows.size(), tag, o.icon if o else "none"]
+	p.small.save_png(out.path_join(id + ".png"))
+	p.image.save_jpg(out.path_join("large-" + id + ".jpg"), 0.9)
+	var seen := []
+	for s in p.sightings:
+		seen.append({"kind": s.kind, "label": s.label, "issue": s.issue, "sharp": s.sharp, "clear": s.clear, "rect": [s.rect.position.x, s.rect.position.y, s.rect.size.x, s.rect.size.y]})
+	rows.append({"id": id, "objective": o.title if o else "", "kind": o.kind if o else "", "rule": o.rule if o else 0, "subject": p.sightings.find(p.subject), "mirror": [p.mirror.x, p.mirror.y], "sightings": seen})

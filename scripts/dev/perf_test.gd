@@ -79,6 +79,7 @@ func _ready() -> void:
 			worst = maxf(worst, (Time.get_ticks_usec() - before) / 1000.0)
 		shots.append(snappedf(worst, 0.1))
 	var editing := await _editing()
+	var results := await _results()
 	var total := PerfOverlay.stats(all)
 	report = {
 		"profile": Graphics.profile, "internal": str(Graphics.internal_size()), "window": str(get_window().size),
@@ -86,7 +87,7 @@ func _ready() -> void:
 		"average_fps": snappedf(total.average_fps, 0.1), "low_1_fps": snappedf(total.low_1_fps, 0.1), "worst_ms": snappedf(total.worst_ms, 0.1),
 		"peak_draw_calls": peak_calls, "peak_triangles": peak_tris,
 		"video_mb": roundi(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
-		"shutter_worst_ms": shots, "editing": editing, "stops": stops,
+		"shutter_worst_ms": shots, "editing": editing, "results": results, "stops": stops,
 	}
 	print("[perf] ", JSON.stringify(report))
 	if not OS.has_feature("web"):
@@ -125,6 +126,32 @@ func _editing() -> Dictionary:
 		var s := PerfOverlay.stats(samples)
 		out[part] = {"fps": snappedf(s.average_fps, 0.1), "low": snappedf(s.low_1_fps, 0.1), "worst_ms": snappedf(s.worst_ms, 0.1)}
 	out["draw_calls"] = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	return out
+
+
+## Counting the points of five edited photos in one go, then the reveal on screen.
+func _results() -> Dictionary:
+	var session := main.editor.session
+	for i in 5:
+		main.round_state.objectives[i].photo = session.photos[i]
+	session.submit(5.0)
+	var r := main.round_state
+	r.photos.assign(session.photos)
+	var before := Time.get_ticks_usec()
+	var score := RoundScore.of(r.selection(), r.objectives, 5.0)
+	var out := {"counting_ms": snappedf((Time.get_ticks_usec() - before) / 1000.0, 0.1)}
+	main.director.enter(MatchDirector.Phase.TITLE)
+	main._show_world(false)
+	main.title.visible = false
+	main.results.visible = true
+	main.results.open(r, score, 5.0, 0.0, "")
+	var samples := PackedFloat32Array()
+	while main.results.revealing():
+		before = Time.get_ticks_usec()
+		await get_tree().process_frame
+		samples.append((Time.get_ticks_usec() - before) / 1e6)
+	var s := PerfOverlay.stats(samples)
+	out.merge({"fps": snappedf(s.average_fps, 0.1), "low": snappedf(s.low_1_fps, 0.1), "worst_ms": snappedf(s.worst_ms, 0.1), "draw_calls": int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))})
 	return out
 
 

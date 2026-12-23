@@ -20,6 +20,7 @@ var inventory := PhotoInventory.new()
 var clock := EditClock.new()
 
 var _titles: Array[String] = []
+var _objectives: Array[Objective] = []
 var _original := false
 var _heading: Label
 var _subject: Label
@@ -28,6 +29,7 @@ var _pill_icon: TextureRect
 var _pill_text: Label
 var _pill_state := ""
 var _pair := BeforeAfter.new()
+var _rating := ScorePreview.new()
 var _undo: Button
 var _redo: Button
 var _zoom_note: Label
@@ -216,6 +218,9 @@ func _stage_tools() -> void:
 	_pair.changed.connect(_compare)
 	stage.add_child(_pair)
 	_pair.position = Vector2(14, 12)
+	stage.add_child(_rating)
+	_rating.position = Vector2(14.0 + _pair.get_combined_minimum_size().x + 8.0, 12)
+	_rating.custom_minimum_size.y = _pair.get_combined_minimum_size().y
 
 	var steps := UiKit.row(6)
 	_undo = UiKit.icon_button("undo", "")
@@ -350,6 +355,7 @@ func _tool_line(text: String, icon: String) -> Button:
 
 func open(s: EditSession, objectives: Array[Objective]) -> void:
 	workshop = false
+	_objectives = objectives
 	_titles.clear()
 	for i in objectives.size():
 		# "Photograph the dock" is an order for the park; here it is only a name. A shot that met no
@@ -364,6 +370,7 @@ func open(s: EditSession, objectives: Array[Objective]) -> void:
 ## Edit the three presets on sample photos, without a clock.
 func open_workshop(samples: Array[Photo]) -> void:
 	workshop = true
+	_objectives = []
 	_titles.assign(["", "", "", "", ""])
 	var s := EditSession.new(samples)
 	s.linked = true
@@ -454,6 +461,7 @@ func _update() -> void:
 	_reset.disabled = not session.can_edit() or edit.untouched()
 	_pair.original = _original
 	_pair.visible = photo != null
+	_rating.rate(null if workshop or session.locked else photo, _objectives[session.selected] if not workshop else null, edit)
 
 
 func _show_presets() -> void:

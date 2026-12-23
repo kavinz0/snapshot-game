@@ -4,7 +4,7 @@ Measured from the two target pictures (13: camera view, 14: editing screen). Val
 
 | Token | Value | Use |
 | --- | --- | --- |
-| Background | `#131619` | Review screen, menus |
+| Background | `#131619` | Results screen, menus |
 | Accent | `#3f7df5` (picture 14 measures `#5181e5`; ours is stronger over bright scenery) | Main button, timer bar, selection |
 | Text | `#f6f4ea` | Main text |
 | Green | done and in focus | Never used for decoration |
@@ -20,6 +20,11 @@ Typeface: Inter, one variable font file cut down to 122 KB.
 - Colour is never the only signal; icons and words change too.
 - While editing, the photo gets the space. Panels take only what a full-height 16:9 photo leaves over.
 - The clock never moves and is never covered. Time running out shows as colour, a larger beat, the words "Submitting in 4", and music.
+- A score always comes with a reason in plain words. The one shown first is what cost the most.
+- Points are blue bars with numbers. Under 60% the bar turns amber.
+- Five stars stay rare: 95 points or more.
+- The results have one big moment: the photos appear one by one while the total grows. Any key skips it.
+- The rating in the editor shows stars and one tip, never points. A precise number would invite nudging sliders instead of looking at the photo.
 - A control that cannot be used is dimmed. It does not disappear.
 - Reduced motion turns off the screen's movement but keeps every message.
 
@@ -44,4 +49,5 @@ Different, on purpose:
 - **Sharpness and Grain start at the left**, because they have no negative side. The picture puts them mid-track.
 - **The chosen slider has a highlighted row**, so arrow keys show where they act.
 - **The objective's name sits under "Photo 2 of 5".**
+- **A star rating with one tip sits beside Before / After** (since Stage 3). The brief asks for a score preview on the right, but all ten sliders already fill that side.
 - Filmstrip cards are a little smaller, to make room for Paste.

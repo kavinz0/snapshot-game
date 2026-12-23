@@ -46,7 +46,7 @@ func _init() -> void:
 	var cross := UiKit.icon("missed", 40, UiKit.MUTED)
 	cross.size_flags_horizontal = SIZE_SHRINK_CENTER
 	_empty.add_child(cross)
-	for line: Array in [["No photo for this objective", 19, 620, UiKit.TEXT], ["Nothing to edit here. Pick another photo below.", 15, 460, UiKit.MUTED]]:
+	for line: Array in [["No photo for this objective", 19, 620, UiKit.TEXT], ["Pick another photo below.", 15, 460, UiKit.MUTED]]:
 		var l := UiKit.label(line[0], line[1], line[2], line[3])
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_empty.add_child(l)

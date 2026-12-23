@@ -16,6 +16,10 @@ var graphics_profile := "auto"
 
 var presets: Array[Dictionary] = Presets.defaults()
 
+const KEPT_ROUNDS := 10
+var best_rounds: Array[int] = [] ## this player's highest totals on this device, best first
+var rounds_played := 0
+
 ## Every key the player can change. [action, name on the controls screen, default keys]. A key may
 ## do one job per group; Ctrl is left out of movement on the web because Ctrl+W closes the tab.
 const CTRL := KEY_MASK_CTRL
@@ -164,6 +168,8 @@ func use_scratch() -> void:
 	DirAccess.remove_absolute(path)
 	presets = Presets.defaults()
 	_custom.clear()
+	best_rounds.clear()
+	rounds_played = 0
 	_bind()
 
 
@@ -176,6 +182,15 @@ func _load() -> void:
 		if typeof(v) == typeof(get(p)):
 			set(p, v)
 	presets = Presets.clean(f.get_value("editing", "presets", []))
+	var totals: Variant = f.get_value("results", "best", [])
+	if totals is Array:
+		for t: Variant in totals.slice(0, KEPT_ROUNDS):
+			if t is int:
+				best_rounds.append(clampi(t, 0, RoundScore.MOST))
+	best_rounds.sort()
+	best_rounds.reverse()
+	var played: Variant = f.get_value("results", "played", 0)
+	rounds_played = maxi(played if played is int else 0, best_rounds.size())
 	var saved: Variant = f.get_value("editing", "keys", {})
 	for group: Array in KEYS.values():
 		for k: Array in group:
@@ -189,8 +204,29 @@ func save() -> void:
 		f.set_value("player", p, get(p))
 	f.set_value("editing", "presets", presets)
 	f.set_value("editing", "keys", _custom)
+	f.set_value("results", "best", best_rounds)
+	f.set_value("results", "played", rounds_played)
 	f.save(path)
 	changed.emit()
+
+
+## Files a finished round and says where it stands among this player's own rounds.
+func record_round(total: int) -> String:
+	rounds_played += 1
+	var place := 0
+	while place < best_rounds.size() and best_rounds[place] >= total:
+		place += 1
+	var record := best_rounds[0] if not best_rounds.is_empty() else 0
+	best_rounds.insert(place, total)
+	best_rounds.resize(mini(best_rounds.size(), KEPT_ROUNDS))
+	save()
+	if rounds_played == 1:
+		return "Your first result"
+	if place == 0:
+		return "New best, %d more than before" % (total - record)
+	if place < KEPT_ROUNDS:
+		return "%s best of your %d rounds" % [["2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th"][place - 1], rounds_played]
+	return "Your best is %d" % record
 
 
 func _saved() -> Array[String]:

@@ -37,7 +37,7 @@ tools/bake  ->  assets/parks/evergreen/*.res  ->  EvergreenPark  ->  the running
 ## Editing
 
 ```
-Photo (picture + facts)  +  PhotoEdit (numbers)  ->  develop.gdshader  ->  preview, filmstrip, preset cards, review
+Photo (picture + facts)  +  PhotoEdit (numbers)  ->  develop.gdshader  ->  preview, filmstrip, preset cards, results
 ```
 
 | Part | File | Job |
@@ -51,14 +51,37 @@ Photo (picture + facts)  +  PhotoEdit (numbers)  ->  develop.gdshader  ->  previ
 
 - **The picture is never changed.** An edit is a short list of numbers beside it. Undo, before and after, copy and paste all follow from that, and Stage 4 only has to send the numbers.
 - **One shader draws every version of a photo**, so a preset card always matches what the preset does.
-- **A new adjustment** needs one line in `PhotoEdit.ADJUSTMENTS`, one uniform in the shader and one icon. The slider, undo, presets, copy and paste, and the review pick it up. Curves, colour ranges and masks hold more than one number, so they also need their own control.
+- **A new adjustment** needs one line in `PhotoEdit.ADJUSTMENTS`, one uniform in the shader and one icon. The slider, undo, presets, copy and paste, and the results pick it up. `PhotoReader` needs the same line of maths, or the shader test fails. Curves, colour ranges and masks hold more than one number, so they also need their own control.
 - **Presets and paste carry the ten adjustments, not crop or rotation.** A crop fits one photo.
 - **Only what changed is redrawn.** The session lists which photos the last step touched. A slider step costs about 0.05 ms on the development Mac.
 - **The park is switched off while editing.** Neither its drawing nor its animals run.
 
+## Scoring
+
+```
+small copy (128 x 72) + PhotoEdit  ->  PhotoReader  ->  PhotoScore  ->  RoundScore  ->  ResultsScreen
+```
+
+| Part | File | Job |
+| --- | --- | --- |
+| Measuring | `scoring/photo_reader.gd` | Repeats the shader's maths on the processor for 2,880 points of the finished picture: light, colour, clipping, detail |
+| Judging | `scoring/photo_score.gd` | Turns measurements and capture facts into 24 named lines, each with points and a reason |
+| Round | `scoring/round_score.gd` | Five photos, how well the set fits together, time bonus |
+| Results | `ui/results/results_screen.gd`, `category_row.gd` | Shows it. Contains no rules |
+| Preview | `ui/editor/score_preview.gd` | Stars and one tip while editing |
+
+- **No screen code and no graphics card.** A server without either can run all of `scripts/scoring/`. In solo play the player's own device does the counting, so solo scores can be faked. That matters only once others see them, in Stage 4.
+- **Two kinds of evidence.** Where the subject is, how sharp and how covered comes from the capture's geometry. Light and colour come from the picture. Neither guesses what is in the image.
+- **The shader and the reader must agree.** `tests/shader_test.gd` compares them for nine edits. The largest gap is 0.009 on a scale of 0 to 1.
+- **Counting is split over frames.** It runs while the "Submitted" message is up, at most 8 ms per frame.
+- **Many good places, not one rule.** Centered, on a third, or anywhere between is a strong spot.
+- **Extremes cost more than they give.** Each slider is free up to a comfortable range, then costs more and more. All sliders together have a shared limit.
+- **The reveal is a function of time**, so skipping it can never leave a wrong number on screen.
+- **A photo that misses its objective counts half.** Otherwise the easiest good view, taken five times, would be a strong round. Now that gives 264 points, against 446 for five objectives.
+
 ## Decisions that later stages rely on
 
-- **A photo is judged by geometry, not by looking at pixels.** The same position, zoom and clock always give the same answer. A server can repeat the check without a graphics card.
+- **Whether a photo meets its objective is judged by geometry, not by looking at pixels.** The same position, zoom and clock always give the same answer. A server can repeat the check without a graphics card.
 - **Photos are the same on every device.** They are always drawn at 960 × 540 with the same blur, whatever the graphics setting.
 - **Animals need no network traffic.** Every player works out the same position from the same clock.
 - **Subjects have a photo range** (`PhotoSubject.photo_range()`: 8 m plus 2.5 × size). Before this rule, a test bot finished whole rounds from the start line using zoom.

@@ -12,6 +12,7 @@ var _label: Label
 var _badge: Label
 var _tick: PanelContainer
 var _missed: VBoxContainer
+var _footer: Control
 var _press := 0.0
 const INSET := 5.0
 const CAPTION := 22.0
@@ -69,6 +70,13 @@ func _set_caption(text: String) -> void:
 	_arrange()
 
 
+## Puts something of its own below the photo instead of a caption.
+func set_footer(what: Control) -> void:
+	_footer = what
+	add_child(what)
+	_arrange()
+
+
 func _set_badge(text: String) -> void:
 	badge = text
 	_badge.text = text
@@ -96,13 +104,16 @@ func _press_to(amount: float) -> void: # answers on the way down, not on release
 
 func _arrange() -> void:
 	var inner := Rect2(Vector2.ONE * INSET, size - Vector2.ONE * INSET * 2.0)
-	var text_room := CAPTION if caption != "" else 0.0
+	var text_room := CAPTION if caption != "" or _footer else 0.0
 	view.position = inner.position
 	view.size = Vector2(inner.size.x, maxf(inner.size.y - text_room, 1.0))
 	_missed.position = view.position
 	_missed.size = view.size
 	_label.position = Vector2(inner.position.x + 4, inner.end.y - text_room)
 	_label.size = Vector2(inner.size.x - 8, text_room)
+	if _footer:
+		_footer.position = _label.position
+		_footer.size = _label.size
 	_badge.position = inner.position + Vector2(5, 5)
 	_badge.reset_size()
 	_tick.reset_size()
@@ -111,4 +122,4 @@ func _arrange() -> void:
 
 func _draw() -> void:
 	var line := Color(1, 1, 1, 0.42 if is_hovered() and not disabled else 0.20)
-	draw_style_box(UiKit.box(UiKit.RAISED if caption != "" or _missed.visible else Color(0, 0, 0, 0), 11, 0, 0, UiKit.BLUE if chosen else line, 3 if chosen else 1), Rect2(Vector2.ZERO, size) if chosen else Rect2(Vector2.ONE * 3.0, size - Vector2.ONE * 6.0))
+	draw_style_box(UiKit.box(UiKit.RAISED if caption != "" or _footer or _missed.visible else Color(0, 0, 0, 0), 11, 0, 0, UiKit.BLUE if chosen else line, 3 if chosen else 1), Rect2(Vector2.ZERO, size) if chosen else Rect2(Vector2.ONE * 3.0, size - Vector2.ONE * 6.0))

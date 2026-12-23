@@ -19,7 +19,7 @@ var finder_view: Viewfinder
 var title: TitleScreen
 var pause: PauseMenu
 var editor: EditScreen
-var sheet: ContactSheet
+var results: ResultsScreen
 var roll: PhotoRollView
 var ready_to_play := false
 var headless_bot := false ## tests run without a renderer, so nothing is drawn or captured
@@ -34,6 +34,7 @@ var _next_shot := 0.0
 var _exposing := false
 var _title_angle := 0.0
 var _had_mouse := false
+var _scoring: RoundScore
 var _samples: Array[Photo] = [] ## taken once, for the preset workshop
 
 
@@ -114,10 +115,10 @@ func _build_ui() -> void:
 		editor.close()
 		_go_title())
 	_ui.add_child(editor)
-	sheet = ContactSheet.new()
-	sheet.again.connect(func(same: bool) -> void: start_round(round_state.seed_value if same else randi()))
-	sheet.quit_to_title.connect(_go_title)
-	_ui.add_child(sheet)
+	results = ResultsScreen.new()
+	results.again.connect(func(same: bool) -> void: start_round(round_state.seed_value if same else randi()))
+	results.quit_to_title.connect(_go_title)
+	_ui.add_child(results)
 	title = TitleScreen.new()
 	title.play.connect(func() -> void: start_round(randi()))
 	title.open_settings.connect(func() -> void: pause.open(false))
@@ -196,7 +197,7 @@ func start_round(seed_value: int) -> void:
 func _on_phase(phase: MatchDirector.Phase) -> void:
 	title.visible = phase == MatchDirector.Phase.TITLE
 	camera.stowed = title.visible
-	sheet.visible = phase == MatchDirector.Phase.REVIEW
+	results.visible = phase == MatchDirector.Phase.REVIEW
 	if phase not in [MatchDirector.Phase.EDITING, MatchDirector.Phase.SUBMITTED]:
 		editor.close()
 	hud.visible = phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]
@@ -219,8 +220,10 @@ func _on_phase(phase: MatchDirector.Phase) -> void:
 			if not editor.session.locked: # time ran out: nothing is lost
 				editor.session.submit(0.0)
 			editor.show_submitted()
+			_scoring = RoundScore.new(round_state.selection(), round_state.objectives, editor.session.time_left)
 		MatchDirector.Phase.REVIEW:
-			sheet.open(round_state, editor.session)
+			_scoring.step(100000) # whatever a slow device has not counted yet
+			results.open(round_state, _scoring, editor.session.time_left, player.distance_run, Settings.record_round(_scoring.total))
 
 
 func _begin_editing() -> void:
@@ -337,6 +340,7 @@ func _develop(photo: Photo, pose: Framing.Pose) -> void:
 	photo.pose = pose
 	photo.image = await capture.expose(pose)
 	photo.image.generate_mipmaps() # small versions for the filmstrip, without shimmer
+	photo.small = PhotoReader.shrink(photo.image)
 	photo.texture = ImageTexture.create_from_image(photo.image)
 
 
@@ -412,6 +416,10 @@ func _process(delta: float) -> void:
 		MatchDirector.Phase.EDITING:
 			if editor.visible and editor.session:
 				editor.set_time(director.left())
+		MatchDirector.Phase.SUBMITTED: # the photos are locked, so counting can begin
+			var until := Time.get_ticks_usec() + 8000
+			while Time.get_ticks_usec() < until and not _scoring.step(2):
+				pass
 	# A browser releases the mouse on Esc without telling the game, so losing it means pause.
 	if _playing():
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

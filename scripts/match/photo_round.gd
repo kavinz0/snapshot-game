@@ -28,6 +28,9 @@ func completed() -> int:
 func file(photo: Photo, is_water: Callable) -> Dictionary:
 	photo.number = photos.size() + 1
 	photos.append(photo)
+	for s in photo.sightings: # without an objective, the photo is about whatever shows best
+		if photo.subject.is_empty() or (photo.subject.issue != "" and s.issue == ""):
+			photo.subject = s
 	var hit := -1
 	var hint := ""
 	for pass_index in 2:
@@ -39,6 +42,7 @@ func file(photo: Photo, is_water: Callable) -> Dictionary:
 				var missing := o.judge(s, photo.pose, is_water)
 				if missing == "":
 					hit = i
+					photo.subject = s
 					break
 				if hint == "" and pass_index == 0:
 					hint = missing
@@ -52,12 +56,16 @@ func file(photo: Photo, is_water: Callable) -> Dictionary:
 	if retake:
 		objectives[hit].photo.objective = -1
 	photo.objective = hit
+	if objectives[hit].rule == Objective.Rule.REFLECTION:
+		var at: Vector3 = photo.subject.subject.global_position
+		var m := Framing.project(photo.pose, Vector3(at.x, -at.y, at.z))
+		photo.mirror = Vector2(m.x * 0.5 + 0.5, 0.5 - m.y * 0.5)
 	objectives[hit].photo = photo
 	return {"objective": hit, "message": objectives[hit].title, "retake": retake}
 
 
-## The five photos that go on to editing. A missed objective takes the best unused shot, which
-## can still score for quality but never for the objective.
+## The five photos that go on to editing. A missed objective takes an unused shot, one that shows
+## the right thing if there is any. It can still score for quality but never for the objective.
 func selection() -> Array[Photo]:
 	var spare: Array[Photo] = photos.filter(func(p: Photo) -> bool: return p.objective < 0)
 	var out: Array[Photo] = []
@@ -65,5 +73,9 @@ func selection() -> Array[Photo]:
 		if o.done():
 			out.append(o.photo)
 		else:
-			out.append(spare.pop_back() if not spare.is_empty() else null)
+			var pick := spare.size() - 1
+			for i in spare.size():
+				if spare[i].sightings.any(func(s: Dictionary) -> bool: return o.accepts(s.kind)):
+					pick = i
+			out.append(spare.pop_at(pick) if pick >= 0 else null)
 	return out

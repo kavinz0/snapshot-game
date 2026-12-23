@@ -1,6 +1,6 @@
 # Multiplayer plan
 
-Nothing here is built yet. Stage 4 builds it. This file records the choices Stage 1 already makes for it.
+Nothing here is built yet. Stage 4 builds it. This file records the choices the earlier stages already make for it.
 
 ## Shape
 
@@ -17,7 +17,15 @@ The client sends position, direction, zoom, focus and match time. The server the
 3. Moves the animals to that moment (their position is a formula of the clock).
 4. Runs the same `SubjectFinder` and `Objective` code and answers.
 
-Pictures are not needed for this. They are sent only for the results screen.
+Pictures are not needed for this.
+
+## What the server does for the score
+
+`scripts/scoring/` needs no screen and no graphics card, so the server can run it as it is. For each photo it needs the edit (a short list of numbers) and the 128 × 72 copy, about 27 KB.
+
+One gap is left: that small copy comes from the player's device, so a changed client could send a nicer one. It decides light and colour, not the subject, focus or objective. Stage 4 has to pick an answer: accept it for casual play, compare copies with a render on the server, or limit ranked play to checked clients.
+
+Equal totals are separated by the unrounded score (`RoundScore.exact`).
 
 ## Decision needed before Stage 4
 

@@ -139,6 +139,15 @@ func frame() -> Rect2:
 	return Rect2((center - half) / unit + Vector2(0.5, 0.5), half * 2.0 / unit)
 
 
+## Where a point of the original photo lands in the finished picture. Both are shares, counted
+## from the top left; outside 0..1 means the crop removed it.
+func finished(point: Vector2) -> Vector2:
+	var unit := Vector2(SOURCE_ASPECT, 1.0)
+	var f := frame()
+	var at := ((point - Vector2(0.5, 0.5)) * unit).rotated(deg_to_rad(angle)) / unit + Vector2(0.5, 0.5)
+	return (at - f.position) / f.size
+
+
 ## Width divided by height of the finished photo.
 func shape() -> float:
 	var f := frame()
