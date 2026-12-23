@@ -417,7 +417,7 @@ func _process(delta: float) -> void:
 			if editor.visible and editor.session:
 				editor.set_time(director.left())
 		MatchDirector.Phase.SUBMITTED: # the photos are locked, so counting can begin
-			var until := Time.get_ticks_usec() + 4000
+			var until := Time.get_ticks_usec() + 8000
 			while Time.get_ticks_usec() < until and not _scoring.step(2):
 				pass
 	# A browser releases the mouse on Esc without telling the game, so losing it means pause.

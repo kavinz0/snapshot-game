@@ -11,6 +11,8 @@ var _name: Label
 var _points: Label
 var _reason: Label
 var _lines: VBoxContainer
+var _score: PhotoScore
+var _category := ""
 var _of := 1
 var _got := 0
 var _share := 0.0
@@ -37,14 +39,22 @@ func _init(title: String, of: int) -> void:
 
 
 func show_score(score: PhotoScore, category: String) -> void:
+	_score = score
+	_category = category
 	_got = score.points[category]
 	_reason.text = score.reason(category)
 	tooltip_text = "Show every line behind these points"
+
+
+## Only an open row has its lines; building them for all six would cost a frame per photo.
+func _list_lines() -> void:
 	for c in _lines.get_children():
 		_lines.remove_child(c)
 		c.queue_free()
-	for l in score.lines:
-		if l.category != category:
+	if not _open or _score == null:
+		return
+	for l in _score.lines:
+		if l.category != _category:
 			continue
 		var row := UiKit.row(8)
 		row.custom_minimum_size.y = LINE
@@ -67,6 +77,7 @@ func fill(share: float) -> void:
 
 func open(on: bool, any: bool) -> void:
 	_open = on
+	_list_lines()
 	_reason.visible = not any
 	_lines.visible = on
 	custom_minimum_size.y = (SHORT + _lines.get_child_count() * LINE + 4.0) if on else (SHORT if any else TALL)
