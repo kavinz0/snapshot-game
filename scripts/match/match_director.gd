@@ -8,7 +8,7 @@ extends Node
 signal phase_changed(phase: Phase)
 signal second_passed(left: int)
 
-enum Phase { TITLE, COUNTDOWN, PHOTOGRAPHY, EDITING, SUBMITTED, REVIEW }
+enum Phase { TITLE, THEME, COUNTDOWN, PHOTOGRAPHY, EDITING, SUBMITTED, REVIEW }
 
 var phase := Phase.TITLE
 var now := 0.0
@@ -32,12 +32,22 @@ func left() -> float:
 	return maxf(ends_at - now, 0.0)
 
 
-## `at` is the moment the countdown starts. Online it is the same moment for everyone.
-func start_round(c: MatchConfig, at := now) -> void:
+## `at` is the moment the countdown starts. Online it is the same moment for everyone. `reading`
+## shows the theme first: until `at`, or, if that is now, until the player says go().
+func start_round(c: MatchConfig, at := now, reading := false) -> void:
 	config = c
 	began = at
 	extra = 0.0
-	enter(Phase.COUNTDOWN, at + c.countdown - now)
+	if reading:
+		enter(Phase.THEME, at - now if at > now else INF)
+	else:
+		enter(Phase.COUNTDOWN, at + c.countdown - now)
+
+
+func go() -> void:
+	if phase == Phase.THEME and ends_at == INF:
+		began = now
+		enter(Phase.COUNTDOWN, config.countdown)
 
 
 ## Seconds since the countdown began: the one clock that animals and photos use.
@@ -69,6 +79,7 @@ func _process(delta: float) -> void:
 	if now >= ends_at:
 		var late := now - ends_at
 		match phase:
+			Phase.THEME: enter(Phase.COUNTDOWN, config.countdown - late)
 			Phase.COUNTDOWN: enter(Phase.PHOTOGRAPHY, config.photo_seconds - late)
 			Phase.PHOTOGRAPHY: enter(Phase.EDITING, config.edit_seconds - late - extra)
 			Phase.EDITING: enter(Phase.SUBMITTED, RoundRules.SUBMITTED_SECONDS)

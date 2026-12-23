@@ -11,7 +11,7 @@ const FILE := "res://data/objectives.json"
 const PLACES := 8 ## players in a match, each with a set of their own
 const TRIES := 96 ## how many possible sets are walked through in thought to find eight equal ones
 const SAME_ONE := 3 ## how many players may get the same individual objective; with 2, some would have to walk 50 m more
-const VARIETY := 4 ## a difficulty needs this many objectives of each family, or near and far ones cannot be balanced
+const FAIR_GAP := 15.0 ## metres between the shortest and the longest way that nobody would notice
 
 static var _catalog: Array = []
 
@@ -22,11 +22,11 @@ static func catalog() -> Array:
 	return _catalog
 
 
-static func generate(seed_value: int, spawn: Vector3, subjects: Array[PhotoSubject], config := MatchConfig.named()) -> Array[Objective]:
+static func generate(seed_value: int, spawn: Vector3, subjects: Array[PhotoSubject], config := MatchConfig.named(), theme: MatchTheme = null) -> Array[Objective]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var places := _places(subjects)
-	var pool: Array = catalog().filter(func(c: Dictionary) -> bool: return places.has(c.kind))
+	var pool := _pool(theme).filter(func(c: Dictionary) -> bool: return places.has(c.kind))
 	var best: Array = []
 	var best_penalty := INF
 	for attempt in 60:
@@ -41,6 +41,11 @@ static func generate(seed_value: int, spawn: Vector3, subjects: Array[PhotoSubje
 	for c: Dictionary in best:
 		out.append(_objective(c, places, config))
 	return out
+
+
+## A theme narrows what can be asked for. Without one, everything can.
+static func _pool(theme: MatchTheme) -> Array:
+	return theme.pool() if theme else catalog()
 
 
 static func _places(subjects: Array[PhotoSubject]) -> Dictionary:
@@ -66,7 +71,7 @@ static func _objective(c: Dictionary, places: Dictionary, config: MatchConfig) -
 ## What each of the eight places in a match has to photograph. `shared` are the ids the server drew
 ## for everybody; the others differ from player to player but are equally hard, about equally far
 ## apart, and never ask for the shared subjects again. Every device works out the same eight lists.
-static func sets(seed_value: int, spawn: Vector3, subjects: Array[PhotoSubject], config: MatchConfig, shared: Array[String]) -> Array:
+static func sets(seed_value: int, spawn: Vector3, subjects: Array[PhotoSubject], config: MatchConfig, shared: Array[String], theme: MatchTheme = null) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("sets%d" % seed_value)
 	var places := _places(subjects)
@@ -76,10 +81,8 @@ static func sets(seed_value: int, spawn: Vector3, subjects: Array[PhotoSubject],
 	for c: Dictionary in first:
 		taken[c.kind] = true
 		level += int(c.level)
-	var pool: Array = catalog().filter(func(c: Dictionary) -> bool: return places.has(c.kind) and not taken.has(c.kind))
-	var picks := _same_level(pool, _families(first, config), config.complexity - level)
-	_shuffle(picks, rng)
-	var chosen := _equal_routes(picks, first, spawn, places, config)
+	var pool := _pool(theme).filter(func(c: Dictionary) -> bool: return places.has(c.kind) and not taken.has(c.kind))
+	var chosen := _fair_eight(pool, _families(first, config), config.complexity - level, first, spawn, places, config, rng)
 	_shuffle(chosen, rng) # the first place must not always get the shortest way
 	var out := []
 	for pick: Array in chosen:
@@ -112,23 +115,30 @@ static func _families(first: Array, config: MatchConfig) -> Array[String]:
 	return out
 
 
-## Every combination of one difficulty: the one closest to `wanted` that offers enough variety for
-## all places.
-static func _same_level(pool: Array, families: Array[String], wanted: int) -> Array:
+## Eight combinations of one difficulty, the closest to `wanted` at which all eight ways through the
+## park are about equally long and nobody has to share an individual objective with many others. If
+## no difficulty offers that, the fairest one there is.
+static func _fair_eight(pool: Array, families: Array[String], wanted: int, first: Array, spawn: Vector3, places: Dictionary, config: MatchConfig, rng: RandomNumberGenerator) -> Array:
 	var by := {}
 	_combine(pool, families, [], 0, by)
 	var levels := by.keys()
 	levels.sort_custom(func(a: int, b: int) -> bool: return absi(a - wanted) < absi(b - wanted) or (absi(a - wanted) == absi(b - wanted) and a < b))
+	var best := {"gap": INF, "picks": []}
+	var all := []
 	for l: int in levels:
-		var enough := true
-		for i in families.size():
-			var ids := {}
-			for pick: Array in by[l]:
-				ids[pick[i].id] = true
-			enough = enough and ids.size() >= VARIETY
-		if enough:
-			return by[l]
-	return by[levels[0]]
+		_shuffle(by[l], rng)
+		var ways := []
+		_equal_routes(by[l], first, spawn, places, config, ways, best)
+		if best.gap <= FAIR_GAP:
+			return best.picks
+		all.append(ways)
+	for ways: Array in all: # an equal way is worth more than one more different objective
+		if best.gap > FAIR_GAP:
+			_closest_eight(ways, SAME_ONE + 1, best)
+	for ways: Array in all: # only if some theme has too few objectives
+		if best.picks.is_empty():
+			_closest_eight(ways, PLACES, best)
+	return best.picks if not best.picks.is_empty() else range(PLACES).map(func(i: int) -> Array: return by[levels[0]][i % by[levels[0]].size()])
 
 
 static func _combine(pool: Array, families: Array[String], pick: Array, from: int, by: Dictionary) -> void:
@@ -142,34 +152,27 @@ static func _combine(pool: Array, families: Array[String], pick: Array, from: in
 			_combine(pool, families, pick + [c], n + 1, by)
 
 
-## Eight of the combinations whose ways through the park are closest in length. Usually the first
-## 96 are enough; a hard pair of shared objectives makes it look at more.
-static func _equal_routes(picks: Array, first: Array, spawn: Vector3, places: Dictionary, config: MatchConfig) -> Array:
-	var ways := []
+## Puts eight of the combinations whose ways are closest in length into `best`. Usually the first 96
+## are enough; a hard pair of shared objectives makes it look at more.
+static func _equal_routes(picks: Array, first: Array, spawn: Vector3, places: Dictionary, config: MatchConfig, ways: Array, best: Dictionary) -> void:
 	for i in picks.size():
 		var route := shortest_route(first + picks[i], spawn, places)
 		if route <= config.route_limit():
 			ways.append([route, picks[i]])
 		if (i + 1) % TRIES == 0 or i == picks.size() - 1:
-			var best := _closest_eight(ways, SAME_ONE)
-			if not best.is_empty():
-				return best
-	var any := _closest_eight(ways, PLACES)
-	if not any.is_empty():
-		return any
-	return range(PLACES).map(func(i: int) -> Array: return picks[i % picks.size()])
+			_closest_eight(ways, SAME_ONE, best)
+			if best.gap <= FAIR_GAP:
+				return
 
 
-static func _closest_eight(ways: Array, same: int) -> Array:
+static func _closest_eight(ways: Array, same: int, best: Dictionary) -> void:
 	ways.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	var best := []
-	var best_gap := INF
 	for from in ways.size():
 		var users := {}
 		var some := []
 		for i in range(from, ways.size()):
 			var gap: float = ways[i][0] - ways[from][0]
-			if gap >= best_gap:
+			if gap >= best.gap:
 				break
 			var pick: Array = ways[i][1]
 			if pick.any(func(c: Dictionary) -> bool: return users.get(c.id, 0) >= same):
@@ -178,10 +181,9 @@ static func _closest_eight(ways: Array, same: int) -> Array:
 				users[c.id] = users.get(c.id, 0) + 1
 			some.append(pick)
 			if some.size() == PLACES:
-				best_gap = gap
-				best = some
+				best.gap = gap
+				best.picks = some
 				break
-	return best
 
 
 ## Some living things, then landmarks and one detail, never the same subject twice.

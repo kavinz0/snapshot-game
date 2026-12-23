@@ -69,8 +69,17 @@ func _shot(kinds: Array) -> Photo:
 	return p
 
 
-var no_water := func(_x: float, _z: float) -> bool: return false
-var all_water := func(_x: float, _z: float) -> bool: return true
+## A flat park with nothing in it. The sun stands low behind -Z, where the camera of _pose() looks.
+func _plain(height: float) -> ParkData:
+	var d := ParkData.new()
+	d.heights.resize((ParkData.CELLS + 1) * (ParkData.CELLS + 1))
+	d.heights.fill(height)
+	d.sun_dir = Vector3(0, 0.2, -1).normalized()
+	return d
+
+
+var no_water := _plain(0.0)
+var all_water := _plain(-1.0)
 
 
 func test_projection_centre_and_edges() -> void:
@@ -261,6 +270,55 @@ func test_photo_range_forces_movement() -> void:
 	tower.free()
 
 
+## Alone, the theme stays until the player starts. Online it leaves at the server's moment.
+func test_reading_the_theme() -> void:
+	var P := MatchDirector.Phase
+	var d := MatchDirector.new()
+	d.now = 50.0
+	d.start_round(MatchConfig.named(), d.now, true)
+	d._process(40.0)
+	check(d.phase == P.THEME, "nobody is rushed when playing alone")
+	d.go()
+	check(d.phase == P.COUNTDOWN and is_zero_approx(d.since_start()), "the match clock starts with the countdown")
+	near(d.left(), 3.0, "a full countdown")
+	d.go()
+	near(d.left(), 3.0, "a second press changes nothing")
+	d._process(3.0)
+	check(d.phase == P.PHOTOGRAPHY, "then photography")
+	d.free()
+	d = MatchDirector.new()
+	d.now = 50.0
+	d.start_round(MatchConfig.named(), 58.0, true)
+	check(d.phase == P.THEME and is_equal_approx(d.left(), 8.0), "online there are eight seconds")
+	d.go()
+	check(d.phase == P.THEME, "and nobody can start earlier than the others")
+	d._process(8.5)
+	check(d.phase == P.COUNTDOWN and is_equal_approx(d.left(), 2.5) and is_equal_approx(d.since_start(), 0.5), "the countdown starts at the server's moment, however slow the device")
+	d._process(2.5 + 90.0 + 120.0)
+	check(d.phase == P.PHOTOGRAPHY, "one phase at a time")
+	d._process(0.0)
+	d._process(0.0)
+	check(d.phase == P.SUBMITTED, "and the match still ends on time")
+	d.free()
+
+
+func test_recent_themes_are_kept() -> void:
+	Settings.use_scratch()
+	check(Settings.recent_themes.is_empty(), "nothing played yet")
+	for id: String in ["golden_hour", "the_other_side", "golden_hour"]:
+		Settings.played_theme(id)
+	Settings.recent_themes = []
+	Settings._load()
+	check(Settings.recent_themes == ["golden_hour", "the_other_side"], "kept on this device, newest first: %s" % [Settings.recent_themes])
+	var f := ConfigFile.new()
+	f.load(Settings.path)
+	f.set_value("results", "themes", [3, "golden_hour", {}, "gone"])
+	f.save(Settings.path)
+	Settings._load()
+	check(Settings.recent_themes == ["golden_hour"], "a damaged file does no harm: %s" % [Settings.recent_themes])
+	Settings.use_scratch()
+
+
 func test_camera_uses_run_out() -> void:
 	var r := PhotoRound.new()
 	var n := 0
@@ -342,7 +400,13 @@ func _real_subjects(data: ParkData, animals: Wildlife) -> Array[PhotoSubject]:
 
 
 ## Two objectives for all, three for each player alone: different, but equally hard and equally far.
+## Every pair the server can draw, in every theme.
 func test_eight_different_sets_are_equally_hard() -> void:
+	for theme in MatchTheme.playable():
+		_equal_sets_of(theme)
+
+
+func _equal_sets_of(theme: MatchTheme) -> void:
 	var data: ParkData = load("res://assets/parks/evergreen/park.res")
 	var animals := Wildlife.new()
 	var subjects := _real_subjects(data, animals)
@@ -350,15 +414,16 @@ func test_eight_different_sets_are_equally_hard() -> void:
 	for s in subjects:
 		places.get_or_add(s.kind, []).append(s)
 	var config := MatchConfig.named()
-	var may := func(family: String) -> Array: return ObjectiveGenerator.catalog().filter(func(c: Dictionary) -> bool: return c.family == family and not c.get("alone", false))
+	var may := func(family: String) -> Array: return theme.pool().filter(func(c: Dictionary) -> bool: return c.family == family and not c.get("alone", false))
 	var gaps: Array[float] = []
 	var slowest := 0
+	var rules := 0
 	var a_few: Array = may.call("animal")
 	var marks: Array = may.call("landmark")
 	for i in a_few.size() * marks.size(): # every pair the server can draw
 		var shared: Array[String] = [a_few[i % a_few.size()].id, marks[i / a_few.size()].id]
 		var before := Time.get_ticks_msec()
-		var sets := ObjectiveGenerator.sets(i, data.spawn, subjects, config, shared)
+		var sets := ObjectiveGenerator.sets(i, data.spawn, subjects, config, shared, theme)
 		slowest = maxi(slowest, Time.get_ticks_msec() - before)
 		check(sets.size() == 8, "a set for each of eight places")
 		var routes: Array[float] = []
@@ -372,7 +437,9 @@ func test_eight_different_sets_are_equally_hard() -> void:
 			check(list[0].contested and not list[1].contested, "only what exists several times is contested")
 			var kinds := {}
 			var level := 0
+			rules += list.filter(func(o: Objective) -> bool: return o.rule != Objective.Rule.SHOW).size()
 			for o in list:
+				check(o.id in theme.objectives, "%s belongs to %s" % [o.id, theme.title])
 				kinds[o.kind] = true
 				level += o.difficulty
 				if not o.shared:
@@ -383,14 +450,95 @@ func test_eight_different_sets_are_equally_hard() -> void:
 			routes.append(ObjectiveGenerator.shortest_route(list, data.spawn, places))
 		check(levels.size() == 1, "the same difficulty for all, match %d: %s" % [i, levels.keys()])
 		check(different.size() == 8, "eight different sets, match %d" % i)
-		check(users.values().max() <= 3, "at most three players on one individual objective, match %d: %s" % [i, users])
+		check(users.values().max() <= 4, "at most four players on one individual objective, match %d: %s" % [i, users])
 		check(routes.max() <= config.route_limit() + 0.01, "match %d has a route of %.0f m" % [i, routes.max()])
 		gaps.append(routes.max() - routes.min())
 	gaps.sort()
-	print("  difference in walking distance: median %.0f m, 95%% %.0f m, worst %.0f m; slowest draw %d ms" % [gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.95)], gaps[-1], slowest])
+	print("  %s: walking differs by %.0f m (median), %.0f m (95%%), %.0f m (worst); %.1f of 5 ask for more than showing something; slowest draw %d ms" % [theme.title, gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.95)], gaps[-1], rules / (gaps.size() * 8.0), slowest])
 	check(gaps[int(gaps.size() * 0.95)] <= 25.0, "95%% of matches differ by at most 25 m, not %.0f" % gaps[int(gaps.size() * 0.95)])
-	var titles := func() -> Array: return ObjectiveGenerator.sets(7, data.spawn, subjects, config, ["duck", "fountain"]).map(func(l: Array[Objective]) -> Array: return l.map(func(o: Objective) -> String: return o.title))
+	var titles := func() -> Array: return ObjectiveGenerator.sets(7, data.spawn, subjects, config, [a_few[0].id, marks[0].id], theme).map(func(l: Array[Objective]) -> Array: return l.map(func(o: Objective) -> String: return o.title))
 	check(titles.call() == titles.call(), "every device works out the same eight sets")
+	for s in subjects:
+		if not s.moves:
+			s.free()
+	animals.free()
+
+
+func test_every_theme_is_complete() -> void:
+	var data: ParkData = load("res://assets/parks/evergreen/park.res")
+	var there := {"duck": true, "deer": true, "butterfly": true}
+	for s in data.subjects:
+		there[s.kind] = true
+	var catalog := {}
+	for c: Dictionary in ObjectiveGenerator.catalog():
+		check(not catalog.has(c.id), "%s exists once" % c.id)
+		check(Objective.RULES.has(c.get("rule", "show")), "%s has a rule the game knows" % c.id)
+		catalog[c.id] = c
+	check(MatchTheme.all().size() == 6, "six themes for Evergreen Park")
+	for t in MatchTheme.all():
+		check(MapInfo.named(t.map).id == t.map, "%s belongs to a map" % t.title)
+		check(t.title != "" and t.line != "" and t.direction.size() >= 3 and not t.concepts.is_empty() and not t.surroundings.is_empty(), "%s says what it is about" % t.title)
+		if not t.casual:
+			check(t.needs != "" and not t.ranked, "%s says why it cannot be played" % t.title)
+			continue
+		check(MapInfo.named(t.map).open, "the map of %s exists" % t.title)
+		check(ResourceLoader.exists(t.picture) and t.alt != "", "%s has a picture and says what it shows" % t.title)
+		var ids := {}
+		for id: String in t.objectives:
+			ids[id] = true
+			check(catalog.has(id) and catalog[id].kind in t.subjects and there.has(catalog[id].kind), "%s fits %s and the park" % [id, t.title])
+		check(ids.size() == t.objectives.size(), "%s names no objective twice" % t.title)
+		check(t.pool().size() == ids.size(), "and all of them can be drawn")
+	check(MatchTheme.playable().size() == 5 and MatchTheme.playable(true).all(func(t: MatchTheme) -> bool: return t.ranked), "five can be played, and ranked play has its own list")
+	check(MatchTheme.named("nonsense") == null and MatchTheme.named("golden_hour").title == "Golden Hour", "found by name")
+
+
+func test_themes_rotate() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var recent: Array[String] = []
+	var times := {}
+	var again := 0
+	for i in 3000:
+		var t := MatchTheme.pick(recent, rng)
+		times[t.id] = times.get(t.id, 0) + 1
+		again += 1 if t.id == (recent[0] if not recent.is_empty() else "") else 0
+		recent = MatchTheme.remember(recent, t.id)
+		check(recent.size() <= 3 and recent[0] == t.id, "the last three are remembered, newest first")
+	check(times.size() == 5 and times.values().min() > 500, "every theme gets its turn: %s" % times)
+	check(again > 10 and again < 180, "the same again is rare, but never forbidden: %d of 3000" % again)
+	var three := MatchTheme.suggest(["golden_hour", "the_other_side"], 3)
+	check(three.size() == 3 and three.all(func(t: MatchTheme) -> bool: return t.id not in ["golden_hour", "the_other_side"]), "what was not played lately is suggested first")
+	var days := range(20700, 20710).map(func(d: int) -> String: return MatchTheme.of_day(Time.get_date_string_from_unix_time(d * 86400)).id)
+	check(days.slice(0, 5) == days.slice(5) and days.slice(0, 5).all(func(id: String) -> bool: return days.count(id) == 2), "the daily challenge goes through all of them in turn: %s" % [days])
+
+
+## The five objectives of a player alone come from the theme too.
+func test_a_theme_alone() -> void:
+	var data: ParkData = load("res://assets/parks/evergreen/park.res")
+	var animals := Wildlife.new()
+	var subjects := _real_subjects(data, animals)
+	var places := {}
+	for s in subjects:
+		places.get_or_add(s.kind, []).append(s)
+	for theme in MatchTheme.playable():
+		var used := {}
+		var routes := 0.0
+		var level := 0.0
+		for i in 60:
+			var picks := ObjectiveGenerator.generate(i, data.spawn, subjects, MatchConfig.named(), theme)
+			var kinds := {}
+			for o in picks:
+				kinds[o.kind] = true
+				used[o.id] = true
+				level += o.difficulty / 60.0
+				check(o.id in theme.objectives, "%s belongs to %s" % [o.id, theme.title])
+			check(picks.size() == 5 and kinds.size() == 5, "five different subjects")
+			var route := ObjectiveGenerator.shortest_route(picks, data.spawn, places)
+			routes += route / 60.0
+			check(route <= MatchConfig.named().route_limit() + 0.01, "%s, seed %d needs a %.0f m route" % [theme.title, i, route])
+		print("  %s alone: %.0f m, difficulty %.1f, %d of %d objectives used" % [theme.title, routes, level, used.size(), theme.objectives.size()])
+		check(used.size() >= theme.objectives.size() - 1, "nearly everything in %s comes up" % theme.title)
 	for s in subjects:
 		if not s.moves:
 			s.free()
@@ -440,14 +588,132 @@ func test_the_server_knows_the_animals() -> void:
 
 func test_two_of_a_kind_in_one_photo() -> void:
 	var o := _open("duck", Objective.Rule.PAIR)
-	var dry := func(_x: float, _z: float) -> bool: return false
 	var one := _sighting("duck")
 	var two := _sighting("duck")
-	check(o.judge(one, _pose(), dry, [one]) != "", "one duck is not enough")
-	check(o.judge(one, _pose(), dry, [one, two]) == "", "two are")
-	check(o.judge(one, _pose(), dry, [one, _sighting("deer")]) != "", "a duck and a deer are not two ducks")
-	check(o.judge(one, _pose(), dry, [one, _sighting("duck", "Something is in the way")]) != "", "the second one must be visible too")
-	check(o.judge(one, _pose(), dry, [one, _sighting("duck", "", 0.3, 90.0)]) != "", "and not at the horizon")
+	check(o.judge(one, _pose(), no_water, [one]) != "", "one duck is not enough")
+	check(o.judge(one, _pose(), no_water, [one, two]) == "", "two are")
+	check(o.judge(one, _pose(), no_water, [one, _sighting("deer")]) != "", "a duck and a deer are not two ducks")
+	check(o.judge(one, _pose(), no_water, [one, _sighting("duck", "Something is in the way")]) != "", "the second one must be visible too")
+	check(o.judge(one, _pose(), no_water, [one, _sighting("duck", "", 0.3, 90.0)]) != "", "and not at the horizon")
+
+
+## What a camera at `eye` that points at a subject would be told.
+func _told(rule: Objective.Rule, eye: Vector3, at: Vector3, half: Vector3, place := no_water, near_too: Array = [], flash := false) -> String:
+	var s := _subject("gazebo", at, "A", half)
+	add_child(s)
+	var pose := _pose(eye)
+	pose.xform = pose.xform.looking_at(at)
+	pose.flash = flash
+	var m := Framing.measure(pose, s.transform, half)
+	m.merge({"subject": s, "kind": "gazebo", "id": "gazebo", "issue": ""})
+	var seen := [m]
+	for v: Variant in near_too: # a distance, or what is different about it
+		var other := {"kind": "flower_pink", "id": "flowers_1", "issue": "", "depth": 4.0, "coverage": 0.1, "clear": 1.0}
+		other.merge(v if v is Dictionary else {"depth": v}, true)
+		seen.append(other)
+	var said := _open("gazebo", rule).judge(m, pose, place, seen)
+	remove_child(s)
+	s.free()
+	return said
+
+
+func test_against_the_light() -> void:
+	var R := Objective.Rule.BACKLIGHT
+	var eye := Vector3(0, 1.6, 0)
+	check(_told(R, eye, Vector3(0, 2, -10), Vector3.ONE) == "", "the sun is behind the subject")
+	check(_told(R, eye, Vector3(6.5, 2, -10), Vector3.ONE) == "", "or a little beside it")
+	check(_told(R, eye, Vector3(8, 2, -7), Vector3.ONE) == "Stand so that the sun is behind it", "but not far beside it")
+	check(_told(R, eye, Vector3(0, 2, 10), Vector3.ONE) == "Stand so that the sun is behind it", "nor behind the camera")
+	check(_told(R, eye, Vector3(0, 2, -10), Vector3.ONE, no_water, [], true) != "", "a flash takes the effect away")
+
+
+func test_a_silhouette_needs_the_sky() -> void:
+	var R := Objective.Rule.SILHOUETTE
+	var eye := Vector3(0, 1.6, 0)
+	var half := Vector3(4.6, 3.3, 4.6)
+	check(_told(R, eye, Vector3(0, 4, -14), half) == "", "dark in front of the bright sky")
+	check(_told(R, eye, Vector3(0, 4, 14), half) != "", "not with the sun behind the camera")
+	check(_told(R, eye, Vector3(0, 4, -14), half, no_water, [], true) != "", "not with a flash")
+	check(_told(R, Vector3(0, 22, 0), Vector3(0, 4, -14), half) != "", "not from above, where the ground is behind it")
+	var wood := _plain(0.0)
+	wood.trunks = PackedVector3Array([Vector3(1, 0, -20)])
+	check(_told(R, eye, Vector3(0, 4, -14), half, wood) != "", "not in front of a tree")
+	wood.trunks = PackedVector3Array([Vector3(14, 0, -20), Vector3(0, 0, -8)])
+	check(_told(R, eye, Vector3(0, 4, -14), half, wood) == "", "a tree beside or in front of it does not hide the sky")
+
+
+func test_low_angle_and_from_above() -> void:
+	var low := Objective.Rule.LOW_ANGLE
+	var above := Objective.Rule.FROM_ABOVE
+	var tower := Vector3(0, 4, -14)
+	var flower := Vector3(0, 0.3, -2.5)
+	check(_told(low, Vector3(0, 0.9, 0), tower, Vector3(3, 4, 3)) == "", "looking up at something tall")
+	check(_told(low, Vector3(0, 0.9, 0), Vector3(0, 1.2, -10), Vector3.ONE) != "", "level is not low")
+	check(_told(low, Vector3(0, 1.6, 0), flower, Vector3.ONE * 0.3) != "", "a flower from standing is not low")
+	check(_told(above, Vector3(0, 1.6, 0), flower, Vector3.ONE * 0.3) == "", "it is from above")
+	check(_told(above, Vector3(0, 0.9, 0), Vector3(0, 0.3, -4), Vector3.ONE * 0.3) != "", "not when crouching and further away")
+	check(_told(above, Vector3(0, 0.9, 0), tower, Vector3(3, 4, 3)) != "", "nor when looking up")
+
+
+## The tip of a theme sends players into the flowers. Nobody can fit a whole bed into the picture there.
+func test_standing_in_the_flowers() -> void:
+	var finder := SubjectFinder.new(get_viewport().find_world_3d())
+	var bed := _subject("flower_pink", Vector3(0, 0.32, 0), "A", Vector3(1.88, 0.32, 1.88))
+	var hall := _subject("gazebo", Vector3(40, 2, 0), "A", Vector3(3, 2, 3))
+	add_child(bed)
+	add_child(hall)
+	var all: Array[PhotoSubject] = [bed, hall]
+	var from := func(at: Vector3, down: float) -> Framing.Pose: # looks along -x
+		var pose := _pose(at, 1.0, 1.6)
+		pose.xform.basis = Basis.from_euler(Vector3(-deg_to_rad(down), PI / 2.0, 0))
+		return pose
+	for r: float in [0.0, 0.5, 1.0, 1.5, 2.0]:
+		for down: float in [50.0, 65.0, 80.0]:
+			if r == 2.0 and down == 80.0: # that shows the ground beside the bed
+				continue
+			var pose: Framing.Pose = from.call(Vector3(r, 1.62, 0), down)
+			pose.focus = finder.look(pose, all)[0].depth # as the autofocus does
+			var seen := finder.look(pose, all)
+			var where := "%.1f m from the middle, looking %d degrees down" % [r, down]
+			check(seen.size() == 1 and seen[0].kind == "flower_pink", "flowers are found " + where)
+			if seen.size() == 1:
+				for rule: Objective.Rule in [Objective.Rule.SHOW, Objective.Rule.CLOSE_UP, Objective.Rule.FROM_ABOVE]:
+					check(_open("flower_pink", rule).judge(seen[0], pose, no_water, seen) == "", "and count as rule %d, %s" % [rule, where])
+				check(absf(seen[0].depth - 1.3 / sin(deg_to_rad(down))) < 0.45 and seen[0].sharp > 0.9, "the flowers in front of the lens are what has to be sharp " + where)
+	check(finder.look(from.call(Vector3(0, 1.62, 0), 0.0), all).is_empty(), "looking over the bed at the horizon does not show it")
+	check(finder.look(from.call(Vector3(-2.6, 1.62, 0), 70.0), all).is_empty(), "nor does the ground beside it")
+	check(finder.look(from.call(Vector3(40, 1.62, 0), 45.0), all).is_empty(), "the floor of a building is not the building")
+	var far := _pose(Vector3(0, 1.62, 5), 1.0, 5.0)
+	far.xform = far.xform.looking_at(bed.position)
+	var whole := Framing.measure(far, bed.transform, bed.half)
+	check(finder.look(far, all)[0].rect == whole.rect, "from a distance the whole bed is measured, as before")
+	for s: PhotoSubject in all:
+		remove_child(s)
+		s.free()
+
+
+func test_something_close_in_front() -> void:
+	var R := Objective.Rule.FOREGROUND
+	var eye := Vector3(0, 1.6, 0)
+	var at := Vector3(0, 2, -11)
+	var with := func(trunks: Array, rocks := []) -> ParkData:
+		var d := _plain(0.0)
+		d.trunks = PackedVector3Array(trunks)
+		d.boulders = PackedFloat32Array(rocks)
+		return d
+	check(_told(R, eye, at, Vector3.ONE) != "", "an empty meadow has no foreground")
+	check(_told(R, eye, at, Vector3.ONE, with.call([Vector3(1.2, 0, -4)])) == "", "a tree in front frames it")
+	check(_told(R, eye, at, Vector3.ONE, with.call([Vector3(6, 0, -4)])) != "", "one beside the picture does not")
+	check(_told(R, eye, at, Vector3.ONE, with.call([Vector3(1.2, 0, -20)])) != "", "nor one behind the subject")
+	check(_told(R, eye, at, Vector3.ONE, with.call([Vector3(1.2, 0, -9)])) != "", "nor one right beside it")
+	check(_told(R, eye, at, Vector3.ONE, with.call([Vector3(1.2, 0, 4)])) != "", "nor one behind the camera")
+	check(_told(R, eye, at, Vector3.ONE, with.call([], [0.5, 0.4, -5.0, 0.8])) == "", "a rock works too")
+	check(_told(R, eye, at, Vector3.ONE, no_water, [4.0]) == "", "and so do flowers")
+	check(_told(R, eye, at, Vector3.ONE, no_water, [10.0]) != "", "but not flowers at its feet")
+	check(_told(R, eye, at, Vector3.ONE, no_water, [{"kind": "gazebo"}]) != "", "a second one of the same kind is no frame")
+	check(_told(R, eye, at, Vector3.ONE, no_water, [{"kind": "butterfly", "coverage": 0.01}]) != "", "nor is something tiny")
+	check(_told(R, eye, at, Vector3.ONE, no_water, [{"clear": 0.17}]) != "", "nor flowers behind a hill")
+	check(_told(R, eye, at, Vector3.ONE, with.call([], [0.5, 0.0, -3.0, 0.65])) != "", "nor a rock below the edge of the picture")
 
 
 func test_wildlife_is_deterministic_and_in_place() -> void:
@@ -764,9 +1030,9 @@ func test_difficulty() -> void:
 	o.min_size = 0.3
 	var duck := _subject("duck", Vector3.ZERO, "lake", Vector3.ONE * 0.3)
 	var seen := {"kind": "duck", "issue": "", "subject": duck, "depth": 3.0, "span": 0.2}
-	check(o.judge(seen, null, Callable()) != "", "a small subject is not enough when size is required")
+	check(o.judge(seen, null, no_water) != "", "a small subject is not enough when size is required")
 	seen.span = 0.4
-	check(o.judge(seen, null, Callable()) == "", "a bigger one is")
+	check(o.judge(seen, null, no_water) == "", "a bigger one is")
 	duck.free()
 	for s in subjects:
 		s.free()

@@ -31,6 +31,7 @@ var _cards: Array[PhotoCard] = []
 var _stars: Array[StarRow] = []
 var _numbers: Array[Label] = []
 var _best: Array[PanelContainer] = []
+var _heading: Label
 var _summary: Label
 var _total: Label
 var _rank: Label
@@ -92,7 +93,8 @@ func _header() -> Control:
 	var left := UiKit.column(0)
 	left.size_flags_horizontal = SIZE_EXPAND_FILL
 	left.alignment = BoxContainer.ALIGNMENT_CENTER
-	left.add_child(UiKit.label("Results", 26, 720))
+	_heading = UiKit.label("Results", 26, 720)
+	left.add_child(_heading)
 	_summary = UiKit.label("", 14, 500, UiKit.MUTED)
 	left.add_child(_summary)
 	head.add_child(left)
@@ -238,6 +240,7 @@ func open(r: PhotoRound, result: RoundScore, time_left: float, metres: float, st
 	_objectives = r.objectives
 	_standing = standing
 	var sent := "sent in with %.1f s left" % time_left if time_left > 0.0 else "sent in at zero"
+	_heading.text = "Results, %s" % r.theme.title if r.theme else "Results"
 	_summary.text = "%d of %d objectives   ·   %d of %d camera uses   ·   %d m on foot   ·   %s" % [r.completed(), r.objectives.size(), RoundRules.CAMERA_USES - r.uses_left, RoundRules.CAMERA_USES, roundi(metres), sent]
 	for i in _photos.size():
 		_cards[i].show_photo(_photos[i], _edit(i))

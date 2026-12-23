@@ -455,7 +455,7 @@ func shot_samples() -> void:
 			photo.pose.focus = photo.pose.xform.origin.distance_to(s.global_position) * float(v[5])
 		photo.sightings = main._finder.look(photo.pose, main._all)
 		await main._develop(photo, photo.pose)
-		main.round_state.file(photo, main.park.data.is_water)
+		main.round_state.file(photo, main.park.data)
 		_keep_sample(rows, v[0], photo, main.round_state.objectives[photo.objective] if photo.objective >= 0 else null)
 	FileAccess.open(out.path_join("photos.json"), FileAccess.WRITE).store_string(JSON.stringify(rows, "\t"))
 
@@ -488,8 +488,19 @@ func shot_online() -> void:
 	while on.net.room.players.size() < 5:
 		await get_tree().process_frame
 	await _wait(2.5)
+	lobby._theme_button.pressed.emit()
+	await _wait(0.4)
+	await _save("online-choose-theme")
+	main.themes.choose("golden_hour")
+	while on.net.room.wish == "":
+		await get_tree().process_frame
+	await _wait(0.3)
 	await _save("online-lobby")
 	lobby._ready_button.pressed.emit()
+	while main.director.phase != MatchDirector.Phase.THEME:
+		await get_tree().process_frame
+	await _wait(1.6)
+	await _save("online-theme")
 	while main.director.phase != MatchDirector.Phase.PHOTOGRAPHY:
 		await get_tree().process_frame
 	await _wait(0.9)
@@ -514,11 +525,11 @@ func shot_online() -> void:
 	for i in 3:
 		await _save("online-flashed-%d" % (i + 1))
 		await _wait(1.2)
-	var up: Dictionary = main.power_ups._items[1]
+	var spot := PowerUps.SPOTS[1] # the others may have taken what lay there
 	main.power_ups.carried.assign(["golden_lens"])
 	main.power_ups.running["subject_compass"] = main.director.now + 15.0
 	main.power_ups.changed.emit()
-	await _stand(-27.0, 27.0, up.node.position)
+	await _stand(-27.0, 27.0, Vector3(spot.x, main.park.data.height_at(spot.x, spot.y), spot.y))
 	await _save("online-power-ups")
 	for o in main.round_state.objectives:
 		for s in main._all:
@@ -531,7 +542,7 @@ func shot_online() -> void:
 					var at := s.global_position + away.rotated(Vector3.UP, TAU * i / 12.0)
 					if main.park.data.height_at(at.x, at.z) > 0.15:
 						await _stand(at.x, at.z, s.global_position, 2.0)
-						if main._finder.look(main.camera.pose(), main._all).any(func(x: Dictionary) -> bool: return o.judge(x, main.camera.pose(), main.park.data.is_water) == ""):
+						if main._finder.look(main.camera.pose(), main._all).any(func(x: Dictionary) -> bool: return o.judge(x, main.camera.pose(), main.park.data) == ""):
 							await main.shoot()
 							break
 	main.camera.set_raised(false)
@@ -629,6 +640,36 @@ func shot_contest() -> void:
 	main.online.playing = false
 
 
+# --- themes ---------------------------------------------------------------------------------
+
+## The picture of every theme, taken in the park with the game's own camera, unedited.
+##   tools/shots.sh assets/themes 960x540 theme_pictures
+func shot_theme_pictures() -> void:
+	_begin(7)
+	main.wildlife.hold(23.0)
+	var sun := Vector3(main.park.data.sun_dir.x, 0, main.park.data.sun_dir.z).normalized()
+	var deer: PhotoSubject = main._all.filter(func(s: PhotoSubject) -> bool: return s.kind == "deer")[1]
+	var duck: PhotoSubject = main._all.filter(func(s: PhotoSubject) -> bool: return s.kind == "duck")[1]
+	var pink := _subject("flower_pink").global_position
+	var gazebo := _subject("gazebo").global_position
+	var tower := _subject("lookout").global_position
+	for v: Array in [ # name, where to stand, height of the eye, what to look at, zoom
+			["quiet_moments", Vector3(-6, 0, 22), 0.95, duck.global_position, 2.4],
+			["golden_hour", gazebo - sun * 15.3, 0.92, gazebo + Vector3(0, 1.5, 0), 1.0],
+			["between_the_trees", deer.global_position + Vector3(9.0, 0, 0).rotated(Vector3.UP, TAU * 2.0 / 3.0), 1.3, deer.global_position + Vector3(0, 0.2, 0), 1.6],
+			["little_discoveries", pink + Vector3(1.9, 0, 0).rotated(Vector3.UP, PI + 1.0), 0.75, pink, 2.0],
+			["the_other_side", tower - sun * 14.0, 0.92, tower + Vector3(0, 1.5, 0), 1.0]]:
+		var pose := Framing.Pose.new()
+		var eye: Vector3 = v[1]
+		eye.y = maxf(main.park.data.height_at(eye.x, eye.z), 0.0 if v[0] == "quiet_moments" else -0.3) + v[2]
+		pose.xform = Transform3D(Basis.IDENTITY, eye).looking_at(v[3])
+		pose.zoom = v[4]
+		pose.focus = eye.distance_to(v[3])
+		var image := await main.capture.expose(pose)
+		image.save_webp(out.path_join(v[0] + ".webp"), true, 0.88)
+	main.wildlife.release()
+
+
 # --- startup, menu and loading ---------------------------------------------------------------
 
 func shot_menu_startup() -> void:
@@ -640,6 +681,7 @@ func shot_menu_failed() -> void:
 	var map := MapInfo.named("")
 	map.files = "res://assets/parks/missing/"
 	main.title.choose("solo")
+	main.themes.choose("golden_hour")
 	await get_tree().create_timer(0.6).timeout
 
 
@@ -658,6 +700,28 @@ func shot_menu_competitions() -> void:
 	await get_tree().create_timer(0.3).timeout
 
 
+func shot_menu_themes() -> void:
+	main.title.skip()
+	main.title.choose("solo")
+	await get_tree().create_timer(0.3).timeout
+
+
+## The theme before a round alone, for every theme: the real round, started like a player would.
+func shot_menu_intro() -> void:
+	seed(4)
+	for t in MatchTheme.playable():
+		main.title.choose("solo")
+		main.themes.choose(t.id)
+		while not main.intro.visible or main.loading.visible:
+			await get_tree().process_frame
+		await get_tree().create_timer(0.5).timeout
+		await _save("theme-" + t.id)
+		main.go_title()
+	main.play_theme("golden_hour")
+	main.director.go()
+	await _wait(3.6)
+
+
 func shot_menu_goodbye() -> void:
 	main.title.choose("quit", true)
 	await get_tree().create_timer(0.3).timeout
@@ -674,6 +738,7 @@ func shot_menu_loading() -> void:
 	main.gallery.visible = false
 	Settings.reduced_effects = true # without the fade even the first moment can be photographed
 	main.title.choose("solo")
+	main.themes.choose("golden_hour")
 	var wanted := [0.0, 0.35, 0.6, 0.9]
 	while main.loading.busy:
 		await get_tree().process_frame

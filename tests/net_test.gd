@@ -303,7 +303,7 @@ func _duel() -> void:
 	report.duel.free = main.contest.is_free(target.id, main.director.since_start())
 	photo = _now(target, o)
 	if photo and not report.duel.won:
-		var a := main.round_state.aim(photo, main.park.data.is_water, func(id: String) -> bool: return main.contest.is_free(id, main.director.since_start()))
+		var a := main.round_state.aim(photo, main.park.data, func(id: String) -> bool: return main.contest.is_free(id, main.director.since_start()))
 		report.duel.again = a.claim == target.id # another free one in the frame would be fine
 		if a.busy == target.id and not main.may_take(photo):
 			report.duel.toast = main.hud._toast_label.text

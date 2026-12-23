@@ -1,0 +1,91 @@
+{
+	"about": "Every theme a match can have. The game and the match server both read this file. casual and ranked: where it may be played; neither means that the map cannot offer it yet, and needs says why. again: how likely a theme is, compared with the others, right after it was played, one match later and two matches later.",
+	"again": [0.1, 0.25, 0.5],
+	"themes": {
+		"quiet_moments": {
+			"title": "The Quiet Moments",
+			"line": "Find the beauty hidden in moments that most people overlook.",
+			"map": "evergreen",
+			"direction": ["Stillness", "Calm water", "Quiet company", "Negative space"],
+			"concepts": ["Leave a lot of empty space around a small subject.", "Wait until two animals are close together.", "Still water doubles whatever stands behind it."],
+			"subjects": ["duck", "deer", "butterfly", "bridge", "gazebo", "dock", "stones", "fountain", "lookout", "bench", "lily", "flower_white", "flower_violet"],
+			"surroundings": ["the lake", "the shore", "the benches", "the forest clearing"],
+			"picture": "res://assets/themes/quiet_moments.webp",
+			"alt": "A duck on the calm lake, autumn trees on the far shore.",
+			"casual": true,
+			"ranked": false,
+			"objectives": ["duck", "duck_pair", "duck_reflection", "deer", "deer_pair", "butterfly", "butterfly_pair", "butterfly_close", "dock", "gazebo", "bridge_reflection", "gazebo_reflection", "dock_reflection", "stones", "fountain", "lookout", "bench", "lily", "lily_close", "flower_white", "flower_violet", "flower_violet_close"]
+		},
+		"golden_hour": {
+			"title": "Golden Hour",
+			"line": "Let natural light transform an ordinary scene into something extraordinary.",
+			"map": "evergreen",
+			"direction": ["Warm sunlight", "Backlighting", "Silhouettes", "Warm reflections"],
+			"concepts": ["Walk around your subject until the sun is behind it.", "A dark shape needs a bright sky behind it, so get low.", "Keep the flash off. It takes the evening away."],
+			"subjects": ["duck", "deer", "butterfly", "bridge", "dock", "fountain", "gazebo", "lookout", "stones", "flower_pink", "flower_violet", "flower_white", "flower_gold", "lily", "bench"],
+			"surroundings": ["the low sun", "the evening sky", "the lake"],
+			"picture": "res://assets/themes/golden_hour.webp",
+			"alt": "The gazebo as a dark shape in front of an orange evening sky.",
+			"casual": true,
+			"ranked": true,
+			"objectives": ["duck", "duck_light", "duck_reflection", "deer", "deer_light", "butterfly", "butterfly_light", "bridge_light", "dock_light", "fountain_light", "gazebo_silhouette", "lookout_silhouette", "stones_silhouette", "bridge_reflection", "gazebo_reflection", "flower_pink_light", "flower_violet_light", "flower_white_light", "flower_gold_light", "lily_light", "bench_light"]
+		},
+		"between_the_trees": {
+			"title": "Between the Trees",
+			"line": "Discover how nature creates its own frames.",
+			"map": "evergreen",
+			"direction": ["Natural framing", "Layers", "Foreground", "Depth"],
+			"concepts": ["Step behind a tree and let its trunk frame the picture.", "Something near and something far give a picture depth.", "Flowers and rocks make a foreground too."],
+			"subjects": ["deer", "duck", "butterfly", "bridge", "gazebo", "dock", "fountain", "lookout", "playground", "stones", "flower_pink", "flower_violet", "flower_white", "flower_gold", "bench"],
+			"surroundings": ["the old forest", "tree trunks", "rocks", "flower beds"],
+			"picture": "res://assets/themes/between_the_trees.webp",
+			"alt": "A deer in the forest, framed by a tree trunk close in front.",
+			"casual": true,
+			"ranked": true,
+			"objectives": ["deer", "deer_front", "deer_pair", "duck", "duck_pair", "duck_close", "butterfly", "butterfly_pair", "bridge_front", "gazebo_front", "dock_front", "fountain_front", "lookout_front", "playground_front", "stones_front", "flower_pink_front", "flower_violet_front", "flower_white_front", "flower_gold_front", "bench_front"]
+		},
+		"little_discoveries": {
+			"title": "Little Discoveries",
+			"line": "Look closer. The smallest details can tell the biggest stories.",
+			"map": "evergreen",
+			"direction": ["Close-ups", "Small wildlife", "Flowers", "Texture"],
+			"concepts": ["Get close first, then zoom.", "Focus on the subject, so that everything behind it turns soft.", "Wood, stone and petals all have a texture worth filling the frame."],
+			"subjects": ["butterfly", "duck", "deer", "stones", "fountain", "dock", "bridge", "gazebo", "playground", "lily", "flower_pink", "flower_violet", "flower_white", "flower_gold", "bench"],
+			"surroundings": ["the flower gardens", "the shore", "old stone and wood"],
+			"picture": "res://assets/themes/little_discoveries.webp",
+			"alt": "One pink flower in focus, everything around it soft.",
+			"casual": true,
+			"ranked": true,
+			"objectives": ["butterfly", "butterfly_close", "duck", "duck_close", "deer", "deer_close", "stones_close", "fountain_close", "dock_close", "bridge_close", "gazebo_close", "playground_close", "lily_close", "flower_pink_close", "flower_violet_close", "flower_white_close", "flower_gold_close", "bench_close"]
+		},
+		"the_other_side": {
+			"title": "The Other Side",
+			"line": "Look at familiar places from unfamiliar perspectives.",
+			"map": "evergreen",
+			"direction": ["Low angles", "Views from above", "Reflections", "Scale"],
+			"concepts": ["Crouch, and small things look important.", "Stand right over flowers and look straight down.", "A reflection shows a place upside down."],
+			"subjects": ["duck", "deer", "butterfly", "gazebo", "fountain", "lookout", "playground", "stones", "bridge", "dock", "flower_pink", "flower_violet", "flower_white", "flower_gold", "bench"],
+			"surroundings": ["the lake", "the lookout hill", "open meadows"],
+			"picture": "res://assets/themes/the_other_side.webp",
+			"alt": "The lookout tower seen from far below, the sun behind its legs.",
+			"casual": true,
+			"ranked": true,
+			"objectives": ["duck", "duck_reflection", "deer", "deer_front", "butterfly", "butterfly_above", "gazebo_low", "fountain_low", "lookout_low", "playground_low", "stones_low", "bridge_low", "bridge_reflection", "dock_reflection", "gazebo_reflection", "flower_pink_above", "flower_violet_above", "flower_white_above", "flower_gold_above", "bench_above"]
+		},
+		"life_in_motion": {
+			"title": "Life in Motion",
+			"line": "Capture the energy of a world that never stops moving.",
+			"map": "evergreen",
+			"direction": ["Birds in flight", "Running animals", "Moving water", "Leaves in the wind"],
+			"concepts": ["Follow a moving animal with the camera before you press the shutter."],
+			"subjects": [],
+			"surroundings": ["the lake", "the wind in the trees"],
+			"picture": "",
+			"alt": "",
+			"casual": false,
+			"ranked": false,
+			"needs": "Birds, or animals that run. The park has neither yet, so nothing plays this theme.",
+			"objectives": []
+		}
+	}
+}

@@ -1,6 +1,7 @@
 {
 	"about": "The one place for match timing and difficulty. The game and the match server both read this file. Ranked tiers are proposals, not balanced, and closed until ranked play is approved.",
 	"default": "casual",
+	"theme_seconds": 8,
 	"countdown_seconds": 3,
 	"competition": {"shared": ["animal", "landmark"], "exhaustible": ["animal", "detail"], "exhaust_seconds": 12, "recover_seconds": 1.5, "settle_seconds": 0.12},
 	"flash": {"seconds": 2, "safe_seconds": 6, "cooldown_seconds": 8, "reach": 30},
@@ -14,7 +15,7 @@
 		"elite": {"title": "Elite", "photo_seconds": 40, "edit_seconds": 70, "difficulty": "standard", "ranked": true}
 	},
 	"difficulties": {
-		"standard": {"route_min": 80, "route_max": 200, "living_subjects": 2, "complexity": 10, "min_size": 0.0, "wildlife_speed": 1.0, "wildlife_predictability": 1.0, "mood": "golden_hour"},
-		"demanding": {"route_min": 120, "route_max": 240, "living_subjects": 3, "complexity": 12, "min_size": 0.3, "wildlife_speed": 1.4, "wildlife_predictability": 0.4, "mood": "golden_hour"}
+		"standard": {"route_min": 80, "route_max": 200, "living_subjects": 2, "complexity": 12, "min_size": 0.0, "wildlife_speed": 1.0, "wildlife_predictability": 1.0, "mood": "golden_hour"},
+		"demanding": {"route_min": 120, "route_max": 240, "living_subjects": 3, "complexity": 14, "min_size": 0.3, "wildlife_speed": 1.4, "wildlife_predictability": 0.4, "mood": "golden_hour"}
 	}
 }

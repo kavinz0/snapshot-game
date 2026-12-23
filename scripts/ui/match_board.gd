@@ -9,6 +9,7 @@ signal leave
 var _rows: VBoxContainer
 var _note: Label
 var _heading: Label
+var _theme: Label
 var _shown := {}
 var _main_button: Button
 var _lines: Array[Control] = []
@@ -31,8 +32,13 @@ func _ready() -> void:
 	add_child(pad)
 	var page := UiKit.column(12)
 	pad.add_child(page)
+	var head := UiKit.row(16)
 	_heading = UiKit.label("Match results", 26, 720)
-	page.add_child(_heading)
+	_heading.size_flags_horizontal = SIZE_EXPAND_FILL
+	head.add_child(_heading)
+	_theme = UiKit.label("", 18, 560, UiKit.MUTED)
+	head.add_child(_theme)
+	page.add_child(head)
 	_rows = UiKit.column(6)
 	_rows.size_flags_vertical = SIZE_EXPAND_FILL
 	page.add_child(_rows)
@@ -57,10 +63,11 @@ func has(ranking: Dictionary) -> bool:
 
 
 ## `rounds` holds what this device counted: slot -> {photos, score}. The points shown are the server's.
-func show_ranking(ranking: Dictionary, rounds: Dictionary, me: int) -> void:
+func show_ranking(ranking: Dictionary, rounds: Dictionary, me: int, theme := "") -> void:
 	if has(ranking):
 		return
 	_shown = ranking
+	_theme.text = theme
 	_portraits.draw()
 	for c in _rows.get_children():
 		_rows.remove_child(c)

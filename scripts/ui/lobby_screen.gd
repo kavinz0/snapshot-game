@@ -5,6 +5,7 @@ extends Control
 signal enter(code: String, player_name: String)
 signal ready_pressed(on: bool)
 signal start_pressed
+signal theme_wanted ## the host wants to choose what the next match is about
 signal back
 
 const WIDTH := 640.0
@@ -19,6 +20,8 @@ var _letters: Label
 var _mode: Label
 var _status: Label
 var _slots: Array[Dictionary] = []
+var _theme: Label
+var _theme_button: Button
 var _ready_button: Button
 var _start: Button
 var _buttons: Array[Button] = []
@@ -153,6 +156,15 @@ func _build_room() -> Control:
 		grid.add_child(box)
 		_slots.append({"box": box, "pic": pic, "name": who, "note": note})
 	col.add_child(grid)
+	var about := UiKit.row(12)
+	about.custom_minimum_size.y = 40
+	_theme = UiKit.label("", 16, 560)
+	_theme.size_flags_horizontal = SIZE_EXPAND_FILL
+	about.add_child(_theme)
+	_theme_button = UiKit.button("Choose the theme", false, 15)
+	_theme_button.pressed.connect(func() -> void: theme_wanted.emit())
+	about.add_child(_theme_button)
+	col.add_child(about)
 	_status = UiKit.label("", 16, 560)
 	_status.custom_minimum_size.y = 24
 	col.add_child(_status)
@@ -260,6 +272,9 @@ func open(room: Dictionary, me: String, code := "") -> void:
 	var ready_now: bool = _mine().get("ready", false)
 	_ready_button.text = "Wait, not ready" if ready_now else "I am ready"
 	_ready_button.disabled = waiting
+	var wish := MatchTheme.named(room.wish)
+	_theme.text = "Theme: %s" % (wish.title if wish else "a surprise")
+	_theme_button.visible = room.host == me and not room.open and not waiting
 	_start.visible = room.host == me and not waiting
 	_start.disabled = here < 2
 	if fresh:

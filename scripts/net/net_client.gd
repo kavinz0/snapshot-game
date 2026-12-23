@@ -13,7 +13,7 @@ signal moves(list: Array) ## [{slot, time, at, yaw, pitch, flags}]
 signal picture(slot: int, number: int, small: Image)
 signal closed(why: String) ## for good; a short drop only changes `online`
 
-const PROTOCOL := 2
+const PROTOCOL := 3
 const PING_EVERY := 3.0
 const SILENT := 10.0
 const TRIES := 12 ## with growing pauses, about a minute and a half
@@ -71,7 +71,7 @@ func server_time() -> float:
 ## `code` joins that room, "" opens a private one, "*" finds or opens a public one.
 func enter(code: String, player_name: String) -> void:
 	leave()
-	_hello = {"t": "hello", "v": PROTOCOL, "room": code, "name": player_name}
+	_hello = {"t": "hello", "v": PROTOCOL, "room": code, "name": player_name, "recent": Settings.recent_themes}
 	_wanted = true
 	_tries = 0
 	_knocks = 0

@@ -569,6 +569,7 @@ func _online() -> void:
 		view = SubViewport.new()
 		view.size = size
 		add_child(view)
+		await _theme_screens(size)
 		var lobby := LobbyScreen.new()
 		view.add_child(lobby)
 		lobby.open({}, "", "WWWW")
@@ -577,7 +578,7 @@ func _online() -> void:
 		var people := []
 		for i in 8:
 			people.append({"id": str(i), "slot": i, "name": "WWWWWWWWWWWWWWWW" if i % 2 == 0 else "Jo", "on": i != 3, "ready": i == 2, "in": i < 6, "done": false})
-		var room := {"code": "WMWM", "open": false, "mode": "platinum", "host": "0", "phase": "lobby", "auto": 0.0, "now": 0.0, "match": 1, "seed": 1, "start": 0.0, "players": people}
+		var room := {"code": "WMWM", "open": false, "mode": "platinum", "host": "0", "phase": "lobby", "auto": 0.0, "now": 0.0, "match": 1, "seed": 1, "start": 0.0, "wish": "little_discoveries", "theme": "", "players": people}
 		for phase: String in ["lobby", "match"]:
 			room.phase = phase
 			lobby.open(room, "0")
@@ -601,6 +602,34 @@ func _online() -> void:
 			menu.open(true, live)
 			await _audit_online(menu, size, "menu in a match" if live else "pause menu")
 			menu.free()
+
+
+## Every theme with the longest objectives it can ask for, alone and online.
+func _theme_screens(size: Vector2i) -> void:
+	var chooser := ThemeChooser.new()
+	view.add_child(chooser)
+	chooser.open([])
+	for i in 2:
+		await _audit_online(chooser, size, "choosing a theme: " + ", ".join(chooser.offered()))
+		chooser.show_others()
+	chooser.free()
+	var intro := ThemeIntro.new()
+	view.add_child(intro)
+	for t in MatchTheme.playable():
+		var longest := t.pool()
+		longest.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.title.length() > b.title.length())
+		var list: Array[Objective] = []
+		for c: Dictionary in longest.slice(0, 5):
+			var o := Objective.new()
+			o.title = c.title
+			o.icon = c.icon
+			o.shared = list.size() < 2
+			list.append(o)
+		for alone: bool in [true, false]:
+			intro.open(t, list, MatchConfig.named(), alone)
+			intro.tick(7.2)
+			await _audit_online(intro, size, "%s, %s" % [t.title, "alone" if alone else "online"])
+	intro.free()
 
 
 func _audit_online(root: Control, size: Vector2i, what: String) -> void:

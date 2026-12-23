@@ -23,6 +23,7 @@ var presets: Array[Dictionary] = Presets.defaults()
 const KEPT_ROUNDS := 10
 var best_rounds: Array[int] = [] ## this player's highest totals on this device, best first
 var rounds_played := 0
+var recent_themes: Array[String] = [] ## newest first; what was just played comes up less often
 
 ## Every key the player can change. [action, name on the controls screen, default keys]. A key may
 ## do one job per group; Ctrl is left out of movement on the web because Ctrl+W closes the tab.
@@ -181,6 +182,7 @@ func use_scratch() -> void:
 	_custom.clear()
 	best_rounds.clear()
 	rounds_played = 0
+	recent_themes.clear()
 	challenge_day = ""
 	challenge_best = 0
 	Album.folder = OS.get_temp_dir().path_join("snapshot_album_%d/" % OS.get_process_id()) # tests run side by side
@@ -205,6 +207,12 @@ func _load() -> void:
 	best_rounds.reverse()
 	var played: Variant = f.get_value("results", "played", 0)
 	rounds_played = maxi(played if played is int else 0, best_rounds.size())
+	recent_themes.clear()
+	var themes: Variant = f.get_value("results", "themes", [])
+	if themes is Array:
+		for id: Variant in themes:
+			if id is String and MatchTheme.named(id):
+				recent_themes.append(id)
 	var saved: Variant = f.get_value("editing", "keys", {})
 	for group: Array in KEYS.values():
 		for k: Array in group:
@@ -220,8 +228,14 @@ func save() -> void:
 	f.set_value("editing", "keys", _custom)
 	f.set_value("results", "best", best_rounds)
 	f.set_value("results", "played", rounds_played)
+	f.set_value("results", "themes", recent_themes)
 	f.save(path)
 	changed.emit()
+
+
+func played_theme(id: String) -> void:
+	recent_themes = MatchTheme.remember(recent_themes, id)
+	save()
 
 
 ## Files a finished round and says where it stands among this player's own rounds.

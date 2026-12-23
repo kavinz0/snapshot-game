@@ -32,7 +32,7 @@ func _ready() -> void:
 	elif args[0] == "rivals":
 		await _rivals()
 	elif args[0] == "possible":
-		await _everything_is_possible()
+		await _everything_is_possible(int(args[1]), int(args[2]))
 	else:
 		await _rounds(int(args[1]), int(args[2]))
 	print("[play] %d failed" % _failed)
@@ -45,8 +45,8 @@ func check(ok: bool, what: String) -> void:
 		_failed += 1
 
 
-func _begin(seed_value: int) -> void:
-	main.start_round(seed_value)
+func _begin(seed_value: int, theme: MatchTheme = null) -> void:
+	main.start_round(seed_value, MatchConfig.named(), main.director.now, [], 0, theme, false)
 	main.director.enter(MatchDirector.Phase.PHOTOGRAPHY, 600.0)
 	player.active = true
 
@@ -240,7 +240,8 @@ func _moves() -> void:
 ## Whole rounds: run to each objective, frame it, and use the real rules to file the photo.
 func _rounds(from: int, to: int) -> void:
 	for seed_value in range(from, to + 1):
-		_begin(seed_value)
+		var some := MatchTheme.playable()
+		_begin(seed_value, some[seed_value % some.size()])
 		await _tick(5)
 		var clock := main.director.now
 		var stuck := ""
@@ -263,11 +264,16 @@ func _rounds(from: int, to: int) -> void:
 					shot[0] = _try_shot(target, pick)
 				return shot[0] != null
 			await _run_to(target.global_position, 25.0, 0.8, look)
-			# A reflection is only there from across the water: walk round to a shore that has it.
-			if shot[0] == null and pick.rule == Objective.Rule.REFLECTION:
-				for p in _shores(target.global_position).slice(0, 6):
-					if shot[0] == null:
-						await _run_to(p, 12.0, 1.5, look)
+			# A reflection is only there from across the water, a silhouette only against the sky: walk
+			# round to the nearest place that has it, as a player would. Animals may have moved on by then.
+			for i in 4:
+				var spot := _spot_for(target, pick) if shot[0] == null and pick.rule != Objective.Rule.SHOW else Vector3.INF
+				if spot != Vector3.INF:
+					await _run_to(spot, 14.0, 0.5, look)
+					for wait in 90 if target.moves else 6: # a person would wait for the animal there
+						if shot[0] == null:
+							await _tick()
+							look.call()
 			if shot[0] == null: # too close for the whole subject: step back and try again, as a player would
 				var away := (player.global_position - target.global_position) * Vector3(1, 0, 1)
 				await _run_to(player.global_position + away.normalized() * 9.0, 4.0, 1.0, look)
@@ -277,51 +283,54 @@ func _rounds(from: int, to: int) -> void:
 				stuck = "%s (%.0f m away), bot is at %s, floor %s, moving %.1f m/s, touching %s" % [pick.title, target.global_position.distance_to(player.global_position), player.global_position.snappedf(0.1), player.is_on_floor(), player.ground_speed(), _touching()]
 				break
 			main.round_state.use_camera()
-			var r := main.round_state.file(shot[0], main.park.data.is_water)
+			var r := main.round_state.file(shot[0], main.park.data)
 			if r.objective < 0:
 				stuck = pick.title + " was refused: " + r.message
 				break
 			await _tick(54) # time a person needs to raise, frame and shoot
 		var took := main.director.now - clock
-		check(stuck == "", "round %d: %s" % [seed_value, stuck if stuck else "5 of 5 in %.1f s, %.0f m run" % [took, player.distance_run]])
+		check(stuck == "", "round %d, %s: %s" % [seed_value, main.round_state.theme.title, stuck if stuck else "5 of 5 in %.1f s, %.0f m run" % [took, player.distance_run]])
 
 
-## Dry places with water between them and the subject, nearest to the player first.
-func _shores(of: Vector3) -> Array[Vector3]:
-	var out: Array[Vector3] = []
-	var data := main.park.data
-	for r: float in [10.0, 15.0, 21.0, 28.0]:
-		for i in 24:
-			var p := of + Vector3(r, 0, 0).rotated(Vector3.UP, TAU * i / 24.0)
-			if data.height_at(p.x, p.z) > 0.1 and data.is_water(lerpf(p.x, of.x, 0.4), lerpf(p.z, of.z, 0.4)):
-				out.append(p)
+## The nearest place around a subject from which the photo would count now, INF without one.
+func _spot_for(s: PhotoSubject, o: Objective) -> Vector3:
+	var spots: Array[Vector3] = []
+	for r: float in [1.5, 2.2, 3.0, 4.0, 6.0, 9.0, 13.0, 18.0, 25.0]:
+		for i in 16:
+			var p := s.global_position + Vector3(r, 0, 0).rotated(Vector3.UP, TAU * i / 16.0)
+			spots.append(Vector3(p.x, main.park.data.height_at(p.x, p.z), p.z)) # the lake is a metre deep, so this can be in it
 	var here := player.global_position
-	out.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(here) < b.distance_squared_to(here))
-	return out
+	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(here) < b.distance_squared_to(here))
+	for p in spots:
+		if _try_shot(s, o, p):
+			return p
+	return Vector3.INF
 
 
-## Would a photo from here, aimed at the subject, count? Tries the zoom a player would pick.
-func _try_shot(s: PhotoSubject, o: Objective) -> Photo:
-	for zoom: float in [1.0, 1.8, 3.0, 5.0]:
-		var pose := Framing.Pose.new()
-		var eye := player.global_position + Vector3(0, PlayerController.STAND_EYE, 0)
-		var aim := s.global_position
-		if o.rule == Objective.Rule.PAIR:
-			aim = (aim + _companion(s).global_position) * 0.5
-		if o.rule == Objective.Rule.REFLECTION:
-			aim.y = 0.0
-		if eye.distance_to(aim) < 1.0:
-			return null
-		pose.xform = Transform3D(Basis.IDENTITY, eye).looking_at(aim)
-		pose.zoom = zoom
-		pose.focus = eye.distance_to(s.global_position)
-		var seen := main._finder.look(pose, main._all)
-		for x in seen:
-			if o.judge(x, pose, main.park.data.is_water, seen) == "":
-				var p := Photo.new()
-				p.pose = pose
-				p.sightings = seen
-				return p
+## Would a photo from here, aimed at the subject, count? Tries the zoom a player would pick,
+## standing first, then crouching. The flash stays off.
+func _try_shot(s: PhotoSubject, o: Objective, from := player.global_position) -> Photo:
+	for height: float in [PlayerController.STAND_EYE, PlayerController.LOW_EYE]:
+		for zoom: float in [1.0, 1.8, 3.0, 5.0]:
+			var pose := Framing.Pose.new()
+			var eye := from + Vector3(0, height, 0)
+			var aim := s.global_position
+			if o.rule == Objective.Rule.PAIR:
+				aim = (aim + _companion(s).global_position) * 0.5
+			if o.rule == Objective.Rule.REFLECTION:
+				aim.y = 0.0
+			if eye.distance_to(aim) < 1.0:
+				return null
+			pose.xform = Transform3D(Basis.IDENTITY, eye).looking_at(aim)
+			pose.zoom = zoom
+			pose.focus = eye.distance_to(s.global_position)
+			var seen := main._finder.look(pose, main._all)
+			for x in seen:
+				if o.judge(x, pose, main.park.data, seen) == "":
+					var p := Photo.new()
+					p.pose = pose
+					p.sightings = seen
+					return p
 	return null
 
 
@@ -693,10 +702,13 @@ func _own_objectives() -> void:
 
 
 ## Every objective in the catalog, from the ground or wading, at three moments.
-func _everything_is_possible() -> void:
+## Every objective at three moments; `part` of `parts`, because it takes a while.
+func _everything_is_possible(part: int, parts: int) -> void:
 	_begin(7)
 	var data := main.park.data
-	for c: Dictionary in ObjectiveGenerator.catalog():
+	var all := ObjectiveGenerator.catalog()
+	for n in range(part, all.size(), parts):
+		var c: Dictionary = all[n]
 		var o := Objective.new()
 		o.kind = c.kind
 		o.rule = Objective.RULES[c.get("rule", "show")]

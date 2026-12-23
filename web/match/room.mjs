@@ -4,11 +4,12 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import modes from '../../data/match_modes.json' with { type: 'json' };
 import catalog from '../../data/objectives.json' with { type: 'json' };
+import themes from '../../data/themes.json' with { type: 'json' };
 import subjects from '../../data/subjects.json' with { type: 'json' };
 
 export const PLAYERS = 8;
 const CAMERA_USES = 10;
-const LEAD = 1.5; // everyone hears about the start before the countdown begins
+const LEAD = modes.theme_seconds; // everyone reads the theme before the countdown begins
 const LATE_JOIN = 15; // seconds into photography during which someone can still step in
 const LOCK_GRACE = 1.5; // for edits that were sent at the last moment
 const SCORE_WAIT = 20;
@@ -26,6 +27,7 @@ const ZOOM_MAX = 6; // as in Framing.ZOOM_MAX
 
 export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Photographer';
 const draw = (list) => list[randomInt(list.length)];
+const playable = (id, ranked) => typeof id === 'string' && Object.hasOwn(themes.themes, id) && themes.themes[id][ranked ? 'ranked' : 'casual'];
 const number = (v, low, high) => (Number.isFinite(v) ? Math.min(Math.max(v, low), high) : low);
 
 export class Room {
@@ -41,6 +43,9 @@ export class Room {
 		this.start = 0;
 		this.match = 0;
 		this.seed = 0;
+		this.theme = '';
+		this.wish = ''; // the theme the host of a private match wants next, '' for a surprise
+		this.recent = []; // themes this room has played, newest first
 		this.shared = []; // ids of the objectives that everybody has
 		this.taken = new Map(); // subject -> { by, until }: photographed, and out of reach for a while
 		this.emptySince = now();
@@ -51,7 +56,7 @@ export class Room {
 	connected() { return [...this.players.values()].filter((p) => p.link); }
 	playing() { return [...this.players.values()].filter((p) => p.in); }
 
-	join(link, { name, token }) {
+	join(link, { name, token, recent }) {
 		let p = [...this.players.values()].find((q) => q.token === token);
 		if (p) {
 			p.link?.close(4001, 'opened somewhere else');
@@ -65,6 +70,7 @@ export class Room {
 			let slot = 0;
 			while (used.has(slot)) slot++;
 			p = { id: randomUUID().slice(0, 8), token: randomUUID(), slot, name: this.freeName(cleanName(name)), ready: false, in: false };
+			p.recent = Array.isArray(recent) ? recent.slice(0, themes.again.length) : []; // played elsewhere
 			this.players.set(p.id, p);
 			p.link = link;
 			this.enter(p, this.phase === 'match' && this.time() < this.config_countdown() + LATE_JOIN);
@@ -113,11 +119,29 @@ export class Room {
 	photoEnd() { return this.config_countdown() + this.config.photo_seconds; }
 	editEnd() { return this.photoEnd() + this.config.edit_seconds; }
 
+	// Any theme, but one that this room or a player has just played is less likely. Never impossible,
+	// and in ranked play nobody's wish or past counts.
+	drawTheme() {
+		const ranked = Boolean(this.config.ranked);
+		const list = Object.keys(themes.themes).filter((id) => playable(id, ranked));
+		if (ranked) return draw(list);
+		if (playable(this.wish)) return this.wish;
+		const lists = [this.recent, ...this.connected().map((p) => p.recent)];
+		const weights = list.map((id) => Math.min(1, ...lists.map((l) => themes.again[l.indexOf(id)] ?? 1)));
+		let left = (randomInt(2 ** 31) / 2 ** 31) * weights.reduce((a, b) => a + b, 0);
+		return list.find((id, i) => (left -= weights[i]) < 0) ?? list.at(-1);
+	}
+
 	begin() {
 		this.phase = 'match';
 		this.match++;
 		this.seed = randomInt(1, 2 ** 31 - 1);
-		this.shared = modes.competition.shared.map((family) => draw(catalog.objectives.filter((o) => o.family === family && !o.alone)).id);
+		this.theme = this.drawTheme();
+		this.wish = '';
+		this.recent = [this.theme, ...this.recent.filter((id) => id !== this.theme)].slice(0, themes.again.length);
+		for (const p of this.players.values()) p.recent = [];
+		const list = themes.themes[this.theme].objectives;
+		this.shared = modes.competition.shared.map((family) => draw(catalog.objectives.filter((o) => o.family === family && !o.alone && list.includes(o.id))).id);
 		this.taken.clear();
 		this.start = this.now() + LEAD;
 		this.auto = 0;
@@ -195,6 +219,7 @@ export class Room {
 			case 'ping': return this.send(p, { t: 'pong', c: m.c, s: this.now() });
 			case 'ready': if (this.phase === 'lobby') { p.ready = Boolean(m.on); this.tell(); } return;
 			case 'start': if (this.phase === 'lobby' && p.id === this.host && this.connected().length > 1) this.begin(); return;
+			case 'theme': if (this.phase === 'lobby' && p.id === this.host && !this.open && (m.id === '' || playable(m.id, this.config.ranked))) { this.wish = m.id; this.tell(); } return;
 			case 'shot': return this.shot(p, m);
 			case 'flash': return this.flash(p, m);
 			case 'extra': if (this.config.time_fragment && this.phase === 'match' && p.in && this.time() <= this.photoEnd() + 0.5) p.extra = EXTRA_TIME; return;
@@ -378,7 +403,7 @@ export class Room {
 	tell() {
 		this.send(null, {
 			t: 'room', code: this.code, open: this.open, mode: this.config.id, host: this.host, phase: this.phase, auto: this.auto, now: this.now(),
-			match: this.match, seed: this.seed, shared: this.shared, taken: Object.fromEntries([...this.taken].filter(([, v]) => v.until > this.time())), start: this.start,
+			match: this.match, seed: this.seed, theme: this.theme, wish: this.wish, shared: this.shared, taken: Object.fromEntries([...this.taken].filter(([, v]) => v.until > this.time())), start: this.start,
 			players: [...this.players.values()].filter((p) => !p.gone).map((p) => ({ id: p.id, slot: p.slot, name: p.name, on: Boolean(p.link), ready: p.ready, in: p.in, done: p.done })),
 		});
 	}

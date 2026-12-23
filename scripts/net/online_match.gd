@@ -60,6 +60,7 @@ func build(ui: Node) -> void:
 	lobby.enter.connect(func(code: String, player_name: String) -> void: net.enter(code, player_name))
 	lobby.ready_pressed.connect(func(on: bool) -> void: net.say({"t": "ready", "on": on}))
 	lobby.start_pressed.connect(func() -> void: net.say({"t": "start"}))
+	lobby.theme_wanted.connect(func() -> void: _main.themes.open(Settings.recent_themes, func(id: String) -> void: net.say({"t": "theme", "id": id})))
 	lobby.back.connect(func() -> void:
 		net.leave()
 		lobby.visible = false
@@ -151,13 +152,14 @@ func _begin(room: Dictionary) -> void:
 	_rest_until = -1.0
 	lobby.visible = false
 	board.visible = false
+	_main.themes.visible = false
 	_main.title.visible = false
 	playing = true
 	_main.director.follow = net.server_time
 	_main.director.now = net.server_time()
 	var drawn: Array[String] = []
 	drawn.assign(room.shared)
-	_main.start_round(int(room.seed), MatchConfig.named(room.mode), room.start, drawn, net.slot)
+	_main.start_round(int(room.seed), MatchConfig.named(room.mode), room.start, drawn, net.slot, MatchTheme.named(room.theme))
 	for p: Dictionary in room.players:
 		if p.id != net.id and p.in:
 			var r := RemotePlayer.new(int(p.slot), p.name, load(EvergreenPark.DIR + "light.res"))
@@ -505,7 +507,7 @@ func _judge_shot(j: Dictionary) -> bool:
 	_main.wildlife.clock = s.at
 	_main.wildlife.settle()
 	photo.sightings = _main.look_from(pose)
-	(j.round as PhotoRound).file(photo, _main.park.data.is_water)
+	(j.round as PhotoRound).file(photo, _main.park.data)
 	photo.number = n
 	return true
 
@@ -517,7 +519,7 @@ func _tell_results() -> void:
 		return
 	if not ranking.is_empty():
 		var first := not board.has(ranking)
-		board.show_ranking(ranking, _rounds, net.slot)
+		board.show_ranking(ranking, _rounds, net.slot, _main.round_state.theme.title if _main.round_state.theme else "")
 		_main.results.match_button("See the ranking", true)
 		if first and _main.results.visible and not _main.results.revealing():
 			open_board()

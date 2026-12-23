@@ -184,12 +184,76 @@ func _menu() -> void:
 	check(main.title.ids() == ["online", "solo", "practice", "back"], "PLAY offers online, solo and practice")
 
 
+# --- the theme ------------------------------------------------------------------------------
+
+func _themes() -> void:
+	main.title.choose("solo")
+	await _frames()
+	var t := main.themes
+	check(t.visible and not main.loading.visible, "SOLO ROUND asks for a theme first, and loads nothing yet")
+	var first := t.offered()
+	check(first.size() == 3 and _focused_in(t) == first[0], "three of them, the first one chosen: %s" % [first])
+	await _press("ui_right")
+	check(_focused_in(t) == first[1], "the arrow keys move between them")
+	await _press("ui_down")
+	check(_focused_in(t) == "surprise", "down leads to the buttons")
+	await _press("ui_right")
+	await _press("ui_accept")
+	var second := t.offered()
+	check(second.size() == 3 and second != first and _focused_in(t) == "others", "others are one press away")
+	var all := {}
+	for id: String in first + second:
+		all[id] = true
+	check(all.size() == 5 and not all.has("life_in_motion"), "and after that every theme that can be played was shown")
+	await _press("ui_cancel")
+	check(not t.visible and main.title.visible and _focused() == "solo", "Esc leads back")
+	main.title.choose("solo")
+	await _frames()
+
+
+func _theme_first() -> void:
+	var intro := main.intro
+	main.title.choose("solo")
+	await _frames()
+	main.themes.choose("the_other_side")
+	await _frames(4)
+	check(main.director.phase == MatchDirector.Phase.THEME and intro.visible and not main.hud.visible and not main.themes.visible, "the theme comes before the countdown")
+	check(get_viewport().disable_3d, "and the park is not drawn behind it")
+	var said := _all_text(intro)
+	var t := MatchTheme.named("the_other_side")
+	check(main.round_state.theme == t and said.contains(t.title.to_upper()) and said.contains(t.line) and said.contains("Evergreen Park"), "it names the theme and the map")
+	check(main.round_state.objectives.all(func(o: Objective) -> bool: return said.contains(o.title) and o.id in t.objectives), "and all five objectives, which belong to the theme")
+	check(Settings.recent_themes == ["the_other_side"], "it counts as played")
+	await get_tree().create_timer(0.6).timeout
+	check(main.director.phase == MatchDirector.Phase.THEME, "it waits for the player")
+	await _press("ui_cancel")
+	check(main.title.visible and not intro.visible and main.director.phase == MatchDirector.Phase.TITLE, "Esc leads back to the menu")
+	main.title.choose("solo")
+	await _frames()
+	main.themes.choose("")
+	await _frames(4)
+	check(main.round_state.theme != null, "a surprise is a theme too: %s" % main.round_state.theme.title)
+	await _press("ui_accept")
+	check(main.director.phase == MatchDirector.Phase.COUNTDOWN and not intro.visible and main.hud.visible and not get_viewport().disable_3d, "Enter starts the countdown")
+	check(_all_text(main.hud).contains(main.round_state.theme.title), "the theme stays on the screen while playing")
+
+
+func _focused_in(t: ThemeChooser) -> String:
+	var f := get_viewport().gui_get_focus_owner()
+	return f.get_meta("id", "") if f and t.is_ancestor_of(f) else ""
+
+
+func _all_text(root: Node) -> String:
+	return "\n".join(root.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.is_visible_in_tree()).map(func(l: Label) -> String: return l.text))
+
+
 # --- into the park --------------------------------------------------------------------------
 
 func _into_the_park() -> void:
 	var real: String = MapInfo.named("evergreen").files
 	MapInfo.named("evergreen").files = "res://assets/parks/missing/"
-	main.title.choose("solo")
+	await _themes()
+	main.themes.choose("golden_hour")
 	while main.loading.busy:
 		await get_tree().process_frame
 	check(main.loading.visible and main.loading.failed and main.park == null, "a park that cannot be loaded says so")
@@ -201,7 +265,7 @@ func _into_the_park() -> void:
 	main.title.choose("online")
 	await _frames(1)
 	check(main.loading.visible and not main.title.visible, "the loading screen covers the change")
-	main.title.choose("solo") # a second press must not load a second park
+	main.themes.choose("") # a second press must not load a second park
 	var stages := []
 	var frames := 0
 	while main.loading.busy:
@@ -214,9 +278,7 @@ func _into_the_park() -> void:
 	check(main.map_ready and main.online.lobby.visible and not main.title.visible, "the lobby opens when the park is ready")
 	check(not main.results.visible and not main.editor.visible and not main.hud.visible, "with nothing left over behind it")
 	main.online.lobby.back.emit()
-	main.title.choose("solo")
-	await get_tree().create_timer(0.5).timeout
-	check(main.director.phase == MatchDirector.Phase.COUNTDOWN, "a round starts at once now")
+	await _theme_first()
 	var before := main.park
 	check(main.title.get_child(0).texture == null and not ResourceLoader.has_cached("res://assets/maps/evergreen.webp"), "during a round the menu's picture takes no memory")
 	main.go_title()
@@ -225,8 +287,13 @@ func _into_the_park() -> void:
 	check(main.title.visible and get_viewport().disable_3d, "back in the menu, the park is not drawn")
 	main.title.choose("challenge")
 	await _frames(1)
-	check(main.park == before and not main.loading.busy and main.director.phase == MatchDirector.Phase.COUNTDOWN, "the second time nothing is loaded again")
+	check(main.park == before and not main.loading.busy and main.director.phase == MatchDirector.Phase.THEME, "the second time nothing is loaded again")
 	check(main.round_state.seed_value == Challenge.seed_for(Challenge.today()) and main.challenge_day == Challenge.today(), "the challenge plays today's objectives")
+	check(main.round_state.theme == MatchTheme.of_day(Challenge.today()), "with the theme of the day")
+	main._again(true)
+	check(main.director.phase == MatchDirector.Phase.COUNTDOWN and main.challenge_day != "" and main.round_state.theme == MatchTheme.of_day(Challenge.today()), "the same round again needs no reading")
+	main._again(false)
+	check(main.director.phase == MatchDirector.Phase.THEME and main.challenge_day == "" and main.round_state.theme, "a new round brings a theme of its own")
 	main.go_title()
 	main.start_round(5)
 	check(main.challenge_day == "", "an ordinary round does not count for the challenge")

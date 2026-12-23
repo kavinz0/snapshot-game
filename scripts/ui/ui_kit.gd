@@ -150,6 +150,16 @@ static func fill_button(b: Button, icon_id: String, text: String, size := 14, we
 	b.draw.connect(func() -> void: center.modulate.a = 0.36 if b.disabled else 1.0)
 
 
+## Above a group of objectives. Shared ones have two people beside them, individual ones a single
+## person, also when the words are folded away.
+static func whose(shared: bool) -> HBoxContainer:
+	var r := row(8)
+	var color := ICE if shared else MUTED
+	r.add_child(icon("people" if shared else "person", 16, color))
+	r.add_child(label("Shared by everyone" if shared else "Only yours", 13, 620, color))
+	return r
+
+
 ## Keycap plus what it does.
 static func key_hint(key: String, action: String) -> HBoxContainer:
 	var r := row(7)

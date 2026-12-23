@@ -6,6 +6,7 @@ const MIN_SPAN := 0.055   ## smallest accepted size, as a share of the frame
 const MIN_COVERAGE := 0.003 ## stops a wide, flat sliver (far lilies) passing on width alone
 const MIN_INSIDE := 0.55  ## how much of the subject must be inside the frame
 const MIN_INSIDE_ANIMAL := 0.85 ## a butterfly cut in half is not a photo of a butterfly
+const PART := 0.6 ## half the size of the part of a flower bed that counts for somebody standing in it
 const MAX_RANGE := 160.0
 const OCCLUDERS := 1 | 2
 
@@ -25,7 +26,9 @@ func look(pose: Framing.Pose, subjects: Array[PhotoSubject]) -> Array[Dictionary
 			continue
 		var m := Framing.measure(pose, s.global_transform, s.half)
 		if not m.ok or m.inside < 0.2:
-			continue
+			m = _part_in_front(pose, s)
+			if not m.ok or m.inside < 0.2:
+				continue
 		var centered := 1.0 - minf(Vector2(m.seen.get_center()).length() / 1.42, 1.0)
 		m.merge({"subject": s, "kind": s.kind, "id": s.id, "label": s.label, "issue": "", "weight": m.span * (0.4 + centered)})
 		found.append(m)
@@ -45,6 +48,20 @@ func look(pose: Framing.Pose, subjects: Array[PhotoSubject]) -> Array[Dictionary
 			m.issue = "Fit more of it in the frame"
 		out.append(m)
 	return out
+
+
+## Nobody can fit a whole flower bed into the picture while standing in it, so there the part of it
+## in front of the lens is what counts. Only for wide, low things seen from above.
+func _part_in_front(pose: Framing.Pose, s: PhotoSubject) -> Dictionary:
+	var room := Vector2(s.half.x, s.half.z) - Vector2(PART, PART)
+	var to_bed := s.global_transform.affine_inverse()
+	var eye := to_bed * pose.xform.origin
+	var lens := to_bed.basis * -pose.xform.basis.z
+	if s.half.y > PART or minf(room.x, room.y) <= 0.0 or eye.y < s.half.y or lens.y >= -0.01:
+		return {"ok": false}
+	var hit := eye + lens * (eye.y / -lens.y)
+	var middle := Vector3(clampf(hit.x, -room.x, room.x), 0, clampf(hit.z, -room.y, room.y))
+	return Framing.measure(pose, s.global_transform * Transform3D(Basis.IDENTITY, middle), Vector3(PART, s.half.y, PART))
 
 
 func _clear_share(eye: Vector3, s: PhotoSubject) -> float:

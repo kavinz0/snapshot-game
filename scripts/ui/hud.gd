@@ -12,6 +12,7 @@ var _uses: Label
 var _count: Label
 var _rows: Array[Dictionary] = []
 var _headings: Array[Label] = []
+var _theme: Label
 var _timer: Label
 var _timer_bar: ProgressBar
 var _timer_panel: PanelContainer
@@ -279,16 +280,28 @@ func _draw_compass() -> void:
 	_compass.draw_string(font, Vector2(c.x - w * 0.5, 48.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UiKit.TEXT)
 
 
-func show_objectives(list: Array[Objective]) -> void:
+func show_objectives(list: Array[Objective], theme := "") -> void:
 	for c in _objective_box.get_children():
 		c.queue_free()
 	_rows.clear()
 	_headings.clear()
+	if theme != "":
+		var l := UiKit.label(theme, 16, 680)
+		l.custom_minimum_size.y = 25
+		_objective_box.add_child(l)
+		_theme = l
 	var with_others := list.any(func(o: Objective) -> bool: return o.shared)
 	for i_list in list.size():
 		var o := list[i_list]
 		if with_others and (i_list == 0 or o.shared != list[i_list - 1].shared):
-			_add_heading(o.shared)
+			if i_list > 0:
+				var gap := Control.new()
+				gap.custom_minimum_size.y = 5
+				gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				_objective_box.add_child(gap)
+			var h := UiKit.whose(o.shared)
+			_objective_box.add_child(h)
+			_headings.append(h.get_child(1))
 		var r := UiKit.row(10)
 		var i := UiKit.icon(o.icon, 21)
 		r.add_child(i)
@@ -297,23 +310,6 @@ func show_objectives(list: Array[Objective]) -> void:
 		r.add_child(l)
 		_objective_box.add_child(r)
 		_rows.append({"icon": i, "label": l, "row": r, "base": o.icon, "done": false})
-
-
-## Shared objectives have two people beside them, individual ones a single person, also when the
-## list is folded.
-func _add_heading(shared: bool) -> void:
-	if not shared:
-		var gap := Control.new()
-		gap.custom_minimum_size.y = 5
-		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_objective_box.add_child(gap)
-	var r := UiKit.row(8)
-	var color := UiKit.ICE if shared else UiKit.MUTED
-	r.add_child(UiKit.icon("people" if shared else "person", 16, color))
-	var l := UiKit.label("Shared by everyone" if shared else "Only yours", 13, 620, color)
-	r.add_child(l)
-	_objective_box.add_child(r)
-	_headings.append(l)
 
 
 func headings() -> Array:
@@ -403,6 +399,8 @@ func _process(_delta: float) -> void:
 		row.label.visible = not camera.raised
 	for l in _headings:
 		l.visible = not camera.raised
+	if is_instance_valid(_theme):
+		_theme.visible = not camera.raised
 	for p in _camera_parts:
 		p.modulate.a = a
 		p.visible = a > 0.01

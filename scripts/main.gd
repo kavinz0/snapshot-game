@@ -30,6 +30,8 @@ var editor: EditScreen
 var results: ResultsScreen
 var roll: PhotoRollView
 var gallery: GalleryScreen
+var themes: ThemeChooser
+var intro: ThemeIntro ## the theme of a match, before its countdown
 var loading: LoadingScreen
 var startup: StartupScreen
 var online_layer: Control
@@ -110,10 +112,10 @@ func _on_start_moved(loader: WeakRef) -> void:
 ## Menu, gallery, settings and loading screen. They need no map.
 func _build_front() -> void:
 	title = TitleScreen.new()
-	title.play.connect(func() -> void: enter_map(func() -> void: start_round(randi())))
+	title.play.connect(func() -> void: themes.open(Settings.recent_themes, play_theme))
 	title.play_online.connect(open_online)
 	title.play_challenge.connect(func() -> void: enter_map(func() -> void:
-		start_round(Challenge.seed_for(Challenge.today()))
+		start_round(Challenge.seed_for(Challenge.today()), MatchConfig.named(), director.now, [], 0, MatchTheme.of_day(Challenge.today()))
 		challenge_day = Challenge.today()))
 	title.open_presets.connect(func() -> void: enter_map(_open_workshop))
 	title.open_gallery.connect(func() -> void: gallery.open())
@@ -133,6 +135,19 @@ func _build_front() -> void:
 	online_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	online_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_front.add_child(online_layer)
+	themes = ThemeChooser.new()
+	themes.closed.connect(func() -> void:
+		if title.visible:
+			title.back_in_front())
+	_front.add_child(themes)
+	intro = ThemeIntro.new()
+	intro.start.connect(func() -> void: director.go())
+	intro.back.connect(func() -> void:
+		if online.playing:
+			_pause()
+		else:
+			go_title())
+	_front.add_child(intro)
 	pause = PauseMenu.new()
 	pause.visible = false
 	pause.resume.connect(_resume)
@@ -320,25 +335,40 @@ func go_title() -> void:
 	_show_world(not title.visible)
 
 
-## Another round: the same one, or a new one. A repeated challenge stays the challenge.
+## A round alone, about the theme with this name or, without one, about any.
+func play_theme(id: String) -> void:
+	enter_map(func() -> void: start_round(randi(), MatchConfig.named(), director.now, [], 0, _theme(id)))
+
+
+func _theme(id: String) -> MatchTheme:
+	var t := MatchTheme.named(id)
+	return t if t else MatchTheme.pick(Settings.recent_themes, RandomNumberGenerator.new())
+
+
+## Another round: the same one, whose theme needs no second reading, or a new one with a theme of
+## its own. A repeated challenge stays the challenge.
 func _again(same: bool) -> void:
 	var day := challenge_day if same else ""
-	start_round(round_state.seed_value if same else randi())
+	start_round(round_state.seed_value if same else randi(), MatchConfig.named(), director.now, [], 0, round_state.theme if same else _theme(""), not same)
 	challenge_day = day
 
 
 ## `at` is when the countdown starts, on the director's clock. Online that is the server's moment.
-## `shared` are the objectives that the server drew for everybody, `place` is this player's.
-func start_round(seed_value: int, config := MatchConfig.named(), at := director.now, shared: Array[String] = [], place := 0) -> void:
+## `shared` are the objectives that the server drew for everybody, `place` is this player's. With a
+## theme the objectives come from its list, and with `reading` it is shown first.
+func start_round(seed_value: int, config := MatchConfig.named(), at := director.now, shared: Array[String] = [], place := 0, theme: MatchTheme = null, reading := true) -> void:
 	challenge_day = ""
 	round_state = PhotoRound.new()
 	round_state.seed_value = seed_value
+	round_state.theme = theme
+	if theme:
+		Settings.played_theme(theme.id)
 	_show_world(true)
 	wildlife.use(config)
 	wildlife.clock = 0.0
 	wildlife.settle() # objectives depend on where animals start, so all devices look at the same moment
-	sets = ObjectiveGenerator.sets(seed_value, park.data.spawn, _all, config, shared) if not shared.is_empty() else []
-	round_state.objectives = ObjectiveGenerator.generate(seed_value, park.data.spawn, _all, config) if sets.is_empty() else sets[place]
+	sets = ObjectiveGenerator.sets(seed_value, park.data.spawn, _all, config, shared, theme) if not shared.is_empty() else []
+	round_state.objectives = ObjectiveGenerator.generate(seed_value, park.data.spawn, _all, config, theme) if sets.is_empty() else sets[place]
 	contest = Contest.new(config)
 	_refused.clear()
 	marks.clear()
@@ -346,14 +376,12 @@ func start_round(seed_value: int, config := MatchConfig.named(), at := director.
 	player.place(park.data.spawn, park.data.spawn_yaw)
 	camera.reset()
 	power_ups.start(seed_value, config)
-	hud.show_objectives(round_state.objectives)
+	hud.show_objectives(round_state.objectives, theme.title if theme else "")
 	hud.update_round(round_state)
 	hud.clear_photo()
 	hud.set_time(config.photo_seconds, config.photo_seconds)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if unattended else Input.MOUSE_MODE_CAPTURED
-	_had_mouse = false
 	Sfx.start_ambience()
-	director.start_round(config, at)
+	director.start_round(config, at, theme != null and reading and at >= director.now) # who comes back late has no time to read
 
 
 func _on_phase(phase: MatchDirector.Phase) -> void:
@@ -361,19 +389,29 @@ func _on_phase(phase: MatchDirector.Phase) -> void:
 	camera.stowed = title.visible
 	results.visible = phase == MatchDirector.Phase.REVIEW
 	results.match_button("", true)
-	if pause.visible and phase != MatchDirector.Phase.COUNTDOWN and phase != MatchDirector.Phase.PHOTOGRAPHY and online.playing:
+	if pause.visible and phase not in [MatchDirector.Phase.THEME, MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY] and online.playing:
 		pause.visible = false # the match went on without this menu
 	if phase not in [MatchDirector.Phase.EDITING, MatchDirector.Phase.SUBMITTED]:
 		editor.close()
 	hud.visible = phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]
 	finder_view.modulate.a = 1.0 if hud.visible else 0.0
 	_count.visible = phase == MatchDirector.Phase.COUNTDOWN
+	intro.visible = false
 	roll.visible = false
 	if phase not in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]:
 		power_ups.clear()
 		interference.stop()
 		_jammed = false
 	match phase:
+		MatchDirector.Phase.THEME:
+			_show_world(false)
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			intro.open(round_state.theme, round_state.objectives, director.config, not online.playing)
+		MatchDirector.Phase.COUNTDOWN:
+			_show_world(true)
+			if not pause.visible:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if unattended else Input.MOUSE_MODE_CAPTURED
+			_had_mouse = false
 		MatchDirector.Phase.PHOTOGRAPHY:
 			player.active = not pause.visible
 			Sfx.play("go", -5.0)
@@ -620,7 +658,7 @@ func may_take(photo: Photo) -> bool:
 		hud.toast("No camera uses left", false)
 		return false
 	var now := director.since_start()
-	var a := round_state.aim(photo, park.data.is_water, func(id: String) -> bool: return contest.is_free(id, now))
+	var a := round_state.aim(photo, park.data, func(id: String) -> bool: return contest.is_free(id, now))
 	if a.busy != "":
 		Sfx.play("empty")
 		hud.toast(unavailable(a.busy), false)
@@ -667,7 +705,7 @@ func _far_from(id: String) -> float:
 
 
 func file_photo(photo: Photo) -> void:
-	var result := round_state.file(photo, park.data.is_water)
+	var result := round_state.file(photo, park.data)
 	online.photo_taken(photo)
 	hud.update_round(round_state)
 	if photo.texture:
@@ -707,7 +745,7 @@ func photo_refused(number: int, why: String) -> void:
 
 
 func _give_back(number: int, reason: String) -> Photo:
-	var gone := round_state.undo(number, park.data.is_water)
+	var gone := round_state.undo(number, park.data)
 	if gone == null:
 		return null
 	hud.update_round(round_state)
@@ -739,7 +777,7 @@ func _look() -> void:
 			if o.done() or not o.accepts(s.kind):
 				continue
 			var busy: bool = o.contested and s.issue == "" and not contest.is_free(s.id, now)
-			var hint := "Unavailable for %d s" % ceili(contest.left(s.id, now)) if busy else o.judge(s, pose, park.data.is_water, seen)
+			var hint := "Unavailable for %d s" % ceili(contest.left(s.id, now)) if busy else o.judge(s, pose, park.data, seen)
 			if hint == "" or finder_view.sighting.is_empty():
 				finder_view.sighting = s
 				finder_view.wanted = not busy
@@ -765,6 +803,8 @@ func _process(delta: float) -> void:
 			_title_angle += delta
 			player.yaw = park.data.spawn_yaw + sin(_title_angle * 0.09) * 0.10 - 0.02
 			player.pitch = 0.015
+		MatchDirector.Phase.THEME:
+			intro.tick(director.left())
 		MatchDirector.Phase.PHOTOGRAPHY:
 			hud.set_time(director.left(), director.full())
 			var jammed := online.jammed_left()

@@ -4,16 +4,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import modes from '../../data/match_modes.json' with { type: 'json' };
 import catalog from '../../data/objectives.json' with { type: 'json' };
+import themes from '../../data/themes.json' with { type: 'json' };
 import { cleanName, Room } from './room.mjs';
 
 function setup(n, options = {}) {
 	let clock = 1000;
 	const room = new Room('ABCD', { ...options, now: () => clock });
 	const people = [];
-	const add = (name = `P${people.length + 1}`, token) => {
+	const add = (name = `P${people.length + 1}`, token, more = {}) => {
 		const got = [];
 		const link = { send: (d) => got.push(typeof d === 'string' ? JSON.parse(d) : d), close() { link.closed = true; } };
-		const p = room.join(link, { name, token });
+		const p = room.join(link, { name, token, ...more });
 		const me = { p, link, got, last: (t) => got.filter((m) => m.t === t).at(-1), bytes: (k) => got.filter((m) => Buffer.isBuffer(m) && m[0] === k) };
 		if (!token) people.push(me);
 		return me;
@@ -32,7 +33,8 @@ const pose = (x = 0, z = 0, zoom = 1) => {
 const move = (x, z) => { const b = Buffer.alloc(13); b[0] = 1; b.writeInt16LE(x * 100, 1); b.writeInt16LE(z * 100, 5); return b; };
 const small = (n) => Buffer.concat([Buffer.from([3, n]), Buffer.alloc(100, 7)]);
 const shoot = (m, me, n, at = m.room.time()) => m.room.hear(me.p, { t: 'shot', n, at, pose: pose() });
-const start = (m) => { for (const q of m.people) m.room.hear(q.p, { t: 'ready', on: true }); m.wait(0.1); };
+const ready = (m) => { for (const q of m.people) m.room.hear(q.p, { t: 'ready', on: true }); m.wait(0.1); };
+const start = (m) => { ready(m); m.wait(modes.theme_seconds - 1.5); }; // everybody has read the theme, the countdown is near
 
 test('eight players, one whole casual match', () => {
 	const m = setup(8);
@@ -89,6 +91,72 @@ test('the server draws one animal and one landmark for everybody', () => {
 		drawn.add(all[0].join());
 	}
 	assert.ok(drawn.size > 10, 'and not always the same two');
+});
+
+test('every match has a theme, the same for everybody, and asks only for what belongs to it', () => {
+	for (let i = 0; i < 40; i++) {
+		const m = setup(3);
+		start(m);
+		const told = m.people.map((q) => q.last('room'));
+		assert.ok(told.every((r) => r.theme === told[0].theme && r.match === 1));
+		const theme = themes.themes[told[0].theme];
+		assert.ok(theme.casual, 'one that can be played');
+		assert.ok(told[0].shared.every((id) => theme.objectives.includes(id)), 'the shared objectives are from its list');
+	}
+});
+
+const again = (m) => { m.room.phase = 'lobby'; ready(m); return m.people[0].last('room').theme; };
+
+test('themes rotate: the same one again is rare, but not forbidden', () => {
+	const m = setup(2);
+	start(m);
+	const seen = Array.from({ length: 1500 }, () => again(m));
+	const times = Object.fromEntries(Object.keys(themes.themes).map((id) => [id, seen.filter((s) => s === id).length]));
+	const repeats = seen.filter((s, i) => i && s === seen[i - 1]).length;
+	assert.equal(times.life_in_motion, 0, 'never one that the park cannot offer');
+	assert.ok(Object.entries(times).every(([id, n]) => id === 'life_in_motion' || n > 220), JSON.stringify(times));
+	assert.ok(repeats > 3 && repeats < 100, `${repeats} of 1500`);
+});
+
+test('what a player has just played elsewhere counts too', () => {
+	let same = 0;
+	for (let i = 0; i < 400; i++) {
+		const m = setup(1);
+		m.add('B', undefined, { recent: ['golden_hour', 'no such theme', { toString: 3 }] });
+		start(m);
+		if (m.people[0].last('room').theme === 'golden_hour') same++;
+	}
+	assert.ok(same > 0 && same < 30, `${same} of 400`);
+	const m = setup(1);
+	m.add('C', undefined, { recent: 'golden_hour' });
+	start(m);
+	assert.equal(m.room.phase, 'match', 'nonsense does no harm');
+});
+
+test('the host of a private match may choose the theme, nobody else', () => {
+	const m = setup(2);
+	const [host, guest] = m.people;
+	const wish = (q, id) => { m.room.hear(q.p, { t: 'theme', id }); return guest.last('room').wish; };
+	assert.equal(guest.last('room').wish, '', 'a surprise at first');
+	assert.equal(wish(host, 'golden_hour'), 'golden_hour', 'everybody sees the choice');
+	assert.equal(wish(guest, 'the_other_side'), 'golden_hour', 'a guest cannot change it');
+	assert.equal(wish(host, 'life_in_motion'), 'golden_hour', 'nor can it be one that does not work yet');
+	assert.equal(wish(host, '__proto__'), 'golden_hour');
+	start(m);
+	assert.equal(guest.last('room').theme, 'golden_hour');
+	assert.equal(guest.last('room').wish, '', 'the choice is for one match');
+	assert.equal(wish(host, 'the_other_side'), '', 'and cannot change while one is running');
+	const open = setup(2, { open: true });
+	open.room.hear(open.people[0].p, { t: 'theme', id: 'golden_hour' });
+	assert.equal(open.people[1].last('room').wish, '', 'strangers get what is drawn');
+});
+
+test('there is time to read the theme before the countdown', () => {
+	const m = setup(2);
+	ready(m);
+	const r = m.people[0].last('room');
+	assert.ok(modes.theme_seconds >= 6 && modes.theme_seconds <= 10);
+	assert.ok(Math.abs(r.start - r.now - modes.theme_seconds) < 0.2);
 });
 
 test('phases only go forward, whatever the server\'s own pace', () => {

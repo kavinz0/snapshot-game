@@ -3,6 +3,7 @@ extends RefCounted
 ## State of one player's photography phase: objectives, camera uses and the shots taken.
 
 var seed_value := 0
+var theme: MatchTheme ## null in a round without one
 var objectives: Array[Objective] = []
 var uses_left := RoundRules.CAMERA_USES
 var photos: Array[Photo] = []
@@ -29,7 +30,7 @@ func completed() -> int:
 ## of a finished one would replace it. `free` says whether a contested subject may be taken now.
 ## Returns {objective, sighting, retake, message, claim, busy}: `claim` is the contested subject this
 ## photo would take from the others, `busy` the one that would have counted if it were not out of reach.
-func aim(photo: Photo, is_water: Callable, free: Callable) -> Dictionary:
+func aim(photo: Photo, place: ParkData, free: Callable) -> Dictionary:
 	var hint := ""
 	for retake: bool in [false, true]:
 		var busy := ""
@@ -38,7 +39,7 @@ func aim(photo: Photo, is_water: Callable, free: Callable) -> Dictionary:
 				var o := objectives[i]
 				if o.done() != retake or not o.accepts(s.kind):
 					continue
-				var missing := o.judge(s, photo.pose, is_water, photo.sightings)
+				var missing := o.judge(s, photo.pose, place, photo.sightings)
 				if o.contested and s.issue == "" and (missing == "" or not retake) and not free.call(s.id):
 					busy = s.id if busy == "" else busy # in plain sight, so the player is after it
 				elif missing == "":
@@ -52,20 +53,20 @@ func aim(photo: Photo, is_water: Callable, free: Callable) -> Dictionary:
 
 ## Files a photo. For a contested objective only the subject counts that the photo has claimed.
 ## Returns {objective, message, retake}.
-func file(photo: Photo, is_water: Callable) -> Dictionary:
+func file(photo: Photo, place: ParkData) -> Dictionary:
 	_last_number += 1
 	photo.number = _last_number
 	photos.append(photo)
-	return _file(photo, is_water)
+	return _file(photo, place)
 
 
-func _file(photo: Photo, is_water: Callable) -> Dictionary:
+func _file(photo: Photo, place: ParkData) -> Dictionary:
 	photo.subject = {}
 	photo.objective = -1
 	for s in photo.sightings: # without an objective, the photo is about whatever shows best
 		if photo.subject.is_empty() or (photo.subject.issue != "" and s.issue == ""):
 			photo.subject = s
-	var hit := aim(photo, is_water, func(id: String) -> bool: return id == photo.claim)
+	var hit := aim(photo, place, func(id: String) -> bool: return id == photo.claim)
 	if hit.objective < 0:
 		return hit
 	var o := objectives[hit.objective]
@@ -83,7 +84,7 @@ func _file(photo: Photo, is_water: Callable) -> Dictionary:
 
 ## Somebody else was faster: the photo disappears as if it had never been taken. The others are
 ## filed again in their order, exactly as every other browser will do when it counts the points.
-func undo(number: int, is_water: Callable) -> Photo:
+func undo(number: int, place: ParkData) -> Photo:
 	var gone: Photo
 	for p in photos:
 		if p.number == number:
@@ -95,7 +96,7 @@ func undo(number: int, is_water: Callable) -> Photo:
 	for o in objectives:
 		o.photo = null
 	for p in photos:
-		_file(p, is_water)
+		_file(p, place)
 	return gone
 
 
