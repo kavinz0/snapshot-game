@@ -4,6 +4,9 @@ extends Control
 
 signal play
 signal open_settings
+signal open_presets
+
+var _hints: HFlowContainer
 
 
 func _ready() -> void:
@@ -53,6 +56,9 @@ func _ready() -> void:
 	var go := UiKit.button("Play solo round", true, 19)
 	go.pressed.connect(func() -> void: play.emit())
 	buttons.add_child(go)
+	var presets := UiKit.button("Presets", false, 19)
+	presets.pressed.connect(func() -> void: open_presets.emit())
+	buttons.add_child(presets)
 	var settings := UiKit.button("Settings", false, 19)
 	settings.pressed.connect(func() -> void: open_settings.emit())
 	buttons.add_child(settings)
@@ -63,9 +69,9 @@ func _ready() -> void:
 	var keys := HFlowContainer.new()
 	keys.add_theme_constant_override("h_separation", 22)
 	keys.add_theme_constant_override("v_separation", 10)
-	var crouch := "C" if OS.has_feature("web") else "C / Ctrl"
-	for h in [["WASD", "Move"], ["Shift", "Sprint"], ["Space", "Jump, vault"], [crouch, "Crouch, slide"], ["Right click", "Raise camera"], ["Left click", "Take photo"], ["Wheel", "Zoom"], ["R", "Focus, hold for manual"], ["F", "Flash"], ["G", "Grid"], ["X", "Reset lens"], ["Tab", "Photos so far"]]:
-		keys.add_child(UiKit.key_hint(h[0], h[1]))
+	_hints = keys
+	_show_keys()
+	Settings.changed.connect(_show_keys)
 	add_child(keys)
 	keys.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	keys.offset_left = 72
@@ -73,3 +79,13 @@ func _ready() -> void:
 	keys.offset_top = -96
 	keys.offset_bottom = -26
 	go.grab_focus.call_deferred()
+
+
+func _show_keys() -> void:
+	for c in _hints.get_children():
+		_hints.remove_child(c)
+		c.queue_free()
+	var k := Settings.key_label
+	var walk := "".join(["move_forward", "move_left", "move_back", "move_right"].map(k))
+	for h in [[walk, "Move"], [k.call("sprint"), "Sprint"], [k.call("jump"), "Jump, vault"], [k.call("crouch"), "Crouch, slide"], ["Right click", "Raise camera"], ["Left click", "Take photo"], ["Wheel", "Zoom"], [k.call("focus"), "Focus, hold for manual"], [k.call("flash"), "Flash"], [k.call("grid"), "Grid"], [k.call("lens_reset"), "Reset lens"], [k.call("photo_roll"), "Photos so far"]]:
+		_hints.add_child(UiKit.key_hint(h[0], h[1]))

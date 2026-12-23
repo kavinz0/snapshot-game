@@ -34,6 +34,28 @@ tools/bake  ->  assets/parks/evergreen/*.res  ->  EvergreenPark  ->  the running
 | Animals | `scripts/wildlife/` | Position is a formula of the match clock |
 | Screens | `scripts/ui/` | Built from `ui_kit.gd` |
 
+## Editing
+
+```
+Photo (picture + facts)  +  PhotoEdit (numbers)  ->  develop.gdshader  ->  preview, filmstrip, preset cards, review
+```
+
+| Part | File | Job |
+| --- | --- | --- |
+| Edit | `editing/photo_edit.gd` | One photo's settings: ten adjustments, crop, rotation. Knows the limits |
+| Session | `editing/edit_session.gd` | The five edits, history, copy and paste, submit. No screen code |
+| Presets | `editing/presets.gd` | The three looks and the checks on what is loaded from disk |
+| Look | `shaders/develop.gdshader` | Draws an edited photo at any size in one pass |
+| Screen | `ui/editor/edit_screen.gd` | Layout, keys, messages. Also the preset editor |
+| Parts | `ui/editor/` | Preview, slider, clock, photo card, side panel, all-photos view |
+
+- **The picture is never changed.** An edit is a short list of numbers beside it. Undo, before and after, copy and paste all follow from that, and Stage 4 only has to send the numbers.
+- **One shader draws every version of a photo**, so a preset card always matches what the preset does.
+- **A new adjustment** needs one line in `PhotoEdit.ADJUSTMENTS`, one uniform in the shader and one icon. The slider, undo, presets, copy and paste, and the review pick it up. Curves, colour ranges and masks hold more than one number, so they also need their own control.
+- **Presets and paste carry the ten adjustments, not crop or rotation.** A crop fits one photo.
+- **Only what changed is redrawn.** The session lists which photos the last step touched. A slider step costs about 0.05 ms on the development Mac.
+- **The park is switched off while editing.** Neither its drawing nor its animals run.
+
 ## Decisions that later stages rely on
 
 - **A photo is judged by geometry, not by looking at pixels.** The same position, zoom and clock always give the same answer. A server can repeat the check without a graphics card.

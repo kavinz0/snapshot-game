@@ -6,7 +6,7 @@ extends Node
 signal phase_changed(phase: Phase)
 signal second_passed(left: int)
 
-enum Phase { TITLE, COUNTDOWN, PHOTOGRAPHY, REVIEW }
+enum Phase { TITLE, COUNTDOWN, PHOTOGRAPHY, EDITING, SUBMITTED, REVIEW }
 
 var phase := Phase.TITLE
 var now := 0.0
@@ -42,4 +42,6 @@ func _process(delta: float) -> void:
 		var late := now - ends_at
 		match phase:
 			Phase.COUNTDOWN: enter(Phase.PHOTOGRAPHY, RoundRules.PHOTO_SECONDS - late)
-			Phase.PHOTOGRAPHY: enter(Phase.REVIEW)
+			Phase.PHOTOGRAPHY: enter(Phase.EDITING, RoundRules.EDIT_SECONDS - late)
+			Phase.EDITING: enter(Phase.SUBMITTED, RoundRules.SUBMITTED_SECONDS)
+			Phase.SUBMITTED: enter(Phase.REVIEW)

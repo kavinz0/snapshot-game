@@ -18,9 +18,30 @@ Typeface: Inter, one variable font file cut down to 122 KB.
 - The viewfinder always says why a photo would not count: "Get 4 m closer", "Fit more of it in the frame", "Out of focus, press R".
 - A missed objective is shown as missed. A spare photo may fill its place but never counts.
 - Colour is never the only signal; icons and words change too.
+- While editing, the photo gets the space. Panels take only what a full-height 16:9 photo leaves over.
+- The clock never moves and is never covered. Time running out shows as colour, a larger beat, the words "Submitting in 4", and music.
+- A control that cannot be used is dimmed. It does not disappear.
+- Reduced motion turns off the screen's movement but keeps every message.
 
 ## Compared with target picture 13
 
 Same: golden light over a lake, gazebo, dock, arched bridge, pines, flowers; HUD layout, corner frame, focus panel, shutter button, thumbnail.
 
 Different: the park is stylised and flat-shaded, not near-photoreal, because of the Chromebook target. Exposure and ISO readouts are left out, because no such control exists yet and a readout that does nothing would be fake. A countdown timer is added.
+
+## Compared with target picture 14
+
+![Target layout, rebuilt](screenshots/02-layout/editor.jpg)
+
+Same: the arrangement and proportions, dark panels with thin outlines, the clock with its bar, the red "Time running" pill, white Before / After switch, three tabs with a blue underline, ten sliders in the same order, filmstrip, copy and reset, three quick presets, and the blue Submit button.
+
+Different, on purpose:
+
+- **The photos are of our park**, which is stylised. This is the largest visible difference.
+- **Undo, redo and Paste are visible.** The picture shows Copy but no way to paste.
+- **Cards carry their number key**, so keyboard players do not need a list.
+- **The clock bar empties honestly.** The picture shows 24 of 30 seconds with the bar at about a third.
+- **Sharpness and Grain start at the left**, because they have no negative side. The picture puts them mid-track.
+- **The chosen slider has a highlighted row**, so arrow keys show where they act.
+- **The objective's name sits under "Photo 2 of 5".**
+- Filmstrip cards are a little smaller, to make room for Paste.

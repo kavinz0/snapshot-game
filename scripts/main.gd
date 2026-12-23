@@ -18,6 +18,7 @@ var hud: Hud
 var finder_view: Viewfinder
 var title: TitleScreen
 var pause: PauseMenu
+var editor: EditScreen
 var sheet: ContactSheet
 var roll: PhotoRollView
 var ready_to_play := false
@@ -33,6 +34,7 @@ var _next_shot := 0.0
 var _exposing := false
 var _title_angle := 0.0
 var _had_mouse := false
+var _samples: Array[Photo] = [] ## taken once, for the preset workshop
 
 
 func _ready() -> void:
@@ -105,6 +107,13 @@ func _build_ui() -> void:
 	_count.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.35))
 	_count.add_theme_constant_override("shadow_offset_y", 4)
 	_ui.add_child(_count)
+	editor = EditScreen.new()
+	editor.submit_pressed.connect(submit)
+	editor.pause_wanted.connect(_pause)
+	editor.workshop_closed.connect(func() -> void:
+		editor.close()
+		_go_title())
+	_ui.add_child(editor)
 	sheet = ContactSheet.new()
 	sheet.again.connect(func(same: bool) -> void: start_round(round_state.seed_value if same else randi()))
 	sheet.quit_to_title.connect(_go_title)
@@ -112,6 +121,7 @@ func _build_ui() -> void:
 	title = TitleScreen.new()
 	title.play.connect(func() -> void: start_round(randi()))
 	title.open_settings.connect(func() -> void: pause.open(false))
+	title.open_presets.connect(_open_workshop)
 	_ui.add_child(title)
 	pause = PauseMenu.new()
 	pause.visible = false
@@ -136,15 +146,27 @@ func _warm_up() -> void:
 	camera.raised = true
 	camera.amount = 1.0
 	await RenderingServer.frame_post_draw
-	await capture.expose(camera.pose())
+	var photo := Photo.new()
+	await _develop(photo, camera.pose())
 	camera.raised = false
 	camera.amount = 0.0
-	await get_tree().process_frame
+	editor.open(EditSession.new([photo, null, null, null, null] as Array[Photo]), ObjectiveGenerator.generate(1, park.data.spawn, _all))
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	editor.close()
 
 
 # --- phases ---------------------------------------------------------------------------------
 
+## The park is not drawn behind the editor and the review, so a slow device spends everything on
+## the picture being edited.
+func _show_world(on: bool) -> void:
+	get_viewport().disable_3d = not on
+	_world.process_mode = Node.PROCESS_MODE_PAUSABLE if on else Node.PROCESS_MODE_DISABLED
+
+
 func _go_title() -> void:
+	_show_world(true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	player.active = false
 	camera.reset()
@@ -155,6 +177,7 @@ func _go_title() -> void:
 func start_round(seed_value: int) -> void:
 	round_state = PhotoRound.new()
 	round_state.seed_value = seed_value
+	_show_world(true)
 	round_state.objectives = ObjectiveGenerator.generate(seed_value, park.data.spawn, _all)
 	wildlife.clock = 0.0
 	player.active = false
@@ -174,6 +197,8 @@ func _on_phase(phase: MatchDirector.Phase) -> void:
 	title.visible = phase == MatchDirector.Phase.TITLE
 	camera.stowed = title.visible
 	sheet.visible = phase == MatchDirector.Phase.REVIEW
+	if phase not in [MatchDirector.Phase.EDITING, MatchDirector.Phase.SUBMITTED]:
+		editor.close()
 	hud.visible = phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]
 	finder_view.modulate.a = 1.0 if hud.visible else 0.0
 	_count.visible = phase == MatchDirector.Phase.COUNTDOWN
@@ -182,19 +207,70 @@ func _on_phase(phase: MatchDirector.Phase) -> void:
 		MatchDirector.Phase.PHOTOGRAPHY:
 			player.active = true
 			Sfx.play("go", -5.0)
-		MatchDirector.Phase.REVIEW:
+		MatchDirector.Phase.EDITING:
 			player.active = false
 			camera.set_raised(false, true)
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			Sfx.play("time_up", -4.0)
-			sheet.open(round_state)
+			_begin_editing()
+		MatchDirector.Phase.SUBMITTED:
+			if not editor.visible: # the window was hidden all along, so the editor never opened
+				_open_editor()
+			if not editor.session.locked: # time ran out: nothing is lost
+				editor.session.submit(0.0)
+			editor.show_submitted()
+		MatchDirector.Phase.REVIEW:
+			sheet.open(round_state, editor.session)
+
+
+func _begin_editing() -> void:
+	while _exposing: # a photo taken in the last instant still counts
+		await get_tree().process_frame
+	if director.phase == MatchDirector.Phase.EDITING:
+		_open_editor()
+
+
+func _open_editor() -> void:
+	_show_world(false)
+	editor.open(EditSession.new(round_state.selection()), round_state.objectives)
+	Sfx.start_music()
+
+
+## The player sends in their photos before the clock runs out.
+func submit() -> void:
+	if director.phase == MatchDirector.Phase.EDITING and not editor.session.locked:
+		editor.session.submit(director.left())
+		director.enter(MatchDirector.Phase.SUBMITTED, RoundRules.SUBMITTED_SECONDS)
+
+
+## Five fixed views of the park to try presets on. None of them can walk away.
+func _open_workshop() -> void:
+	title.visible = false
+	if _samples.is_empty():
+		for v: Array in [[-22.0, 24.0, "gazebo", 1.0], [2.0, -28.0, "bridge", 1.0], [-3.4, 29.2, "dock", 1.0], [51.0, 6.0, "fountain", 1.0], [-50.0, 25.0, "stones", 1.0]]:
+			var at := Vector3(v[0], park.data.height_at(v[0], v[1]) + PlayerController.STAND_EYE, v[1])
+			var target := park.data.spawn
+			for s in _all:
+				if s.kind == v[2]:
+					target = s.global_position
+					break
+			var pose := Framing.Pose.new()
+			pose.xform = Transform3D(Basis.IDENTITY, at).looking_at(target, Vector3.UP)
+			pose.zoom = v[3]
+			pose.focus = at.distance_to(target)
+			var photo := Photo.new()
+			photo.number = _samples.size() + 1
+			await _develop(photo, pose)
+			_samples.append(photo)
+	_show_world(false)
+	editor.open_workshop(_samples)
 
 
 func _on_second(left: int) -> void:
 	if director.phase == MatchDirector.Phase.COUNTDOWN and left > 0:
 		_count.text = str(left)
 		Sfx.play("count", -4.0)
-	elif director.phase == MatchDirector.Phase.PHOTOGRAPHY and left <= 10 and left > 0:
+	elif director.phase in [MatchDirector.Phase.PHOTOGRAPHY, MatchDirector.Phase.EDITING] and left <= 10 and left > 0:
 		Sfx.play("tick", -12.0 if left > 5 else -5.0, 1.0 if left > 5 else 1.0 + (5 - left) * 0.06)
 
 
@@ -237,12 +313,14 @@ func _unhandled_input(event: InputEvent) -> void:
 func _pause() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Sfx.hold_music(true)
 	pause.open(true)
 
 
 func _resume() -> void:
 	pause.visible = false
 	get_tree().paused = false
+	Sfx.hold_music(false)
 	if director.phase in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_had_mouse = false
@@ -254,6 +332,13 @@ func _notification(what: int) -> void:
 
 
 # --- photographs ----------------------------------------------------------------------------
+
+func _develop(photo: Photo, pose: Framing.Pose) -> void:
+	photo.pose = pose
+	photo.image = await capture.expose(pose)
+	photo.image.generate_mipmaps() # small versions for the filmstrip, without shimmer
+	photo.texture = ImageTexture.create_from_image(photo.image)
+
 
 func shoot() -> void:
 	if _exposing or director.now < _next_shot:
@@ -272,8 +357,7 @@ func shoot() -> void:
 	Sfx.play("shutter", -1.0)
 	finder_view.close_shutter()
 	hud.update_round(round_state)
-	photo.image = await capture.expose(photo.pose)
-	photo.texture = ImageTexture.create_from_image(photo.image)
+	await _develop(photo, photo.pose)
 	finder_view.open_shutter()
 	camera.kick()
 	_exposing = false
@@ -325,6 +409,9 @@ func _process(delta: float) -> void:
 				# Between full looks, keep the marker on a moving subject.
 				var s: PhotoSubject = finder_view.sighting.subject
 				finder_view.sighting.merge(Framing.measure(camera.pose(), s.global_transform, s.half), true)
+		MatchDirector.Phase.EDITING:
+			if editor.visible and editor.session:
+				editor.set_time(director.left())
 	# A browser releases the mouse on Esc without telling the game, so losing it means pause.
 	if _playing():
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

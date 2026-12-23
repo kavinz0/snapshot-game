@@ -1,0 +1,600 @@
+extends Node
+## Uses the editing screen the way a player does: real mouse and key events, real layout, no park.
+##   tools/gd.sh 55 --headless res://tests/edit_test.tscn -- controls
+##   tools/gd.sh 55 --headless res://tests/edit_test.tscn -- layout
+
+const SIZES := [Vector2i(1280, 720), Vector2i(1280, 800), Vector2i(1280, 960), Vector2i(1534, 720), Vector2i(1280, 1024), Vector2i(1706, 720)]
+
+var ed: EditScreen
+var view: SubViewport
+var _failed := 0
+var _submits := 0
+var _pauses := 0
+var _closes := 0
+
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		_failed += 1
+	print("%s %s" % ["ok  " if ok else "FAIL", what])
+
+
+func _ready() -> void:
+	Settings.use_scratch()
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty() or args[0] == "controls":
+		await _keys()
+		await _mouse()
+		await _no_dead_buttons()
+		await _time()
+		await _workshop()
+		await _rebinding()
+		await _cost()
+	if args.is_empty() or args[0] == "layout":
+		await _layout()
+	print("[edit] %d failed" % _failed)
+	get_tree().quit(1 if _failed else 0)
+
+
+# --- a player -------------------------------------------------------------------------------
+
+func _photos(missing: Array = []) -> Array[Photo]:
+	var out: Array[Photo] = []
+	for i in 5:
+		if i in missing:
+			out.append(null)
+			continue
+		var p := Photo.new()
+		p.number = i + 1
+		p.objective = i
+		p.image = Image.create(960, 540, false, Image.FORMAT_RGB8)
+		p.image.fill(Color.from_hsv(i / 5.0, 0.5, 0.6))
+		p.image.generate_mipmaps()
+		p.texture = ImageTexture.create_from_image(p.image)
+		out.append(p)
+	return out
+
+
+func _objectives(title := "Photograph the gazebo") -> Array[Objective]:
+	var out: Array[Objective] = []
+	for i in 5:
+		var o := Objective.new()
+		o.title = title
+		out.append(o)
+	return out
+
+
+func _open(size := Vector2i(1366, 768), missing: Array = [], title := "Photograph the gazebo") -> void:
+	if view:
+		view.queue_free()
+		await get_tree().process_frame
+	view = SubViewport.new()
+	view.size = size
+	add_child(view)
+	ed = EditScreen.new()
+	_submits = 0
+	_pauses = 0
+	_closes = 0
+	ed.submit_pressed.connect(func() -> void:
+		_submits += 1
+		ed.session.submit(9.0)
+		ed.show_submitted())
+	ed.pause_wanted.connect(func() -> void: _pauses += 1)
+	ed.workshop_closed.connect(func() -> void: _closes += 1)
+	view.add_child(ed)
+	ed.open(EditSession.new(_photos(missing)), _objectives(title))
+	await _frames(3)
+
+
+func _frames(n := 1) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func key(code: int, times := 1) -> void:
+	for i in times:
+		for down in [true, false]:
+			var e := InputEventKey.new()
+			e.physical_keycode = (code & KEY_CODE_MASK) as Key
+			e.keycode = e.physical_keycode
+			e.ctrl_pressed = code & KEY_MASK_CTRL
+			e.shift_pressed = code & KEY_MASK_SHIFT
+			e.pressed = down
+			view.push_input(e, true)
+	await _frames()
+
+
+func _move(at: Vector2, held := false) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = at
+	e.global_position = at
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
+	view.push_input(e, true)
+
+
+func _button(at: Vector2, down: bool, which := MOUSE_BUTTON_LEFT, twice := false) -> void:
+	var e := InputEventMouseButton.new()
+	e.position = at
+	e.global_position = at
+	e.button_index = which
+	e.pressed = down
+	e.double_click = twice
+	e.factor = 1.0
+	view.push_input(e, true)
+
+
+func click(at: Variant, twice := false) -> void:
+	var p: Vector2 = at if at is Vector2 else (at as Control).get_global_rect().get_center()
+	_move(p)
+	_button(p, true, MOUSE_BUTTON_LEFT, twice)
+	_button(p, false)
+	await _frames()
+
+
+func wheel(at: Vector2, up: bool) -> void:
+	_move(at)
+	for down in [true, false]:
+		_button(at, down, MOUSE_BUTTON_WHEEL_UP if up else MOUSE_BUTTON_WHEEL_DOWN)
+	await _frames()
+
+
+func drag(from: Vector2, to: Vector2, steps := 12) -> void:
+	_move(from)
+	_button(from, true)
+	for i in range(1, steps + 1):
+		_move(from.lerp(to, float(i) / steps), true)
+		await _frames()
+	_button(to, false)
+	await _frames()
+
+
+func _on_track(id: String, v: float) -> Vector2:
+	var s: EditSlider = ed.panel.sliders[id]
+	return s.global_position + Vector2(s._x(v), s.size.y * 0.5)
+
+
+func val(id: String) -> float:
+	return ed.session.current().value(id)
+
+
+# --- tests ----------------------------------------------------------------------------------
+
+func _keys() -> void:
+	print("\n# Keyboard")
+	await _open()
+	for i: int in [2, 3, 4, 5, 1]:
+		await key(KEY_0 + i)
+		check(ed.session.selected == i - 1 and ed._heading.text == "PHOTO %d OF 5" % i, "%d shows photo %d" % [i, i])
+	await key(KEY_RIGHT)
+	check(is_equal_approx(val("exposure"), 0.2), "→ raises exposure by 0.2")
+	await key(KEY_MASK_SHIFT | KEY_RIGHT)
+	check(is_equal_approx(val("exposure"), 0.3), "Shift → adds a fine 0.1")
+	await key(KEY_LEFT, 2)
+	check(is_equal_approx(val("exposure"), -0.1), "← lowers it")
+	await key(KEY_DOWN, 2)
+	await key(KEY_LEFT, 4)
+	check(val("highlights") == -20.0, "↓ ↓ picks highlights, ← ← ← ← makes it −20")
+	await key(KEY_UP, 3)
+	await key(KEY_RIGHT)
+	check(val("grain") == 5.0, "↑ past the top wraps to grain")
+	await key(KEY_MASK_CTRL | KEY_C)
+	await key(KEY_3)
+	await key(KEY_MASK_CTRL | KEY_V)
+	check(val("highlights") == -20.0 and ed.session.selected == 2, "Ctrl+C, 3, Ctrl+V copies the look to photo 3")
+	await key(KEY_MASK_CTRL | KEY_Z)
+	check(ed.session.current().untouched(), "Ctrl+Z takes it back")
+	await key(KEY_MASK_CTRL | KEY_MASK_SHIFT | KEY_Z)
+	check(val("highlights") == -20.0, "Ctrl+Shift+Z brings it back")
+	await key(KEY_MASK_CTRL | KEY_Z)
+	await key(KEY_MASK_CTRL | KEY_Y)
+	check(val("highlights") == -20.0, "Ctrl+Y does the same")
+	await key(KEY_MASK_CTRL | KEY_MASK_SHIFT | KEY_V)
+	check(ed.session.edits.all(func(e: PhotoEdit) -> bool: return e.value("highlights") == -20.0), "Ctrl+Shift+V pastes on all five")
+	await key(KEY_SPACE)
+	check(ed._original and ed._pair.original and ed.stage._original, "Space shows the original")
+	await key(KEY_RIGHT)
+	check(not ed._original, "changing something shows the edit again")
+	await key(KEY_SPACE, 2)
+	check(not ed._original, "Space twice is back where it was")
+	await key(KEY_E)
+	check(ed.panel.tab == 1, "E opens Presets")
+	await key(KEY_E)
+	check(ed.panel.tab == 2 and ed.stage._framing, "E opens Tools with the crop frame")
+	await key(KEY_DOWN)
+	await key(KEY_RIGHT, 3)
+	check(ed.session.current().angle == 3.0, "arrows rotate on the Tools tab")
+	await key(KEY_Q, 2)
+	check(ed.panel.tab == 0 and not ed.stage._framing, "Q goes back")
+	for i in 3:
+		await key(KEY_6 + i)
+		check(ed.session.current().same_look(Settings.presets[i].look) and ed._quick[i].chosen, "%d uses %s" % [6 + i, Settings.presets[i].name])
+	await key(KEY_MASK_SHIFT | KEY_6)
+	check(ed.session.edits.all(func(e: PhotoEdit) -> bool: return e.same_look(Settings.presets[0].look)), "Shift+6 uses it on all five")
+	await key(KEY_R)
+	check(ed.session.current().untouched(), "R resets this photo")
+	await key(KEY_EQUAL)
+	check(ed.stage.zoom > 1.0, "= zooms in")
+	await key(KEY_MINUS, 2)
+	check(ed.stage.zoom == 1.0, "- zooms out")
+
+	await key(KEY_TAB)
+	check(ed.inventory.visible, "Tab opens all five photos")
+	await key(KEY_TAB)
+	check(not ed.inventory.visible, "Tab closes them")
+	await key(KEY_TAB)
+	await key(KEY_1)
+	check(not ed.inventory.visible and ed.session.selected == 0, "a number there opens that photo")
+	await key(KEY_ESCAPE)
+	check(ed.inventory.visible, "Esc goes back to the photos")
+	await key(KEY_RIGHT)
+	await key(KEY_DOWN)
+	await key(KEY_ENTER)
+	check(ed.session.selected == 4 and not ed.inventory.visible, "arrows and Enter pick photo 5")
+	await key(KEY_ESCAPE, 2)
+	check(_pauses == 1, "Esc from the photos asks for the pause menu")
+	await key(KEY_TAB)
+	await key(KEY_1)
+	for i in 5:
+		await key(KEY_ENTER)
+	check(ed.session.confirmed.all(func(c: bool) -> bool: return c) and _submits == 0, "Enter five times marks all five as done, and does not submit yet")
+	await key(KEY_ENTER)
+	check(_submits == 1 and ed.session.locked, "one more Enter submits")
+	var frozen := ed.session.edits.map(func(e: PhotoEdit) -> Array: return [e.look.duplicate(), e.angle])
+	for k: int in [KEY_RIGHT, KEY_6, KEY_MASK_SHIFT | KEY_7, KEY_R, KEY_MASK_CTRL | KEY_Z, KEY_MASK_CTRL | KEY_V, KEY_3, KEY_TAB, KEY_ENTER, KEY_MASK_CTRL | KEY_ENTER]:
+		await key(k)
+	await click(ed._submit)
+	await click(_on_track("tint", 60))
+	check(frozen == ed.session.edits.map(func(e: PhotoEdit) -> Array: return [e.look, e.angle]) and _submits == 1, "after submitting, no key or click changes anything")
+
+
+func _mouse() -> void:
+	print("\n# Mouse")
+	await _open()
+	await click(_on_track("contrast", 50))
+	check(absf(val("contrast") - 50.0) <= 1.0 and ed.panel._chosen[0] == 1, "click on a track sets it there (%d) and picks the row" % val("contrast"))
+	await drag(_on_track("contrast", 50), _on_track("contrast", -30))
+	check(absf(val("contrast") + 30.0) <= 1.0, "drag follows the pointer (%d)" % val("contrast"))
+	await key(KEY_MASK_CTRL | KEY_Z)
+	check(absf(val("contrast") - 50.0) <= 1.0, "a drag undoes as one step (%d)" % val("contrast"))
+	await drag(_on_track("saturation", 0), _on_track("saturation", 100) + Vector2(400, -300))
+	check(val("saturation") == 100.0, "leaving the track holds at the end")
+	await wheel(_on_track("tint", 0), true)
+	await wheel(_on_track("tint", 0), true)
+	await wheel(_on_track("tint", 0), false)
+	check(val("tint") == 1.0, "wheel moves a slider in fine steps")
+	await click(_on_track("saturation", 100), true)
+	check(val("saturation") == 0.0, "double-click returns a slider to zero")
+
+	var mid := ed.stage.global_position + ed.stage.size * 0.5
+	await wheel(mid + Vector2(120, 60), true)
+	await wheel(mid + Vector2(120, 60), true)
+	check(ed.stage.zoom > 1.3 and ed._zoom_note.visible, "wheel on the photo zooms (%d%%)" % (ed.stage.zoom * 100))
+	var pan := ed.stage._pan
+	await drag(mid, mid + Vector2(60, 40))
+	check(ed.stage._pan != pan, "dragging pans the zoomed photo")
+	await drag(mid, mid + Vector2(4000, 4000))
+	var r := ed.stage.photo_rect()
+	check(r.position.x <= 0.5 and r.position.y <= 0.5, "panning stops at the photo's edge")
+	await click(mid, true)
+	check(ed.stage.zoom == 1.0, "double-click fits it again")
+	await click(mid, true)
+	check(ed.stage.zoom == 2.5, "and zooms in when it already fits")
+	await key(KEY_2)
+	check(ed.stage.zoom == 1.0, "the next photo starts fitted")
+
+	await click(ed.panel._tab_buttons[2])
+	var f := ed.stage._frame_px()
+	var o := ed.stage.global_position
+	await drag(o + f.end, o + f.end - Vector2(200, 60))
+	var e := ed.session.current()
+	check(e.crop.size.x < 0.9 and absf(e.shape() - PhotoEdit.SOURCE_ASPECT) < 0.01 and e.crop.position.length() < 0.01, "dragging a corner crops, keeps the shape and holds the far corner (%s)" % e.crop)
+	await click(ed.panel._aspects[1])
+	f = ed.stage._frame_px()
+	await drag(o + f.position, o + f.position + Vector2(20, 110))
+	check(absf(e.shape() - PhotoEdit.SOURCE_ASPECT) > 0.1, "a free crop can take any shape (%.2f)" % e.shape())
+	f = ed.stage._frame_px()
+	var size := e.crop.size
+	await drag(o + f.get_center(), o + f.get_center() + Vector2(90, 30))
+	check(e.crop.size.is_equal_approx(size) and e.crop.position.x > 0.05, "dragging inside moves the frame")
+	await click(ed.panel._aspects[3])
+	check(absf(e.shape() - 1.0) < 0.01 and ed.panel._aspects[3].button_pressed, "1:1 makes it square")
+	var s := ed.panel._angle
+	await click(s.global_position + Vector2(s._x(12.0), s.size.y * 0.5))
+	check(absf(e.angle - 12.0) <= 0.5, "rotation slider (%s)" % e.angle)
+	await click(ed.panel._clear)
+	check(not e.has_crop() and ed.panel._clear.disabled, "undo crop and rotation")
+	await click(ed._undo)
+	check(e.has_crop(), "and undo brings the crop back")
+
+
+## Presses every button on every tab in a fresh editor. Each must change something.
+func _no_dead_buttons() -> void:
+	print("\n# Every button does something")
+	var dead := []
+	var pressed := 0
+	for tab in 3:
+		await _open()
+		ed.panel.open_tab(tab)
+		await _frames(2)
+		var count := _buttons_now().size()
+		for n in count:
+			await _open()
+			ed.panel.open_tab(tab)
+			# A photo with an edit, a step to undo, one to redo, a clipboard and a crop: all enabled.
+			ed.session.adjust("contrast", 33)
+			ed.session.shape("Crop", func(e: PhotoEdit) -> void: e.set_crop(Rect2(0.1, 0.1, 0.6, 0.6)))
+			ed.session.copy()
+			ed.session.seal()
+			ed.session.adjust("tint", 9)
+			ed.session.undo()
+			await _frames(2)
+			var b: BaseButton = _buttons_now()[n]
+			if b.disabled:
+				dead.append("%s is disabled when it should work" % _name_of(b))
+				continue
+			var before := _state()
+			await click(b)
+			pressed += 1
+			if _state() == before and not _is_current(b):
+				dead.append("tab %d: %s" % [tab, _name_of(b)])
+	check(dead.is_empty(), "%d buttons pressed, without effect: %s" % [pressed, dead])
+
+
+func _buttons_now() -> Array:
+	return ed.find_children("*", "BaseButton", true, false).filter(func(b: BaseButton) -> bool: return b.is_visible_in_tree())
+
+
+func _name_of(b: BaseButton) -> String:
+	if b is PhotoCard:
+		return "card %s %s" % [b.badge, b.caption]
+	var l := b.find_children("*", "Label", true, false)
+	return (b as Button).text if (b as Button).text != "" else (l[0].text if not l.is_empty() else b.tooltip_text)
+
+
+## Buttons for what is already showing: this photo, this tab, After, the crop shape in use.
+func _is_current(b: BaseButton) -> bool:
+	return b == ed._film[ed.session.selected] or b == ed.panel._tab_buttons[ed.panel.tab] or b == ed._pair._halves[1] or (b is Button and (b as Button).toggle_mode)
+
+
+func _state() -> Array:
+	return [ed.session.selected, ed.panel.tab, ed._original, ed.stage.zoom, ed.session.copied, ed.session.clipboard.duplicate(), ed.session._at, ed.session._history.size(), ed._submit_text.text, _submits, ed.inventory.visible,
+		ed.session.edits.map(func(e: PhotoEdit) -> Array: return [e.look.duplicate(), e.crop, e.angle, e.aspect]), Settings.presets.map(func(p: Dictionary) -> Dictionary: return p.look.duplicate()), ed._toast_text.text]
+
+
+func _time() -> void:
+	print("\n# The clock")
+	await _open()
+	var seen := []
+	for left: float in [29.0, 15.0, 8.0, 4.2]:
+		ed.set_time(left)
+		await _frames(2)
+		seen.append("%s %s" % [ed._pill_text.text, "edge" if ed._edge.visible else "no edge"])
+	check(seen == ["TIME RUNNING no edge", "TIME RUNNING no edge", "HURRY edge", "SUBMITTING IN 5 edge"], "words and the screen edge follow the time: %s" % [seen])
+	await click(ed._submit)
+	check(_submits == 0 and "4 photos not opened" in ed._submit_note.text, "submitting too early warns once: %s" % ed._submit_note.text)
+	await click(ed._submit)
+	check(_submits == 1, "and a second press submits")
+	check(ed._pill_text.text == "SUBMITTED", "the pill says submitted")
+	await _open()
+	ed.session.submit(0.0)
+	ed.show_submitted()
+	check(ed._pill_text.text == "TIME IS UP" and "submitted for you" in ed._toast_text.text, "at zero it says the photos went in by themselves")
+	await _open(Vector2i(1366, 768), [0, 1, 2, 3, 4])
+	await key(KEY_RIGHT)
+	await key(KEY_6)
+	await key(KEY_ENTER)
+	check(_submits == 1, "a round without photos can be submitted with Enter")
+
+
+func _workshop() -> void:
+	print("\n# Preset workshop")
+	await _open()
+	ed.close()
+	ed.open_workshop(_photos())
+	await _frames(3)
+	check(not ed.clock.visible and ed._name_bar.visible and not ed.panel._tab_buttons[1].visible, "no clock, a name field, only sliders")
+	await click(_on_track("tint", 40))
+	check(absf(Settings.presets[0].look.get("tint", 0.0) - 40.0) <= 1.0 and ed.session.edits[4].value("tint") == ed.session.edits[0].value("tint"), "a slider changes the preset on every sample")
+	await key(KEY_MASK_CTRL | KEY_C)
+	await click(ed._quick[1])
+	check(ed.slot == 1 and ed._name.text == "Cool Tone", "clicking a preset edits that one")
+	await key(KEY_MASK_CTRL | KEY_V)
+	check(ed.session.current().same_look(Settings.presets[0].look) and ed.session.edits[1].same_look(Settings.presets[1].look), "copy and paste works between presets")
+	await click(ed._name)
+	ed._name.text = "R6 & Σnow☃"
+	await key(KEY_R)
+	check(not ed.session.current().untouched(), "typing a name does not trigger shortcuts")
+	await key(KEY_ENTER)
+	ed._name.release_focus()
+	await _frames()
+	check(not ed._name.has_focus() and "☃" not in Settings.presets[1].name and Settings.presets[1].name.begins_with("R6 &"), "the name is saved without characters the font lacks: %s" % Settings.presets[1].name)
+	var again := ConfigFile.new()
+	again.load(Settings.path)
+	check(again.get_value("editing", "presets")[1].name == Settings.presets[1].name, "and is on disk")
+	var original: Button = ed._name_bar.get_child(2)
+	await click(original)
+	check(Settings.presets[1] == Presets.defaults()[1], "back to original")
+	await key(KEY_ESCAPE)
+	check(_closes == 1, "Esc leaves the workshop")
+	Settings.use_scratch()
+
+
+func _rebinding() -> void:
+	print("\n# Changing keys")
+	await _open()
+	var menu := ControlsMenu.new()
+	view.add_child(menu)
+	menu.open()
+	menu._show_group("editing")
+	await _frames(2)
+	ed.visible = false
+	await click(menu._buttons["edit_reset"])
+	check(menu._waiting == "edit_reset", "clicking a key waits for a new one")
+	await key(KEY_MASK_CTRL | KEY_W)
+	check(menu._waiting == "edit_reset" and "browser" in menu._note.text, "Ctrl+W is refused")
+	await key(KEY_G)
+	check(Settings.key_label("edit_reset") == "G" and menu._buttons["edit_reset"].text == "G", "G is taken")
+	await click(menu._buttons["edit_compare"])
+	await key(KEY_ESCAPE)
+	check(menu.visible and Settings.key_label("edit_compare") == "Space", "Esc keeps the old key")
+	menu.close()
+	ed.visible = true
+	ed.session.adjust("tint", 20)
+	await key(KEY_R)
+	check(val("tint") == 20.0, "the old key does nothing now")
+	await key(KEY_G)
+	check(val("tint") == 0.0, "the new key resets the photo")
+	menu.queue_free()
+	Settings.use_scratch()
+
+
+## Script time for one slider step with everything on screen updated.
+func _cost() -> void:
+	await _open()
+	var t := Time.get_ticks_usec()
+	for i in 400:
+		ed._adjust("contrast", (i % 100) + 1)
+	var each := (Time.get_ticks_usec() - t) / 400.0
+	print("\n# A slider step costs %.0f µs of script on this computer" % each)
+
+
+# --- layout ---------------------------------------------------------------------------------
+
+## Worst realistic data at every size: nothing outside the window, nothing on top of something
+## else, and no text cut unless it is meant to be and can be read in a tooltip.
+func _layout() -> void:
+	var longest := ""
+	var data: ParkData = load("res://assets/parks/evergreen/park.res")
+	var subjects: Array[PhotoSubject] = []
+	for s in data.subjects:
+		var x := PhotoSubject.new()
+		x.kind = s.kind
+		x.zone = s.zone
+		x.half = s.half
+		x.position = s.xform.origin
+		subjects.append(x)
+	for i in 200:
+		for o in ObjectiveGenerator.generate(i, data.spawn, subjects):
+			if UiKit.font(480).get_string_size(o.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > UiKit.font(480).get_string_size(longest, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x:
+				longest = o.title
+	print("longest objective: ", longest)
+	for name in ["WWWWWWWWWWWW", "Wintermorgen", "Moody Forest"]:
+		Settings.presets[["WWWWWWWWWWWW", "Wintermorgen", "Moody Forest"].find(name)].name = name
+	Settings.rebind("edit_photo_1", KEY_MASK_CTRL | KEY_MASK_SHIFT | KEY_K)
+	for size: Vector2i in SIZES:
+		for state in ["adjust", "presets", "tools", "missed", "inventory", "urgent", "armed", "submitted", "workshop"]:
+			await _open(size, [4] if state != "missed" else [0, 1, 2, 3, 4], longest)
+			ed.session.adjust("exposure", -1.9)
+			ed.session.adjust("temperature", -100)
+			match state:
+				"presets": ed.panel.open_tab(1)
+				"tools":
+					ed.panel.open_tab(2)
+					ed.session.shape("Rotation", func(e: PhotoEdit) -> void: e.set_angle(-44.5))
+				"inventory": await key(KEY_TAB)
+				"urgent": ed.set_time(4.9)
+				"armed":
+					ed.set_time(9.0)
+					await click(ed._submit)
+				"submitted":
+					ed.session.submit(0.0)
+					ed.show_submitted()
+				"workshop":
+					ed.close()
+					ed.open_workshop(_photos())
+			await _frames(3)
+			var wrong := _audit(size)
+			check(wrong.is_empty(), "%dx%d %s%s" % [size.x, size.y, state, "" if wrong.is_empty() else ": " + "; ".join(wrong)])
+		await _review(size, longest, "The Standing Stones")
+
+
+func _audit(size: Vector2i) -> PackedStringArray:
+	var out := _fit_problems(ed.inventory if ed.inventory.visible else ed, size)
+	# Things that must not touch each other.
+	var parts := [ed._heading.get_parent().get_parent(), ed.clock if ed.clock.visible else ed._name_bar, ed._pill, ed.stage, ed.panel, ed._film[0].get_parent(), ed._copy.get_parent().get_parent(), ed._quick[0].get_parent().get_parent().get_parent(), ed._submit]
+	if not ed.inventory.visible:
+		for i in parts.size():
+			for j in i:
+				if parts[i].is_visible_in_tree() and parts[j].is_visible_in_tree() and (parts[i] as Control).get_global_rect().grow(-1.0).intersects((parts[j] as Control).get_global_rect().grow(-1.0)):
+					out.append("%s overlaps %s" % [_label_of(parts[i]), _label_of(parts[j])])
+	for tool: Control in [ed._undo.get_parent(), ed._pair, ed._toast]:
+		for other: Control in [ed._undo.get_parent(), ed._pair, ed._toast, ed._zoom_note]:
+			if tool != other and tool.is_visible_in_tree() and other.is_visible_in_tree() and tool.modulate.a > 0.0 and other.modulate.a > 0.0 and tool.get_global_rect().intersects(other.get_global_rect()):
+				out.append("%s overlaps %s" % [_label_of(tool), _label_of(other)])
+	if size == Vector2i(1534, 720) and absf(ed.stage.size.x / ed.stage.size.y - PhotoEdit.SOURCE_ASPECT) > 0.02:
+		out.append("the photo does not fill its space: %s" % ed.stage.size)
+	out.append_array(_hanging(ed.stage, ed._pair))
+	if ed._film[0].size.x < 74.0:
+		out.append("filmstrip cards are only %d wide" % ed._film[0].size.x)
+	return out
+
+
+## Anything under `root` that leaves the screen or cannot show all of its text.
+func _fit_problems(root: Control, size: Vector2i) -> PackedStringArray:
+	var out := PackedStringArray()
+	var room := Rect2(Vector2.ZERO, size).grow(0.6)
+	for c: Control in root.find_children("*", "Control", true, false):
+		if not c.is_visible_in_tree() or c.modulate.a == 0.0 or c.size == Vector2.ZERO or c is PhotoView and c.get_parent() is EditStage:
+			continue
+		var r := c.get_global_rect()
+		if not room.encloses(r):
+			out.append("%s sticks out: %s" % [_label_of(c), r])
+		if c is Label and c.autowrap_mode == TextServer.AUTOWRAP_OFF and c.text != "":
+			var font: Font = c.get_theme_font("font")
+			var w := font.get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x
+			if w > c.size.x + 1.0 and not (c.clip_text and _has_tooltip(c)):
+				out.append("text cut: %s (%d of %d px)" % [c.text, c.size.x, w])
+		if c is Label and c.autowrap_mode != TextServer.AUTOWRAP_OFF and c.get_line_count() * c.get_line_height() > c.size.y + 2.0:
+			out.append("text too tall: " + c.text)
+		if c is Button and not c is OptionButton and c.text != "":
+			var w: float = c.get_theme_font("font").get_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, -1, c.get_theme_font_size("font_size")).x
+			if w > c.size.x - 4.0:
+				out.append("button text cut: %s" % c.text)
+	return out
+
+
+## The Before / After switch belongs on the photo or above it, never across its top edge.
+func _hanging(stage: EditStage, pair: Control) -> PackedStringArray:
+	var top := stage.photo_rect().position.y
+	return PackedStringArray(["the switch hangs over the top of the photo"] if pair.is_visible_in_tree() and top > pair.position.y and top < pair.position.y + pair.size.y else [])
+
+
+## The review with the most text it can ever hold: a missed objective, every slider moved, cropped.
+func _review(size: Vector2i, title: String, subject: String) -> void:
+	await _open(size)
+	ed.queue_free()
+	var sheet := ContactSheet.new()
+	view.add_child(sheet)
+	var r := PhotoRound.new()
+	r.objectives = _objectives(title)
+	r.photos = _photos()
+	for p in r.photos:
+		p.objective = -1
+		p.pose = Framing.Pose.new()
+		p.pose.zoom = 5.0
+		p.pose.flash = true
+		p.taken_at = 29.9
+		p.sightings = [{"kind": "x", "label": subject, "sharp": 0.5, "span": 0.3}]
+		for id: String in PhotoEdit.ADJUSTMENTS:
+			p.edit.adjust(id, PhotoEdit.ADJUSTMENTS[id].max)
+		p.edit.set_aspect(1.0)
+	var sent := EditSession.new(r.selection())
+	sent.submit(29.9)
+	sheet.open(r, sent)
+	await _frames(3)
+	var wrong := _fit_problems(sheet, size)
+	if size.x < 1600 and sheet._big.size.x > sheet._big.size.y * PhotoEdit.SOURCE_ASPECT + 6.0:
+		wrong.append("the photo does not fill its space: %s" % sheet._big.size)
+	wrong.append_array(_hanging(sheet._big, sheet._pair))
+	check(wrong.is_empty(), "%dx%d review%s" % [size.x, size.y, "" if wrong.is_empty() else ": " + "; ".join(wrong)])
+
+
+func _has_tooltip(c: Control) -> bool:
+	return c.tooltip_text != "" or (c.get_parent() is Control and (c.get_parent() as Control).tooltip_text != "")
+
+
+func _label_of(c: Control) -> String:
+	if c is Label or c is Button:
+		return "\"%s\"" % c.text
+	var l := c.find_children("*", "Label", true, false)
+	return "%s(%s)" % [c.get_class(), l[0].text if not l.is_empty() else ""]

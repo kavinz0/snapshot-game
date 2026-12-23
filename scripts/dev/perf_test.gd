@@ -78,6 +78,7 @@ func _ready() -> void:
 			await get_tree().process_frame
 			worst = maxf(worst, (Time.get_ticks_usec() - before) / 1000.0)
 		shots.append(snappedf(worst, 0.1))
+	var editing := await _editing()
 	var total := PerfOverlay.stats(all)
 	report = {
 		"profile": Graphics.profile, "internal": str(Graphics.internal_size()), "window": str(get_window().size),
@@ -85,11 +86,46 @@ func _ready() -> void:
 		"average_fps": snappedf(total.average_fps, 0.1), "low_1_fps": snappedf(total.low_1_fps, 0.1), "worst_ms": snappedf(total.worst_ms, 0.1),
 		"peak_draw_calls": peak_calls, "peak_triangles": peak_tris,
 		"video_mb": roundi(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
-		"shutter_worst_ms": shots, "stops": stops,
+		"shutter_worst_ms": shots, "editing": editing, "stops": stops,
 	}
 	print("[perf] ", JSON.stringify(report))
 	if not OS.has_feature("web"):
 		get_tree().quit()
+
+
+## The editor under load: a slider moving on every frame, then a new photo or preset every few.
+func _editing() -> Dictionary:
+	var five: Array[Photo] = []
+	for i in 5:
+		five.append(main.round_state.photos[i % main.round_state.photos.size()])
+	main.round_state.photos.clear()
+	main.director.enter(MatchDirector.Phase.EDITING, 600.0)
+	while not main.editor.visible:
+		await get_tree().process_frame
+	main.editor.open(EditSession.new(five), main.round_state.objectives)
+	main.director.ends_at = main.director.now + 9.0 # the busiest seconds: pulses, music, edge
+	await _settle(30)
+	var out := {}
+	for part in ["sliders", "switching"]:
+		var samples := PackedFloat32Array()
+		var t := 0.0
+		var n := 0
+		while t < 2.5:
+			var before := Time.get_ticks_usec()
+			if part == "sliders":
+				main.editor._adjust(["exposure", "contrast", "sharpness", "vignette"][(n / 40) % 4], n % 90 * (0.02 if (n / 40) % 4 == 0 else 1.0))
+			elif n % 12 == 0:
+				main.editor._choose(n / 12 % 5)
+				main.editor._use_preset(n / 12 % 3, n % 48 == 0)
+			await get_tree().process_frame
+			var dt := (Time.get_ticks_usec() - before) / 1e6
+			t += dt
+			n += 1
+			samples.append(dt)
+		var s := PerfOverlay.stats(samples)
+		out[part] = {"fps": snappedf(s.average_fps, 0.1), "low": snappedf(s.low_1_fps, 0.1), "worst_ms": snappedf(s.worst_ms, 0.1)}
+	out["draw_calls"] = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	return out
 
 
 func _settle(frames: int) -> void:

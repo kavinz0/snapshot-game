@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 (22 December 2026): Stage 2, Editing
+
+Added
+- 30-second editing phase after the photography phase, so a solo round is now the full 60 seconds
+- Editing screen after target picture 14: large preview, ten sliders, crop and rotation, before and after, zoom, filmstrip, all-photos view
+- Copy and paste, undo and redo, reset, apply to every photo
+- Three presets that the player can change, rename and restore, with a preset editor on the title screen
+- Photos are submitted by themselves at zero. Submitting early asks once more if a photo was never opened
+- The clock changes at 20, 10 and 5 seconds, in colour, words, size and music
+- Every key can be changed. Separate volumes for effects and for music
+- The review shows the edited photos, with before and after
+- New tests: every editor control by real key and mouse events, layout at six window sizes, the shader's pixels, and a whole 60-second round
+
+Fixed
+- The park's background sound played once and stopped
+- The review panel stayed narrow on wide windows
+- A round whose window was hidden when time ran out could not reach the review
+
 ## 0.1.0 (22 December 2026): Stage 1, Foundation
 
 Added
