@@ -14,7 +14,8 @@ var capture: PhotoCapture
 var director: MatchDirector
 var online: OnlineMatch
 var power_ups: PowerUps
-var dazzle: FlashOverlay
+var interference: Interference
+var _jammed := false
 var round_state: PhotoRound
 var sets := [] ## what each place in an online match has to photograph
 var marks: SubjectMarks
@@ -113,9 +114,9 @@ func _build_ui() -> void:
 	_ui.add_child(marks)
 	finder_view = Viewfinder.new()
 	finder_view.camera = camera
-	_ui.add_child(finder_view)
-	dazzle = FlashOverlay.new()
-	_ui.add_child(dazzle)
+	interference = Interference.new(finder_view)
+	_ui.add_child(interference)
+	_ui.add_child(finder_view) # above the static, so the recovery dial can be read
 	hud = Hud.new()
 	hud.camera = camera
 	_ui.add_child(hud)
@@ -166,6 +167,10 @@ func _build_ui() -> void:
 ## Draws every material and the capture pass once behind the loading cover, because WebGL
 ## compiles shaders on first use and that would otherwise stall the first photo.
 func _warm_up() -> void:
+	var ring := SubjectMarks.make_ring()
+	world.add_child(ring)
+	ring.global_position = player.global_position
+	interference.start(60.0)
 	for yaw: float in [0.0, 1.6, 3.1, 4.7]:
 		player.yaw = yaw
 		await RenderingServer.frame_post_draw
@@ -173,6 +178,8 @@ func _warm_up() -> void:
 	camera.raised = true
 	camera.amount = 1.0
 	await RenderingServer.frame_post_draw
+	ring.queue_free()
+	interference.stop()
 	var photo := Photo.new()
 	await _develop(photo, camera.pose())
 	camera.raised = false
@@ -244,7 +251,8 @@ func _on_phase(phase: MatchDirector.Phase) -> void:
 	roll.visible = false
 	if phase not in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]:
 		power_ups.clear()
-		dazzle.stop()
+		interference.stop()
+		_jammed = false
 	match phase:
 		MatchDirector.Phase.PHOTOGRAPHY:
 			player.active = not pause.visible
@@ -368,7 +376,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("use_2") and not event.is_echo():
 		power_ups.use(1)
 	elif event.is_action_pressed("target") and online.alone():
-		hud.toast("Nobody else is here to flash", false)
+		hud.toast("Nobody else is here to disrupt", false)
 	elif not camera.handle(event):
 		return
 	get_viewport().set_input_as_handled()
@@ -452,6 +460,10 @@ func photo_here() -> Photo:
 ## is refused here costs nothing. One that is allowed has used the camera and names the subject it
 ## takes from the others.
 func may_take(photo: Photo) -> bool:
+	if online.jammed_left() > 0.0:
+		Sfx.play("empty")
+		hud.toast("Camera disrupted. Back in %d s" % ceili(online.jammed_left()), false)
+		return false
 	if round_state.uses_left <= 0:
 		Sfx.play("empty")
 		hud.toast("No camera uses left", false)
@@ -559,7 +571,7 @@ func _give_back(number: int, reason: String) -> Photo:
 ## What the viewfinder says about the subject in frame right now.
 func _look() -> void:
 	if camera.targeting:
-		finder_view.sighting = online.aim()
+		finder_view.sighting = online.aim() if online.charge() >= 1.0 else {}
 		finder_view.hint = finder_view.sighting.get("why", "")
 		finder_view.wanted = finder_view.hint == ""
 		return
@@ -603,7 +615,15 @@ func _process(delta: float) -> void:
 			player.pitch = 0.015
 		MatchDirector.Phase.PHOTOGRAPHY:
 			hud.set_time(director.left(), director.full())
-			hud.show_safe(online.safe_left())
+			var jammed := online.jammed_left()
+			hud.show_status(jammed, online.safe_left())
+			finder_view.jammed = jammed / director.config.flash_seconds
+			finder_view.charge = online.charge()
+			finder_view.ready_in = online.rest_left()
+			if _jammed and jammed <= 0.0:
+				Sfx.play("ready", -5.0)
+				hud.toast("Camera restored", true)
+			_jammed = jammed > 0.0
 			if camera.raised and director.now >= _next_look:
 				_next_look = director.now + LOOK_EVERY
 				_look()

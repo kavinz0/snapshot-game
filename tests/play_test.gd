@@ -440,13 +440,13 @@ func _aiming() -> void:
 		var rising := true
 		var most := 0.0
 		for i in 520:
-			var k := FlashOverlay.strength(i / 100.0, 5.0, soft)
+			var k := Interference.strength(i / 100.0, 2.0, soft)
 			if (k < was - 0.0001 and rising) or (k > was + 0.0001 and not rising):
 				rising = not rising
 				turns += 1
 			was = k
 			most = maxf(most, k)
-		check(turns == 1 and was == 0.0 and most <= (0.31 if soft else 0.95), "the %s flash rises once and fades once, at most %d%%" % ["softer" if soft else "normal", roundi(most * 100)])
+		check(turns == 1 and was == 0.0 and most <= (0.31 if soft else 0.95), "the %s disruption rises once and fades once, at most %d%%" % ["softer" if soft else "normal", roundi(most * 100)])
 
 
 # --- competing for the same subjects ----------------------------------------------------------
@@ -469,6 +469,7 @@ func _rivals() -> void:
 	await _photos_of_contested_ducks()
 	await _back_after_a_drop()
 	await _marks_in_the_park()
+	await _disrupted()
 
 
 ## A photo of this very subject, from wherever it is possible. Moves the player there.
@@ -573,6 +574,52 @@ func _marks_in_the_park() -> void:
 	main.director.enter(MatchDirector.Phase.TITLE)
 	await _tick(5)
 	check(marks.rings().is_empty(), "the end of photography clears everything")
+	on.playing = false
+
+
+## What a disruption does to the one who is hit and to the one who did it.
+func _disrupted() -> void:
+	var on := _online_match()
+	var shot := await _photo_of("duck_0")
+	var now := main.director.since_start()
+	main.camera.set_raised(true, true)
+	on._on_message({"t": "flashed", "by": 1, "slot": 3, "until": now + 2.0, "safe": now + 8.0, "ready": now + 8.0})
+	await _tick(12)
+	check(_toast() == "Lily disrupted your camera", "whoever is hit knows by whom: %s" % _toast())
+	check(main.interference.visible and on.jammed_left() > 1.6 and main.hud.status_text() == "Camera back in 2 s", "the picture is disturbed and the seconds are counted: %s" % main.hud.status_text())
+	check(main.camera.raised, "the camera stays where it is")
+	main.shoot()
+	check(main.round_state.photos.is_empty() and main.round_state.uses_left == 10 and not main._exposing, "the shutter is locked, and pressing it costs nothing")
+	check(_toast().begins_with("Camera disrupted"), "it says why: %s" % _toast())
+	var from := player.global_position
+	player.active = true
+	Input.action_press("move_forward")
+	await _tick(30)
+	Input.action_release("move_forward")
+	check(player.global_position.distance_to(from) > 0.4, "walking goes on")
+	await _tick(90)
+	check(not main.interference.visible and on.jammed_left() == 0.0 and _toast() == "Camera restored", "after two seconds everything is back: %s" % _toast())
+	check(main.hud.status_text().begins_with("Safe for "), "and safe for a while: %s" % main.hud.status_text())
+	shot = await _photo_of("duck_0")
+	check(main.may_take(shot), "photos work again")
+	now = main.director.since_start()
+	on._on_message({"t": "flashed", "by": 3, "slot": 1, "until": now + 2.0, "safe": now + 8.0, "ready": now + 8.0})
+	check(main.round_state.uses_left == 8 and _toast() == "You disrupted Lily", "doing it costs a camera use: %s" % _toast())
+	on.flash_player()
+	check(_toast() == "Ready again in 8 seconds", "and takes eight seconds to recover: %s" % _toast())
+	main.camera.targeting = true
+	main.camera.set_raised(true, true)
+	main.camera.targeting = true
+	await _tick(15)
+	check(main.finder_view.sighting.is_empty() and main.finder_view.charge < 0.2, "the crosshair shows how far it has recovered")
+	on._on_message({"t": "refused", "flash": true, "n": 0, "why": "not ready yet"})
+	check(_toast() == "Not ready yet", "a refusal is explained: %s" % _toast())
+	now = main.director.since_start()
+	on._on_message({"t": "flashed", "by": 1, "slot": 3, "until": now + 2.0, "safe": now + 8.0, "ready": now + 8.0})
+	main.director.enter(MatchDirector.Phase.EDITING, 60.0)
+	await _tick(5)
+	check(not main.interference.visible and on.jammed_left() == 0.0, "the end of photography ends a disruption")
+	main.director.enter(MatchDirector.Phase.TITLE)
 	on.playing = false
 
 

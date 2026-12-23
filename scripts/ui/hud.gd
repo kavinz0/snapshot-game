@@ -3,6 +3,9 @@ extends Control
 ## In-round display. The centre of the screen stays empty; camera readouts appear only while the
 ## camera is raised.
 
+const CLOSED := preload("res://assets/icons/camera_off.svg")
+const SHIELD := preload("res://assets/icons/shield.svg")
+
 var camera: HandheldCamera
 
 var _uses: Label
@@ -33,6 +36,8 @@ var _power_ups: PowerUps
 var _power_rows: Array[Dictionary] = []
 var _safe: PanelContainer
 var _safe_text: Label
+var _safe_icon: TextureRect
+var _locked := false ## the shutter, during a disruption
 var _compass: Control
 var _needle := {}
 
@@ -194,7 +199,8 @@ func _build_toast() -> void:
 func _build_extras() -> void:
 	_safe = UiKit.panel(UiKit.box(UiKit.PANEL, 11, 12, 6))
 	var r := UiKit.row(8)
-	r.add_child(UiKit.icon("shield", 18, UiKit.GREEN))
+	_safe_icon = UiKit.icon("shield", 18, UiKit.GREEN)
+	r.add_child(_safe_icon)
 	_safe_text = UiKit.label("", 14, 620)
 	r.add_child(_safe_text)
 	_safe.add_child(r)
@@ -238,11 +244,22 @@ func _power_row(id: String, key: String) -> void:
 	_power_rows.append({"id": id, "label": l, "note": note, "on": on})
 
 
-## Every frame from Main: how long nobody can flash this player.
-func show_safe(seconds: float) -> void:
-	_safe.visible = seconds > 0.0
-	if _safe.visible:
-		_safe_text.text = "Safe from flashes for %d s" % ceili(seconds)
+## Every frame from Main: seconds until a disrupted camera works again, and how long nobody can
+## disrupt it after that.
+func show_status(jammed: float, safe: float) -> void:
+	if _locked != (jammed > 0.0):
+		_locked = jammed > 0.0
+		_shutter_ring.queue_redraw()
+	_safe.visible = jammed > 0.0 or safe > 0.0
+	if not _safe.visible:
+		return
+	_safe_icon.texture = CLOSED if jammed > 0.0 else SHIELD
+	_safe_icon.modulate = UiKit.AMBER if jammed > 0.0 else UiKit.GREEN
+	_safe_text.text = "Camera back in %d s" % ceili(jammed) if jammed > 0.0 else "Safe for %d s" % ceili(safe)
+
+
+func status_text() -> String:
+	return _safe_text.text if _safe.visible else ""
 
 
 func _draw_compass() -> void:
@@ -389,7 +406,8 @@ func _process(_delta: float) -> void:
 	for p in _camera_parts:
 		p.modulate.a = a
 		p.visible = a > 0.01
-	_hint.text = ("LEFT CLICK TO FLASH A PLAYER, USES ONE PHOTO" if camera.targeting else "LEFT CLICK TO TAKE PHOTO") if camera.raised else "RIGHT CLICK TO RAISE CAMERA"
+	_hint.get_parent().visible = not (_locked and camera.raised)
+	_hint.text = ("LEFT CLICK TO DISRUPT A PLAYER, COSTS ONE CAMERA USE" if camera.targeting else "LEFT CLICK TO TAKE PHOTO") if camera.raised else "RIGHT CLICK TO RAISE CAMERA"
 	for r in _power_rows:
 		r.label.visible = not camera.raised
 		if r.on and _power_ups.running.has(r.id):
@@ -430,4 +448,4 @@ func _draw_shutter() -> void:
 	var c := _shutter_ring.size * 0.5
 	_shutter_ring.draw_circle(c, 32.0, Color(UiKit.INK, 0.8), true, -1.0, true)
 	_shutter_ring.draw_arc(c, 28.5, 0, TAU, 48, UiKit.TEXT, 2.5, true)
-	_shutter_ring.draw_circle(c, 23.5, UiKit.TEXT if _uses.text != "0" else UiKit.MUTED.darkened(0.4), true, -1.0, true)
+	_shutter_ring.draw_circle(c, 23.5, UiKit.TEXT if _uses.text != "0" and not _locked else UiKit.MUTED.darkened(0.4), true, -1.0, true)

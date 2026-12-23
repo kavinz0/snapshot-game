@@ -503,7 +503,7 @@ func shot_online() -> void:
 	await _wait(0.5)
 	await _save("online-hit")
 	main.camera.set_raised(false)
-	while not main.dazzle.visible and main.director.left() > 60.0:
+	while not main.interference.visible and main.director.left() > 60.0:
 		await get_tree().process_frame
 	for i in 3:
 		await _save("online-flashed-%d" % (i + 1))
@@ -555,17 +555,50 @@ func _turn_to(p: Vector3) -> void:
 	main.player.pitch = atan2(d.y, Vector2(d.x, d.z).length())
 
 
-## An animal that another player has taken: ring, dial, viewfinder, the moment it is free again.
-## The server's message is the real one, sent by hand because this window plays alone.
-func shot_contest() -> void:
-	var kind := "deer" if "--deer" in OS.get_cmdline_user_args() else "duck"
+## Both sides of a disruption. The messages are the real ones, sent by hand because this window plays
+## alone; with other players: tools/shots_online.sh.
+func shot_disrupt() -> void:
+	_contest_round("duck")
+	var s := main.subject("duck_1")
+	await _stand(s.global_position.x - 3.0, s.global_position.z + 7.0, s.global_position + Vector3(0, 0.6, 0), 1.6)
+	var now := main.director.since_start()
+	main.online._on_message({"t": "flashed", "by": 1, "slot": 0, "until": now + 2.0, "safe": now + 8.0, "ready": now + 8.0})
+	await _wait(0.9)
+	await _save("disrupted-camera")
+	Settings.soft_flash = true
+	await _wait(0.1)
+	await _save("disrupted-softer")
+	Settings.soft_flash = false
+	main.camera.set_raised(false, true)
+	await _wait(0.1)
+	await _save("disrupted-walking")
+	await _wait(maxf(now + 2.2 - main.director.since_start(), 0.0))
+	await _save("disrupted-restored")
+	now = main.director.since_start()
+	main.online._on_message({"t": "flashed", "by": 0, "slot": 1, "until": now + 2.0, "safe": now + 8.0, "ready": now + 8.0})
+	main.camera.set_raised(true, true)
+	main.camera.targeting = true
+	await _wait(3.0)
+	await _save("disrupt-cooldown")
+	main.online.playing = false
+
+
+func _contest_round(kind: String) -> void:
 	main._resume()
 	main.start_round(7, MatchConfig.named(), main.director.now, [kind, "fountain"] as Array[String], 0)
 	main.director.enter(MatchDirector.Phase.PHOTOGRAPHY, main.director.config.photo_seconds)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main._had_mouse = false # or the menu opens when another window gets the mouse
 	main.online.playing = true
-	main.online._names = {1: "Lily"}
+	main.online.net.slot = 0
+	main.online._names = {0: "Me", 1: "Lily"}
+
+
+## An animal that another player has taken: ring, dial, viewfinder, the moment it is free again.
+## The server's message is the real one, sent by hand because this window plays alone.
+func shot_contest() -> void:
+	var kind := "deer" if "--deer" in OS.get_cmdline_user_args() else "duck"
+	_contest_round(kind)
 	var s := main.subject("deer_1" if kind == "deer" else "duck_1")
 	var from := s.global_position + (Vector3(5, 0, -5) if kind == "deer" else Vector3(-3.0, 0, 7))
 	await _stand(from.x, from.z, s.global_position + Vector3(0, 0.6, 0))

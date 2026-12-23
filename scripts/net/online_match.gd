@@ -28,6 +28,8 @@ var _locked_at := 0.0
 var _jobs: Array[Dictionary] = []
 var _rounds := {} ## slot -> {round, score, photos}
 var _safe_until := -1.0
+var _jammed_until := -1.0 ## match time; until then the shutter is locked
+var _rest_until := -1.0 ## match time; until then this player cannot disrupt anybody
 var _badge: PanelContainer
 var _badge_text: Label
 
@@ -143,6 +145,8 @@ func _begin(room: Dictionary) -> void:
 	_jobs.clear()
 	_saved = ""
 	_safe_until = -1.0
+	_jammed_until = -1.0
+	_rest_until = -1.0
 	lobby.visible = false
 	board.visible = false
 	_main.title.visible = false
@@ -211,7 +215,7 @@ func _on_message(m: Dictionary) -> void:
 		"refused":
 			if playing and _main.director.phase == MatchDirector.Phase.PHOTOGRAPHY:
 				if m.get("flash", false):
-					_main.hud.toast({"still safe": "That player is still safe", "too far away": "Too far away"}.get(m.why, "The flash missed"), false)
+					_main.hud.toast({"still safe": "That player is still safe", "too far away": "Too far away", "not ready yet": "Not ready yet", "disrupted": "Your own camera is disrupted"}.get(m.why, "The disruption missed"), false)
 				else: # the match does not know this photo, so it must not stay in the list here either
 					_main.photo_refused(int(m.n), m.why)
 		"flashed":
@@ -333,7 +337,7 @@ func _process(delta: float) -> void:
 	_count()
 
 
-# --- the player flash -----------------------------------------------------------------------
+# --- disrupting another player --------------------------------------------------------------
 
 ## The player this camera points at: near the middle, close enough and not behind anything.
 ## {player, seen, why}; `why` is empty when a flash would work.
@@ -362,6 +366,14 @@ func aim() -> Dictionary:
 
 
 func flash_player() -> void:
+	var rest := rest_left()
+	if jammed_left() > 0.0:
+		_main.hud.toast("Your own camera is disrupted", false)
+		return
+	if rest > 0.0:
+		Sfx.play("empty")
+		_main.hud.toast("Ready again in %d second%s" % [ceili(rest), "" if rest <= 1.0 else "s"], false)
+		return
 	var a := aim()
 	if a.is_empty() or a.why != "":
 		_main.hud.toast("No player in the middle of the frame" if a.is_empty() else "%s is %s" % [a.label, a.why], false)
@@ -376,7 +388,9 @@ func _on_flashed(m: Dictionary) -> void:
 	var c := _main.director.config
 	if _others.has(int(m.slot)):
 		_others[int(m.slot)].safe_until = m.safe
+		_others[int(m.slot)].jammed_until = m.until
 	if int(m.by) == net.slot:
+		_rest_until = m.ready
 		_main.round_state.use_camera()
 		_main.hud.update_round(_main.round_state)
 		_main.finder_view.close_shutter()
@@ -384,17 +398,32 @@ func _on_flashed(m: Dictionary) -> void:
 		_main.camera.kick()
 		_main.camera.targeting = false
 		Sfx.play("shutter", -1.0)
-		_main.hud.toast("You flashed %s" % _names.get(int(m.slot), "a player"), true)
+		_main.hud.toast("You disrupted %s" % _names.get(int(m.slot), "a player"), true)
 		if _others.has(int(m.slot)):
 			_others[int(m.slot)].shown_until = m.until
 	if int(m.slot) == net.slot:
 		_safe_until = m.safe
-		_main.dazzle.start(c.flash_seconds)
-		Sfx.play("shutter", -4.0, 0.7)
-		_main.hud.toast("%s flashed you" % by, false)
+		_jammed_until = m.until
+		_main.interference.start(c.flash_seconds)
+		Sfx.play("jammed", -3.0)
+		_main.hud.toast("%s disrupted your camera" % by, false)
 
 
-## Seconds during which nobody can flash this player.
+## Seconds until this camera works again.
+func jammed_left() -> float:
+	return maxf(_jammed_until - _main.director.since_start(), 0.0) if playing and _main.director.phase == MatchDirector.Phase.PHOTOGRAPHY else 0.0
+
+
+## 1 when this player can disrupt somebody, rising from 0 after they have.
+func charge() -> float:
+	return clampf(1.0 - rest_left() / _main.director.config.flash_rest, 0.0, 1.0)
+
+
+func rest_left() -> float:
+	return maxf(_rest_until - _main.director.since_start(), 0.0)
+
+
+## Seconds during which nobody can disrupt this player.
 func safe_left() -> float:
 	return maxf(_safe_until - _main.director.since_start(), 0.0) if playing else 0.0
 

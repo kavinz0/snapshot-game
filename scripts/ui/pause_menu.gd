@@ -45,7 +45,7 @@ func _ready() -> void:
 	_toggle(switches, "Invert vertical look", Settings.invert_y, func(v: bool) -> void: Settings.invert_y = v)
 	_toggle(switches, "Head bob", Settings.head_bob, func(v: bool) -> void: Settings.head_bob = v)
 	_toggle(switches, "Reduced motion", Settings.reduced_effects, func(v: bool) -> void: Settings.reduced_effects = v)
-	_toggle(switches, "Softer player flashes", Settings.soft_flash, func(v: bool) -> void: Settings.soft_flash = v)
+	_toggle(switches, "Softer disruption", Settings.soft_flash, func(v: bool) -> void: Settings.soft_flash = v)
 	_toggle(switches, "Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN, func(v: bool) -> void: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED))
 	var keys := _line(switches, "Keys")
 	var change := UiKit.button("Change keys", false, 15)

@@ -20,6 +20,7 @@ const MAX_SMALL = 40000;
 const EXTRA_TIME = 3; // a Time Fragment, as in PowerUps.EXTRA_TIME
 const NUMBERS = 40; // photo numbers are never used twice, also not after a photo that did not count
 const LAG_EXCUSE = 0.4; // how much earlier than its arrival a claim may say it was
+const JAM_GRACE = 0.4; // what a disrupted player does before the news can have reached them counts
 const POSE_FLOATS = 15; // 12 for the transform, zoom, focus, flash
 
 export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Photographer';
@@ -84,7 +85,7 @@ export class Room {
 	}
 
 	enter(p, taking_part) {
-		Object.assign(p, { in: taking_part, ready: false, shots: [], lost: [], number: 0, edits: {}, done: false, left: 0, flashes: 0, safe: 0, extra: 0, at: null, moved: false, votes: null, backlog: [] });
+		Object.assign(p, { in: taking_part, ready: false, shots: [], lost: [], number: 0, edits: {}, done: false, left: 0, flashes: 0, safe: 0, hit: 0, jammed: 0, rested: 0, extra: 0, at: null, moved: false, votes: null, backlog: [] });
 	}
 
 	drop(p, link) { // the connection is gone; the place stays for a while
@@ -259,22 +260,29 @@ export class Room {
 		this.send(p, { t: 'lost', n: s.n, id: s.on, by, until });
 	}
 
-	// One camera use to dazzle another player for a few seconds. The server decides, so nobody can be
-	// flashed twice in a row, from too far away or by a message that was made up.
+	// One camera use to disrupt another player's camera for two seconds. The server decides, so nobody
+	// can be hit twice in a row, from too far away or by a message that was made up.
 	flash(p, m) {
-		const time = this.time(), { seconds, safe_seconds, reach } = modes.flash;
+		const time = this.time(), { seconds, safe_seconds, cooldown_seconds, reach } = modes.flash;
 		const q = this.playing().find((o) => o.slot === m.slot);
 		let why = '';
 		if (this.phase !== 'match' || !p.in || time < this.config_countdown() || time > this.photoEnd() + p.extra) why = 'no match';
 		else if (p.shots.length + p.flashes >= CAMERA_USES) why = 'no camera uses left';
 		else if (!q || q === p || !q.link || !q.at || !p.at) why = 'nobody there';
+		else if (this.isJammed(p, time)) why = 'disrupted';
+		else if (time < p.rested) why = 'not ready yet';
 		else if (time < q.safe) why = 'still safe';
 		else if (Math.hypot(p.at.x - q.at.x, p.at.z - q.at.z) > reach + 5) why = 'too far away';
 		if (why) return this.send(p, { t: 'refused', flash: true, n: 0, why });
 		p.flashes++;
-		q.safe = time + seconds + safe_seconds;
-		this.send(null, { t: 'flashed', by: p.slot, slot: q.slot, until: time + seconds, safe: q.safe });
+		p.rested = time + cooldown_seconds;
+		q.hit = time;
+		q.jammed = time + seconds;
+		q.safe = q.jammed + safe_seconds;
+		this.send(null, { t: 'flashed', by: p.slot, slot: q.slot, until: q.jammed, safe: q.safe, ready: p.rested });
 	}
+
+	isJammed(p, time) { return time > p.hit + JAM_GRACE && time < p.jammed; }
 
 	refuse(p, m) {
 		if (this.phase !== 'match' || !p.in) return 'no match';
@@ -285,6 +293,7 @@ export class Room {
 		const patience = 2.5 + (this.now() - (p.backAt ?? -99) < 5 ? p.away + 5 : 0);
 		if (!Number.isFinite(m.at) || m.at < this.config_countdown() || m.at > this.photoEnd() + p.extra + 0.1 || m.at > this.time() + 0.5 || m.at < this.time() - patience) return 'wrong time';
 		if (last && m.at - last.at < 0.3) return 'too fast';
+		if (this.isJammed(p, m.at)) return 'disrupted';
 		const raw = Buffer.from(String(m.pose ?? ''), 'base64');
 		if (raw.length !== POSE_FLOATS * 4) return 'wrong pose';
 		const f = Array.from({ length: POSE_FLOATS }, (_, i) => raw.readFloatLE(i * 4));

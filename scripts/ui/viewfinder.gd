@@ -3,10 +3,15 @@ extends Control
 ## Everything drawn over the lens while the camera is up: frame brackets, grid, focus reticle,
 ## the detected subject and the shutter blades. Drawn in one pass, redrawn only while visible.
 
+const CLOSED := preload("res://assets/icons/camera_off.svg")
+
 var camera: HandheldCamera
 var sighting := {}          ## best subject in frame, {} for none
 var wanted := false         ## it would complete an open objective
 var hint := ""
+var jammed := 0.0           ## the share of a disruption that is still to come, 0 when the camera works
+var charge := 1.0           ## 1 when this player can disrupt somebody
+var ready_in := 0.0         ## seconds until then
 
 var _shutter := 0.0         ## 1 closed
 var _closing := false
@@ -76,11 +81,13 @@ func _draw() -> void:
 			var y: float = f.position.y + f.size.y * i / 3.0
 			draw_line(Vector2(x, f.position.y), Vector2(x, f.end.y), g, 1.0)
 			draw_line(Vector2(f.position.x, y), Vector2(f.end.x, y), g, 1.0)
-	if camera.targeting:
+	if jammed > 0.0:
+		_recovery(f.get_center(), a)
+	elif camera.targeting:
 		_crosshair(f.get_center(), a)
 	else:
 		_reticle(f.get_center(), a)
-	if _box_alpha > 0.0 and not sighting.is_empty():
+	if _box_alpha > 0.0 and not sighting.is_empty() and jammed <= 0.0:
 		_subject_box()
 	if _shutter > 0.0:
 		var h := size.y * 0.5 * ease(_shutter, 0.4)
@@ -101,9 +108,30 @@ func _reticle(c: Vector2, a: float) -> void:
 		draw_arc(c, r + 8.0, -PI * 0.75, -PI * 0.75 + PI * 1.5 * t, 40, Color(col, a), 3.0, true)
 
 
+## While the camera is disrupted: how long until it works again.
+func _recovery(c: Vector2, a: float) -> void:
+	draw_circle(c, 40.0, Color(UiKit.INK, 0.82 * a), true, -1.0, true)
+	draw_arc(c, 36.0, 0, TAU, 48, Color(1, 1, 1, 0.2 * a), 4.0, true)
+	draw_arc(c, 36.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - jammed), 48, Color(UiKit.AMBER, a), 4.0, true)
+	draw_texture_rect(CLOSED, Rect2(c - Vector2(15, 15), Vector2(30, 30)), false, Color(UiKit.TEXT, a))
+	_caption(c, "CAMERA DISRUPTED", a)
+
+
+func _caption(c: Vector2, text: String, a: float) -> void:
+	var font := UiKit.font(700)
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	draw_style_box(UiKit.box(Color(UiKit.INK, 0.82 * a), 8, 0, 0, Color.TRANSPARENT, 0), Rect2(c.x - w * 0.5 - 12.0, c.y + 58.0, w + 24.0, 27.0))
+	draw_string(font, c + Vector2(-w * 0.5, 77.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(UiKit.TEXT, a))
+
+
 func _crosshair(c: Vector2, a: float) -> void:
-	var col := Color(UiKit.AMBER, 0.9 * a)
+	var ready := charge >= 1.0
+	var col := Color(UiKit.AMBER if ready else UiKit.MUTED, (0.9 if ready else 0.45) * a)
 	draw_arc(c, 46.0, 0, TAU, 48, col, 2.0, true)
+	if not ready: # recovering after the last one
+		draw_circle(c, 40.0, Color(UiKit.INK, 0.45 * a), true, -1.0, true)
+		_caption(c, "READY IN %d S" % ceili(ready_in), a)
+		draw_arc(c, 46.0, -PI * 0.5, -PI * 0.5 + TAU * charge, 48, Color(UiKit.AMBER, a), 4.0, true)
 	for i in 4:
 		var d := Vector2.RIGHT.rotated(i * PI * 0.5)
 		draw_line(c + d * 32.0, c + d * 58.0, col, 2.0, true)

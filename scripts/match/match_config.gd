@@ -18,8 +18,9 @@ var countdown := 3.0
 var photo_seconds := 90.0
 var edit_seconds := 120.0
 var time_fragment := false ## the power-up that gives three more seconds; never in ranked play
-var flash_seconds := 5.0 ## how long another player's flash disturbs
-var flash_safe := 12.0 ## and how long nobody can repeat it afterwards
+var flash_seconds := 2.0 ## how long another player can lock this camera
+var flash_safe := 6.0 ## how long nobody can do it again afterwards
+var flash_rest := 8.0 ## how long the one who did it has to wait
 var flash_reach := 30.0 ## metres
 
 var shared: Array = ["animal", "landmark"] ## what kind of thing each shared objective is, one or two
@@ -60,6 +61,7 @@ static func named(mode: String = "", difficulty := "") -> MatchConfig:
 	c.time_fragment = m.get("time_fragment", false) and not c.ranked
 	c.flash_seconds = float(file().flash.seconds)
 	c.flash_safe = float(file().flash.safe_seconds)
+	c.flash_rest = float(file().flash.cooldown_seconds)
 	c.flash_reach = float(file().flash.reach)
 	c.shared = file().competition.shared
 	c.exhaustible = file().competition.exhaustible

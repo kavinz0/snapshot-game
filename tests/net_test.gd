@@ -47,7 +47,7 @@ func _ready() -> void:
 		elif m.t == "lost":
 			report.lost.append([m.id, m.by, m.n])
 		elif m.t == "flashed":
-			report.flashed = {"by": m.by, "slot": m.slot, "dazzled": main.dazzle.visible, "safe": main.online.safe_left(), "uses": main.round_state.uses_left})
+			report.flashed = {"by": m.by, "slot": m.slot, "dazzled": main.interference.visible, "safe": main.online.safe_left(), "uses": main.round_state.uses_left})
 	await _play()
 	var f := FileAccess.open(args[1], FileAccess.WRITE)
 	f.store_string(JSON.stringify(report, "", true, true))
@@ -301,8 +301,10 @@ func _duel() -> void:
 	report.duel.free = main.contest.is_free(target.id, main.director.since_start())
 	photo = _now(target, o)
 	if photo and not report.duel.won:
-		report.duel.again = main.may_take(photo)
-		report.duel.toast = main.hud._toast_label.text
+		var a := main.round_state.aim(photo, main.park.data.is_water, func(id: String) -> bool: return main.contest.is_free(id, main.director.since_start()))
+		report.duel.again = a.claim == target.id # another free one in the frame would be fine
+		if a.busy == target.id and not main.may_take(photo):
+			report.duel.toast = main.hud._toast_label.text
 
 
 ## Raises the camera and presses the shutter, so the picture is what the game really draws.

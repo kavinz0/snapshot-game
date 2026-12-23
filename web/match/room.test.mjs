@@ -201,29 +201,114 @@ test('photos taken during a short drop still count', () => {
 	assert.equal(back.last('refused').why, 'wrong time', 'but not long afterwards');
 });
 
-test('one player can flash another, but not again and again', () => {
+// Three players in photography: 0 and 1 are 10 m apart, 2 is far away unless told otherwise.
+const near = (third = 60) => {
 	const m = setup(3);
 	start(m);
 	m.wait(5);
+	for (const [i, x] of [0, 10, third].entries()) m.room.hearBinary(m.people[i].p, move(x, 0));
+	return m;
+};
+const flash = (m, me, who) => m.room.hear(me.p, { t: 'flash', slot: who.p.slot });
+const refusal = (me) => { const r = me.got.findLast((g) => g.t === 'refused' || g.t === 'flashed'); return r.t === 'refused' ? r.why : ''; };
+
+test('a disruption costs a camera use, lasts two seconds, and then the target is safe for six', () => {
+	const m = near(12);
 	const [a, b, c] = m.people;
-	m.room.hear(a.p, { t: 'flash', slot: b.p.slot });
-	assert.equal(a.last('refused').why, 'nobody there', 'nobody has moved yet');
-	for (const [q, x] of [[a, 0], [b, 10], [c, 60]]) m.room.hearBinary(q.p, move(x, 0));
-	m.room.hear(a.p, { t: 'flash', slot: b.p.slot });
-	assert.equal(c.last('flashed').slot, b.p.slot, 'everybody hears of it');
+	const at = m.room.time();
+	flash(m, a, b);
+	assert.deepEqual(c.last('flashed'), { t: 'flashed', by: 0, slot: 1, until: at + 2, safe: at + 8, ready: at + 8 }, 'everybody hears of it');
 	assert.equal(a.p.flashes, 1);
-	m.room.hear(c.p, { t: 'flash', slot: b.p.slot });
-	assert.equal(c.last('refused').why, 'still safe');
-	m.room.hear(a.p, { t: 'flash', slot: c.p.slot });
-	assert.equal(a.last('refused').why, 'too far away');
-	m.room.hear(a.p, { t: 'flash', slot: a.p.slot });
-	assert.equal(a.last('refused').why, 'nobody there', 'not oneself');
-	m.wait(17.5);
-	m.room.hear(a.p, { t: 'flash', slot: b.p.slot });
-	assert.equal(a.p.flashes, 2, 'safe for 5 + 12 seconds');
+	flash(m, c, b);
+	assert.equal(refusal(c), 'still safe', 'nobody can add to it');
+	m.wait(7.9);
+	flash(m, c, b);
+	assert.equal(refusal(c), 'still safe', 'nor right afterwards');
+	m.wait(0.2);
+	flash(m, c, b);
+	assert.equal(refusal(c), '', 'safe for 2 + 6 seconds');
+});
+
+test('one player cannot disrupt others again and again', () => {
+	const m = near(5);
+	const [a, b, c] = m.people;
+	flash(m, a, b);
+	m.wait(7.8);
+	flash(m, a, c);
+	assert.equal(refusal(a), 'not ready yet', 'eight seconds between two of them, whoever the target is');
+	assert.equal(a.p.flashes, 1, 'a refused one costs nothing');
+	m.wait(0.3);
+	flash(m, a, c);
+	assert.equal(refusal(a), '');
 	a.p.flashes = 10;
-	shoot(m, a, 1);
-	assert.equal(a.last('refused').why, 'no camera uses left', 'a flash costs a camera use');
+	m.wait(9);
+	flash(m, a, b);
+	assert.equal(refusal(a), 'no camera uses left');
+});
+
+test('nobody can be disrupted from far away, by themselves, or before anybody knows where they are', () => {
+	const m = near();
+	const [a, , c] = m.people;
+	flash(m, a, c);
+	assert.equal(refusal(a), 'too far away');
+	flash(m, a, a);
+	assert.equal(refusal(a), 'nobody there', 'not oneself');
+	c.p.at = null;
+	flash(m, a, c);
+	assert.equal(refusal(a), 'nobody there');
+	assert.equal(a.p.flashes, 0);
+});
+
+test('two players who disrupt each other in the same moment are both disrupted', () => {
+	const m = near();
+	const [a, b] = m.people;
+	flash(m, a, b);
+	m.wait(0.05);
+	flash(m, b, a);
+	assert.deepEqual([refusal(a), refusal(b)], ['', ''], 'both had pressed before either could know');
+	assert.deepEqual([a.p.flashes, b.p.flashes], [1, 1]);
+	m.wait(0.6);
+	const d = near();
+	flash(d, d.people[0], d.people[1]);
+	d.wait(0.6);
+	flash(d, d.people[1], d.people[0]);
+	assert.equal(refusal(d.people[1]), 'disrupted', 'later the locked camera cannot answer');
+});
+
+test('a disrupted camera takes no photo, and nothing is lost', () => {
+	const m = near();
+	const [a, b] = m.people;
+	const shotAt = (n, at) => m.room.hear(b.p, { t: 'shot', n, at, pose: pose(10, 0) });
+	flash(m, a, b);
+	const hit = m.room.time();
+	shotAt(1, hit - 0.1);
+	assert.equal(refusal(b), '', 'a photo from just before still counts');
+	m.wait(1.5);
+	shotAt(2, m.room.time());
+	assert.equal(refusal(b), 'disrupted');
+	assert.equal(b.p.shots.length, 1);
+	m.wait(0.6);
+	shotAt(3, m.room.time());
+	assert.equal(b.p.shots.length, 2, 'after two seconds it works again');
+});
+
+test('a disruption in the last second ends with photography', () => {
+	const m = near();
+	const [a, b] = m.people;
+	m.wait(m.room.photoEnd() - m.room.time() - 0.5);
+	for (const q of m.people.slice(0, 2)) m.room.hearBinary(q.p, small(q.p.shots.length + 1));
+	flash(m, a, b);
+	assert.equal(refusal(a), '');
+	m.wait(1);
+	flash(m, b, a);
+	assert.equal(refusal(b), 'no match', 'not during editing');
+	for (const q of m.people) m.room.hear(q.p, { t: 'submit', left: 90, edits: {} });
+	m.wait(0.1);
+	assert.ok(b.last('locked'), 'editing and handing in go on as always');
+	for (const q of m.people) m.room.hear(q.p, { t: 'scores', of: [] });
+	m.wait(0.1);
+	start(m);
+	assert.deepEqual([a.p.rested, a.p.safe, a.p.jammed], [0, 0, 0], 'the next match starts clean');
 });
 
 // A match in which ducks are contested, already in photography.

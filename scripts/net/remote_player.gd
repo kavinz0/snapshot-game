@@ -12,8 +12,9 @@ const COLORS := [Color("e8574e"), Color("4a90e2"), Color("f2b33d"), Color("57b86
 
 var slot := 0
 var title := ""
-var safe_until := -1.0 ## match time; nobody can flash this player before
-var shown_until := -1.0 ## seen through walls by whoever flashed them
+var safe_until := -1.0 ## match time; nobody can disrupt this player before
+var jammed_until := -1.0 ## match time; their camera is locked until then
+var shown_until := -1.0 ## seen through walls by whoever disrupted them
 
 var _past: Array[Dictionary] = []
 var _mat: ShaderMaterial
@@ -106,7 +107,7 @@ func draw_at(time: float, delta: float) -> void:
 	_tag.position.y = 2.05 - _low * 0.46
 	var safe := time < safe_until
 	var shown := time < shown_until
-	_tag.text = title + ("\nsafe" if safe else "")
+	_tag.text = title + ("\ndisrupted" if time < jammed_until else "\nsafe" if safe else "")
 	_tag.no_depth_test = shown
 	_tag.visibility_range_end = 0.0 if shown else 45.0
 	# Up close the name keeps its size on the screen instead of filling it.
