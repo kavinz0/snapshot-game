@@ -15,6 +15,7 @@ var now := 0.0
 var ends_at := INF
 var config := MatchConfig.named()
 var began := 0.0 ## when this round's countdown started
+var extra := 0.0 ## seconds of photography this player added
 var follow := Callable() ## returns the server's time while a match is online
 
 var _last_second := -1
@@ -35,12 +36,21 @@ func left() -> float:
 func start_round(c: MatchConfig, at := now) -> void:
 	config = c
 	began = at
+	extra = 0.0
 	enter(Phase.COUNTDOWN, at + c.countdown - now)
 
 
 ## Seconds since the countdown began: the one clock that animals and photos use.
 func since_start() -> float:
 	return now - began
+
+
+## More photography for this player alone. It comes out of their editing, so the match ends for
+## everybody at the same moment.
+func extend(seconds: float) -> void:
+	if phase == Phase.PHOTOGRAPHY:
+		extra += seconds
+		ends_at += seconds
 
 
 ## How long the phase that is running lasts in full.
@@ -60,6 +70,6 @@ func _process(delta: float) -> void:
 		var late := now - ends_at
 		match phase:
 			Phase.COUNTDOWN: enter(Phase.PHOTOGRAPHY, config.photo_seconds - late)
-			Phase.PHOTOGRAPHY: enter(Phase.EDITING, config.edit_seconds - late)
+			Phase.PHOTOGRAPHY: enter(Phase.EDITING, config.edit_seconds - late - extra)
 			Phase.EDITING: enter(Phase.SUBMITTED, RoundRules.SUBMITTED_SECONDS)
 			Phase.SUBMITTED: enter(Phase.REVIEW)

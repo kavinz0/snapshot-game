@@ -17,6 +17,10 @@ var open := false ## may players start it today?
 var countdown := 3.0
 var photo_seconds := 90.0
 var edit_seconds := 120.0
+var time_fragment := false ## the power-up that gives three more seconds; never in ranked play
+var flash_seconds := 5.0 ## how long another player's flash disturbs
+var flash_safe := 12.0 ## and how long nobody can repeat it afterwards
+var flash_reach := 30.0 ## metres
 
 # Difficulty. Each number changes the match in one way and is the same for every player.
 var route_min := 80.0 ## metres between subjects, shortest way round
@@ -48,6 +52,10 @@ static func named(mode: String = "", difficulty := "") -> MatchConfig:
 	c.title = m.title
 	c.ranked = m.get("ranked", false)
 	c.open = m.get("open", false)
+	c.time_fragment = m.get("time_fragment", false) and not c.ranked
+	c.flash_seconds = float(file().flash.seconds)
+	c.flash_safe = float(file().flash.safe_seconds)
+	c.flash_reach = float(file().flash.reach)
 	c.countdown = float(file().countdown_seconds)
 	c.photo_seconds = maxf(float(m.photo_seconds), 5.0)
 	c.edit_seconds = maxf(float(m.edit_seconds), 5.0)

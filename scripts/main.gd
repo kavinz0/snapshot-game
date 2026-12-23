@@ -13,6 +13,8 @@ var camera: HandheldCamera
 var capture: PhotoCapture
 var director: MatchDirector
 var online: OnlineMatch
+var power_ups: PowerUps
+var dazzle: FlashOverlay
 var round_state: PhotoRound
 
 var hud: Hud
@@ -95,6 +97,8 @@ func _build_world() -> void:
 	add_child(director)
 	director.phase_changed.connect(_on_phase)
 	director.second_passed.connect(_on_second)
+	power_ups = PowerUps.new(self)
+	world.add_child(power_ups)
 	online = OnlineMatch.new(self)
 	add_child(online)
 
@@ -103,9 +107,12 @@ func _build_ui() -> void:
 	finder_view = Viewfinder.new()
 	finder_view.camera = camera
 	_ui.add_child(finder_view)
+	dazzle = FlashOverlay.new()
+	_ui.add_child(dazzle)
 	hud = Hud.new()
 	hud.camera = camera
 	_ui.add_child(hud)
+	power_ups.changed.connect(func() -> void: hud.show_power_ups(power_ups))
 	roll = PhotoRollView.new()
 	_ui.add_child(roll)
 	_count = UiKit.label("", 150, 780)
@@ -199,6 +206,7 @@ func start_round(seed_value: int, config := MatchConfig.named(), at := director.
 	player.active = false
 	player.place(park.data.spawn, park.data.spawn_yaw)
 	camera.reset()
+	power_ups.start(seed_value, config)
 	hud.show_objectives(round_state.objectives)
 	hud.update_round(round_state)
 	hud.clear_photo()
@@ -222,6 +230,9 @@ func _on_phase(phase: MatchDirector.Phase) -> void:
 	finder_view.modulate.a = 1.0 if hud.visible else 0.0
 	_count.visible = phase == MatchDirector.Phase.COUNTDOWN
 	roll.visible = false
+	if phase not in [MatchDirector.Phase.COUNTDOWN, MatchDirector.Phase.PHOTOGRAPHY]:
+		power_ups.clear()
+		dazzle.stop()
 	match phase:
 		MatchDirector.Phase.PHOTOGRAPHY:
 			player.active = not pause.visible
@@ -334,10 +345,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif director.phase != MatchDirector.Phase.PHOTOGRAPHY:
 		return
 	elif event.is_action_pressed("shutter") and not event.is_echo():
-		if camera.raised:
+		if camera.raised and camera.targeting:
+			online.flash_player()
+		elif camera.raised:
 			shoot()
 		else:
 			hud.toast("Raise the camera first", false)
+	elif event.is_action_pressed("use_1") and not event.is_echo():
+		power_ups.use(0)
+	elif event.is_action_pressed("use_2") and not event.is_echo():
+		power_ups.use(1)
+	elif event.is_action_pressed("target") and online.alone():
+		hud.toast("Nobody else is here to flash", false)
 	elif not camera.handle(event):
 		return
 	get_viewport().set_input_as_handled()
@@ -374,6 +393,11 @@ func look_from(pose: Framing.Pose) -> Array[Dictionary]:
 	return _finder.look(pose, _all)
 
 
+## Nothing solid between two points?
+func clear_line(from: Vector3, to: Vector3) -> bool:
+	return player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 3, [player.get_rid()])).is_empty()
+
+
 func _develop(photo: Photo, pose: Framing.Pose) -> void:
 	photo.pose = pose
 	photo.image = await capture.expose(pose)
@@ -395,7 +419,8 @@ func shoot() -> void:
 	wildlife.settle()
 	var photo := Photo.new()
 	photo.pose = camera.pose()
-	photo.taken_at = director.config.photo_seconds - director.left()
+	photo.taken_at = director.since_start() - director.config.countdown
+	photo.look = PowerUps.PRISM.duplicate() if power_ups.is_on("prism_filter") else {}
 	photo.sightings = _finder.look(photo.pose, _all)
 	Sfx.play("shutter", -1.0)
 	finder_view.close_shutter()
@@ -418,11 +443,18 @@ func shoot() -> void:
 
 ## What the viewfinder says about the subject in frame right now.
 func _look() -> void:
+	if camera.targeting:
+		finder_view.sighting = online.aim()
+		finder_view.hint = finder_view.sighting.get("why", "")
+		finder_view.wanted = finder_view.hint == ""
+		return
 	var pose := camera.pose()
 	var seen := _finder.look(pose, _all)
 	finder_view.sighting = {}
 	finder_view.wanted = false
 	finder_view.hint = ""
+	if camera.powered and camera.focus_mode == HandheldCamera.Focus.AUTO and not seen.is_empty() and seen[0].sharp < 0.8:
+		camera.autofocus()
 	for s in seen:
 		for o in round_state.objectives:
 			if not o.done() and o.accepts(s.kind):
@@ -450,10 +482,11 @@ func _process(delta: float) -> void:
 			player.pitch = 0.015
 		MatchDirector.Phase.PHOTOGRAPHY:
 			hud.set_time(director.left(), director.full())
+			hud.show_safe(online.safe_left())
 			if camera.raised and director.now >= _next_look:
 				_next_look = director.now + LOOK_EVERY
 				_look()
-			elif camera.raised and not finder_view.sighting.is_empty():
+			elif camera.raised and not camera.targeting and finder_view.sighting.has("subject"):
 				# Between full looks, keep the marker on a moving subject.
 				var s: PhotoSubject = finder_view.sighting.subject
 				finder_view.sighting.merge(Framing.measure(camera.pose(), s.global_transform, s.half), true)

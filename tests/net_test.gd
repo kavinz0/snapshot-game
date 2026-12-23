@@ -36,7 +36,9 @@ func _ready() -> void:
 			report.phases.append([MatchDirector.Phase.keys()[p], main.director.now, net.room.get("start", 0.0)]))
 	net.message.connect(func(m: Dictionary) -> void:
 		if m.t == "refused":
-			report.refused.append(m.why))
+			report.refused.append(m.why)
+		elif m.t == "flashed":
+			report.flashed = {"by": m.by, "slot": m.slot, "dazzled": main.dazzle.visible, "safe": main.online.safe_left(), "uses": main.round_state.uses_left})
 	await _play()
 	var f := FileAccess.open(args[1], FileAccess.WRITE)
 	f.store_string(JSON.stringify(report, "", true, true))
@@ -104,6 +106,8 @@ func _play() -> void:
 		report.seed = main.round_state.seed_value
 		report.slot = net.slot
 		report.objectives = main.round_state.objectives.map(func(o: Objective) -> String: return o.title)
+		if role == "host":
+			await _flash_someone()
 		await _photograph()
 		await _wait_for(func() -> bool: return main.director.phase == P.EDITING)
 		_tracking = false
@@ -144,6 +148,31 @@ func _process(_delta: float) -> void:
 		var seen: Dictionary = main.online._others[slot].at(t - RemotePlayer.BEHIND)
 		if not seen.is_empty():
 			(report.seen.get_or_add(str(slot), []) as Array).append([t - RemotePlayer.BEHIND, seen.at.x, seen.at.z])
+
+
+## Turns to the nearest player and flashes them, twice: the second one has to be refused.
+func _flash_someone() -> void:
+	await _tick(int(60 * NetClient.speed * 0.5))
+	var near: RemotePlayer
+	for p: RemotePlayer in main.online._others.values():
+		if p.visible and (near == null or p.position.distance_to(player.position) < near.position.distance_to(player.position)):
+			near = p
+	main.camera.set_raised(true, true)
+	main.camera.targeting = true
+	await _wait_for(func() -> bool: # keeps the camera on them, as a player would
+		var d := near.chest() - main.camera.global_position
+		player.yaw = atan2(-d.x, -d.z)
+		player.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+		return main.online.aim().get("why", "none") == "", 4.0)
+	report.aim = main.online.aim().get("label", "")
+	main.online.flash_player()
+	await _wait_for(func() -> bool: return report.has("flashed"), 3.0)
+	net.say({"t": "flash", "slot": near.slot}) # a game that was tampered with would not ask itself first
+	report.aim_again = "still safe" if main.director.since_start() < near.safe_until else "open"
+	await _wait_for(func() -> bool: return not report.refused.is_empty(), 3.0)
+	report.second_flash = report.refused.pop_back()
+	main.camera.set_raised(false, true)
+	player.pitch = 0.0
 
 
 func _photograph() -> void:
@@ -188,6 +217,10 @@ func _photograph() -> void:
 		main.round_state.file(photo, main.park.data.is_water)
 		main.online.photo_taken(photo)
 		await _tick(54)
+	if role == "late": # three seconds more than the others
+		await _wait_for(func() -> bool: return main.director.left() < 4.0)
+		main.power_ups.carried.assign(["time_fragment"])
+		main.power_ups.use(0)
 	report.objectives_done = main.round_state.objectives.filter(func(o: Objective) -> bool: return o.done()).size()
 
 
@@ -205,7 +238,7 @@ func _edit() -> void:
 	var s := main.editor.session
 	for i in s.photos.size():
 		if s.photos[i]:
-			s.edits[i].set_look({"exposure": 0.1 * (net.slot + 1), "saturation": 0.15})
+			s.edits[i].set_look({"exposure": 0.1 * (net.slot + 1), "saturation": 15})
 			s.edits[i].set_angle(1.5 * (i - 2))
 			s.edits[i].set_crop_size(0.85)
 	report.photos_sent = main.round_state.photos.size()

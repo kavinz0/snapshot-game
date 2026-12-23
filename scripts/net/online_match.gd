@@ -28,6 +28,7 @@ var _locked := {}
 var _locked_at := 0.0
 var _jobs: Array[Dictionary] = []
 var _rounds := {} ## slot -> {round, score, photos}
+var _safe_until := -1.0
 var _badge: PanelContainer
 var _badge_text: Label
 
@@ -141,6 +142,7 @@ func _begin(room: Dictionary) -> void:
 	_rounds.clear()
 	_jobs.clear()
 	_saved = ""
+	_safe_until = -1.0
 	lobby.visible = false
 	board.visible = false
 	_main.title.visible = false
@@ -181,7 +183,13 @@ func _on_message(m: Dictionary) -> void:
 				_tell_results()
 		"refused":
 			if playing and _main.director.phase == MatchDirector.Phase.PHOTOGRAPHY:
-				_main.hud.toast("The match did not accept that photo (%s)" % m.why, false)
+				if m.get("flash", false):
+					_main.hud.toast({"still safe": "That player is still safe", "too far away": "Too far away"}.get(m.why, "The flash missed"), false)
+				else:
+					_main.hud.toast("The match did not accept that photo (%s)" % m.why, false)
+		"flashed":
+			if playing:
+				_on_flashed(m)
 
 
 func _on_closed(why: String) -> void:
@@ -292,6 +300,76 @@ func _process(delta: float) -> void:
 			_saved = now
 			net.say({"t": "edit", "edits": pack_edits(_main.editor.session)})
 	_count()
+
+
+# --- the player flash -----------------------------------------------------------------------
+
+## The player this camera points at: near the middle, close enough and not behind anything.
+## {player, seen, why}; `why` is empty when a flash would work.
+func aim() -> Dictionary:
+	var pose := _main.camera.pose()
+	var best := {}
+	for p: RemotePlayer in _others.values():
+		if not p.visible:
+			continue
+		var m := Framing.measure(pose, Transform3D(Basis.IDENTITY, p.chest()), Vector3(0.35, 0.9, 0.35))
+		if not m.ok or m.depth <= 0.5 or m.depth > 60.0 or (m.seen as Rect2).get_center().length() > 0.55:
+			continue
+		if not best.is_empty() and best.depth < m.depth:
+			continue
+		m.player = p
+		m.label = p.title
+		m.why = ""
+		if _main.director.since_start() < p.safe_until:
+			m.why = "still safe"
+		elif m.depth > _main.director.config.flash_reach:
+			m.why = "too far away"
+		elif not _main.clear_line(pose.xform.origin, p.chest()):
+			continue
+		best = m
+	return best
+
+
+func flash_player() -> void:
+	var a := aim()
+	if a.is_empty() or a.why != "":
+		_main.hud.toast("No player in the middle of the frame" if a.is_empty() else "%s is %s" % [a.label, a.why], false)
+	elif not net.online:
+		_main.hud.toast("Not connected right now", false)
+	else:
+		net.say({"t": "flash", "slot": a.player.slot})
+
+
+func _on_flashed(m: Dictionary) -> void:
+	var by: String = _names.get(int(m.by), "Somebody")
+	var c := _main.director.config
+	if _others.has(int(m.slot)):
+		_others[int(m.slot)].safe_until = m.safe
+	if int(m.by) == net.slot:
+		_main.round_state.use_camera()
+		_main.hud.update_round(_main.round_state)
+		_main.finder_view.close_shutter()
+		_main.finder_view.open_shutter()
+		_main.camera.kick()
+		_main.camera.targeting = false
+		Sfx.play("shutter", -1.0)
+		_main.hud.toast("You flashed %s" % _names.get(int(m.slot), "a player"), true)
+		if _others.has(int(m.slot)):
+			_others[int(m.slot)].shown_until = m.until
+	if int(m.slot) == net.slot:
+		_safe_until = m.safe
+		_main.dazzle.start(c.flash_seconds)
+		Sfx.play("shutter", -4.0, 0.7)
+		_main.hud.toast("%s flashed you" % by, false)
+
+
+## Seconds during which nobody can flash this player.
+func safe_left() -> float:
+	return maxf(_safe_until - _main.director.since_start(), 0.0) if playing else 0.0
+
+
+func alone() -> bool:
+	return _others.is_empty()
 
 
 # --- counting everybody's points ------------------------------------------------------------

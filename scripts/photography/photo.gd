@@ -12,4 +12,5 @@ var sightings: Array[Dictionary] = [] ## see SubjectFinder.look
 var subject := {} ## the sighting this photo is judged by
 var mirror := Vector2(-1, -1) ## where the reflection sits, for objectives that ask for one
 var objective := -1 ## index of the objective it completed, or -1
+var look := {} ## what the editor starts from when a Prism Filter was on
 var edit := PhotoEdit.new() ## what was submitted; untouched until the editing phase ends

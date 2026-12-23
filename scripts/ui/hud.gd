@@ -27,6 +27,13 @@ var _toast_label: Label
 var _toast_icon: TextureRect
 var _toast_tween: Tween
 var _objective_box: VBoxContainer
+var _power_box: VBoxContainer
+var _power_ups: PowerUps
+var _power_rows: Array[Dictionary] = []
+var _safe: PanelContainer
+var _safe_text: Label
+var _compass: Control
+var _needle := {}
 
 
 func _ready() -> void:
@@ -37,6 +44,7 @@ func _ready() -> void:
 	_build_camera_parts()
 	_build_thumb()
 	_build_toast()
+	_build_extras()
 
 
 func _pill(icon_id: String, caption: String) -> Array:
@@ -67,6 +75,9 @@ func _build_left() -> void:
 	list.add_child(_objective_box)
 	list.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(list)
+	_power_box = UiKit.column(4)
+	_power_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	col.add_child(_power_box)
 	add_child(col)
 	UiKit.pin(col, Control.PRESET_TOP_LEFT)
 
@@ -179,6 +190,77 @@ func _build_toast() -> void:
 	UiKit.pin(_toast, Control.PRESET_CENTER_TOP, Vector2(0, 108))
 
 
+func _build_extras() -> void:
+	_safe = UiKit.panel(UiKit.box(UiKit.PANEL, 11, 12, 6))
+	var r := UiKit.row(8)
+	r.add_child(UiKit.icon("shield", 18, UiKit.GREEN))
+	_safe_text = UiKit.label("", 14, 620)
+	r.add_child(_safe_text)
+	_safe.add_child(r)
+	_safe.visible = false
+	add_child(_safe)
+	UiKit.pin(_safe, Control.PRESET_CENTER_TOP, Vector2(0, 158))
+	_compass = Control.new()
+	_compass.custom_minimum_size = Vector2(300, 54)
+	_compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_compass.draw.connect(_draw_compass)
+	add_child(_compass)
+	UiKit.pin(_compass, Control.PRESET_CENTER_BOTTOM, Vector2(0, 128))
+
+
+## Carried power-ups with their key, then the running ones with the time they have left.
+func show_power_ups(p: PowerUps) -> void:
+	_power_ups = p
+	for c in _power_box.get_children():
+		_power_box.remove_child(c)
+		c.queue_free()
+	_power_rows.clear()
+	for i in p.carried.size():
+		_power_row(p.carried[i], Settings.key_label("use_%d" % (i + 1)))
+	for id: String in p.running:
+		_power_row(id, "")
+
+
+func _power_row(id: String, key: String) -> void:
+	var kind: Dictionary = PowerUps.KINDS[id]
+	var on := key == ""
+	var p := UiKit.panel(UiKit.box(UiKit.PANEL, 11, 10, 5, Color(kind.color, 0.9) if on else UiKit.LINE))
+	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var r := UiKit.row(8)
+	r.add_child(UiKit.icon(kind.icon, 20, kind.color))
+	var l := UiKit.label(kind.title, 14, 600)
+	r.add_child(l)
+	var note := UiKit.label(key, 14, 700, UiKit.TEXT if on else UiKit.AMBER)
+	r.add_child(note)
+	p.add_child(r)
+	_power_box.add_child(p)
+	_power_rows.append({"id": id, "label": l, "note": note, "on": on})
+
+
+## Every frame from Main: how long nobody can flash this player.
+func show_safe(seconds: float) -> void:
+	_safe.visible = seconds > 0.0
+	if _safe.visible:
+		_safe_text.text = "Safe from flashes for %d s" % ceili(seconds)
+
+
+func _draw_compass() -> void:
+	if _needle.is_empty():
+		return
+	var c := Vector2(_compass.size.x * 0.5, 14.0)
+	var a: float = _needle.angle
+	var col: Color = PowerUps.KINDS.subject_compass.color
+	_compass.draw_circle(c, 14.0, Color(UiKit.INK, 0.75), true, -1.0, true)
+	var up := Vector2.UP.rotated(a)
+	var side := up.orthogonal()
+	_compass.draw_colored_polygon(PackedVector2Array([c + up * 11.0, c - up * 7.0 + side * 7.0, c - up * 3.0, c - up * 7.0 - side * 7.0]), col)
+	var text := "%s   %d m" % [_needle.title, roundi(_needle.distance)]
+	var font := UiKit.font(620)
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	_compass.draw_style_box(UiKit.box(UiKit.PANEL, 8, 0, 0, Color.TRANSPARENT, 0), Rect2(c.x - w * 0.5 - 10.0, 32.0, w + 20.0, 22.0))
+	_compass.draw_string(font, Vector2(c.x - w * 0.5, 48.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UiKit.TEXT)
+
+
 func show_objectives(list: Array[Objective]) -> void:
 	for c in _objective_box.get_children():
 		c.queue_free()
@@ -268,7 +350,15 @@ func _process(_delta: float) -> void:
 	for p in _camera_parts:
 		p.modulate.a = a
 		p.visible = a > 0.01
-	_hint.text = "LEFT CLICK TO TAKE PHOTO" if camera.raised else "RIGHT CLICK TO RAISE CAMERA"
+	_hint.text = ("LEFT CLICK TO FLASH A PLAYER, USES ONE PHOTO" if camera.targeting else "LEFT CLICK TO TAKE PHOTO") if camera.raised else "RIGHT CLICK TO RAISE CAMERA"
+	for r in _power_rows:
+		r.label.visible = not camera.raised
+		if r.on and _power_ups.running.has(r.id):
+			r.note.text = "%d s" % ceili(_power_ups.running[r.id] - _power_ups._main.director.now)
+	var needle := _power_ups.compass() if _power_ups else {}
+	if not needle.is_empty() or not _needle.is_empty():
+		_needle = needle
+		_compass.queue_redraw()
 	if a <= 0.01:
 		return
 	_zoom.text = "%.1f×" % camera.zoom

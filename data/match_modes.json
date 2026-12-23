@@ -2,8 +2,9 @@
 	"about": "The one place for match timing and difficulty. The game and the match server both read this file. Ranked tiers are proposals, not balanced, and closed until ranked play is approved.",
 	"default": "casual",
 	"countdown_seconds": 3,
+	"flash": {"seconds": 5, "safe_seconds": 12, "reach": 30},
 	"modes": {
-		"casual": {"title": "Casual", "photo_seconds": 90, "edit_seconds": 120, "difficulty": "standard", "open": true},
+		"casual": {"title": "Casual", "photo_seconds": 90, "edit_seconds": 120, "difficulty": "standard", "time_fragment": true, "open": true},
 		"bronze": {"title": "Bronze", "photo_seconds": 90, "edit_seconds": 120, "difficulty": "standard", "ranked": true},
 		"silver": {"title": "Silver", "photo_seconds": 80, "edit_seconds": 110, "difficulty": "standard", "ranked": true},
 		"gold": {"title": "Gold", "photo_seconds": 70, "edit_seconds": 100, "difficulty": "standard", "ranked": true},

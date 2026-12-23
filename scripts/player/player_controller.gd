@@ -27,6 +27,7 @@ const RADIUS := 0.34
 const HEIGHT := 1.75
 const LOW_HEIGHT := 1.1
 
+var boost := 1.0 ## a Speed Burst
 var active := false       ## accepts input
 var aiming := false       ## set by the handheld camera
 var yaw := 0.0
@@ -67,6 +68,7 @@ func place(at: Vector3, facing: float) -> void:
 	pitch = 0.0
 	stride = 0.0
 	distance_run = 0.0
+	boost = 1.0
 	sliding = false
 	_vault_t = -1.0
 	global_position = at + Vector3(0, 0.05, 0)
@@ -130,6 +132,7 @@ func _physics_process(delta: float) -> void:
 		if crouching: top = CROUCH
 		elif sprint: top = SPRINT
 		if in_water(): top *= WADE
+		if not aiming and not crouching: top *= boost
 		var goal := wish * top
 		var rate := (ACCEL if stick != Vector2.ZERO else BRAKE) if grounded else AIR_ACCEL
 		if not grounded and stick == Vector2.ZERO:

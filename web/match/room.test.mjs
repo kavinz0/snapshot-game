@@ -185,6 +185,49 @@ test('photos taken during a short drop still count', () => {
 	assert.equal(back.last('refused').why, 'wrong time', 'but not long afterwards');
 });
 
+test('one player can flash another, but not again and again', () => {
+	const m = setup(3);
+	start(m);
+	m.wait(5);
+	const [a, b, c] = m.people;
+	m.room.hear(a.p, { t: 'flash', slot: b.p.slot });
+	assert.equal(a.last('refused').why, 'nobody there', 'nobody has moved yet');
+	for (const [q, x] of [[a, 0], [b, 10], [c, 60]]) m.room.hearBinary(q.p, move(x, 0));
+	m.room.hear(a.p, { t: 'flash', slot: b.p.slot });
+	assert.equal(c.last('flashed').slot, b.p.slot, 'everybody hears of it');
+	assert.equal(a.p.flashes, 1);
+	m.room.hear(c.p, { t: 'flash', slot: b.p.slot });
+	assert.equal(c.last('refused').why, 'still safe');
+	m.room.hear(a.p, { t: 'flash', slot: c.p.slot });
+	assert.equal(a.last('refused').why, 'too far away');
+	m.room.hear(a.p, { t: 'flash', slot: a.p.slot });
+	assert.equal(a.last('refused').why, 'nobody there', 'not oneself');
+	m.wait(17.5);
+	m.room.hear(a.p, { t: 'flash', slot: b.p.slot });
+	assert.equal(a.p.flashes, 2, 'safe for 5 + 12 seconds');
+	a.p.flashes = 10;
+	shoot(m, a, 1);
+	assert.equal(a.last('refused').why, 'no camera uses left', 'a flash costs a camera use');
+});
+
+test('a Time Fragment allows photos for three more seconds, for that player only', () => {
+	const m = setup(2);
+	start(m);
+	m.wait(80);
+	const [a, b] = m.people;
+	m.room.hear(a.p, { t: 'extra' });
+	m.room.hear(a.p, { t: 'extra' });
+	m.wait(16);
+	assert.ok(m.room.time() > m.room.photoEnd() + 1 && m.room.time() < m.room.photoEnd() + 3, String(m.room.time()));
+	shoot(m, a, 1);
+	shoot(m, b, 1);
+	assert.equal(a.p.shots.length, 1);
+	assert.equal(b.last('refused').why, 'wrong time');
+	m.wait(2);
+	shoot(m, a, 2);
+	assert.equal(a.last('refused').why, 'wrong time', 'and only once');
+});
+
 test('late joins', () => {
 	const m = setup(2);
 	start(m);

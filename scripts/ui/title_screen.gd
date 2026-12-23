@@ -91,5 +91,5 @@ func _show_keys() -> void:
 		c.queue_free()
 	var k := Settings.key_label
 	var walk := "".join(["move_forward", "move_left", "move_back", "move_right"].map(k))
-	for h in [[walk, "Move"], [k.call("sprint"), "Sprint"], [k.call("jump"), "Jump, vault"], [k.call("crouch"), "Crouch, slide"], ["Right click", "Raise camera"], ["Left click", "Take photo"], ["Wheel", "Zoom"], [k.call("focus"), "Focus, hold for manual"], [k.call("flash"), "Flash"], [k.call("grid"), "Grid"], [k.call("lens_reset"), "Reset lens"], [k.call("photo_roll"), "Photos so far"]]:
+	for h in [[walk, "Move"], [k.call("sprint"), "Sprint"], [k.call("jump"), "Jump, vault"], [k.call("crouch"), "Crouch, slide"], ["Right click", "Raise camera"], ["Left click", "Take photo"], ["Wheel", "Zoom"], [k.call("focus"), "Focus, hold for manual"], [k.call("flash"), "Flash"], [k.call("grid"), "Grid"], [k.call("lens_reset"), "Reset lens"], [k.call("photo_roll"), "Photos so far"], ["%s %s" % [k.call("use_1"), k.call("use_2")], "Use power-ups"], [k.call("target"), "Flash a player"]]:
 		_hints.add_child(UiKit.key_hint(h[0], h[1]))

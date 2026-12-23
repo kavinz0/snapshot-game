@@ -25,6 +25,8 @@ func _ready() -> void:
 		await _moves()
 	elif args[0] == "loop":
 		await _loop()
+	elif args[0] == "extras":
+		await _extras()
 	else:
 		await _rounds(int(args[1]), int(args[2]))
 	print("[play] %d failed" % _failed)
@@ -307,6 +309,127 @@ func _try_shot(s: PhotoSubject, o: Objective) -> Photo:
 				p.sightings = main._finder.look(pose, main._all)
 				return p
 	return null
+
+
+# --- power-ups --------------------------------------------------------------------------------
+
+## Runs to every place where a power-up lies, takes two, uses each and checks what it changes.
+func _extras() -> void:
+	var P := MatchDirector.Phase
+	var ups := main.power_ups
+	_begin(3)
+	await _tick(5)
+	check(ups._items.size() == 6, "six power-ups in the park")
+	for i in 6:
+		var spot := PowerUps.SPOTS[i]
+		check(main.park.data.height_at(spot.x, spot.y) > 0.05 and not main.park.data.is_water(spot.x, spot.y), "place %d is on dry land" % (i + 1))
+	for i in 6:
+		var it: Dictionary = ups._items[i]
+		var there := await _run_to(it.node.global_position, 30.0, 1.2, func() -> bool: return it.taken)
+		check(there and it.taken == (i < 2) and ups.carried.size() == mini(i + 1, 2), "place %d reached on foot, %s" % [i + 1, "taken" if i < 2 else "left there, because two is the most"])
+	var seen := {}
+	for id: String in PowerUps.KINDS:
+		ups.carried.assign([id])
+		var left := main.director.left()
+		var kind: Dictionary = PowerUps.KINDS[id]
+		ups.use(0)
+		match id:
+			"golden_lens": seen[id] = main.camera.focus_speed == 3.0
+			"focus_battery": seen[id] = main.camera.powered
+			"prism_filter": seen[id] = ups.is_on(id)
+			"time_fragment": seen[id] = absf(main.director.left() - left - 3.0) < 0.01
+			"speed_burst":
+				player.place(main.park.data.spawn, main.park.data.spawn_yaw)
+				ups._apply()
+				Input.action_press("move_forward")
+				Input.action_press("sprint")
+				await _tick(40)
+				seen[id] = absf(player.ground_speed() - PlayerController.SPRINT * 1.33) < 0.3
+				_release()
+			"subject_compass":
+				await get_tree().process_frame
+				await get_tree().process_frame
+				var c := ups.compass()
+				player.yaw = wrapf(player.yaw - c.get("angle", 0.0), -PI, PI)
+				seen[id] = absf(ups.compass().get("angle", 1.0)) < 0.01 and ups.compass().distance > 1.0
+		check(seen[id] and ups.carried.is_empty(), "%s: %s" % [kind.title, kind.tells])
+		if kind.seconds > 0.0:
+			var began := main.director.now
+			while ups.is_on(id) and main.director.now - began < 30.0:
+				await get_tree().process_frame
+			check(absf(main.director.now - began - kind.seconds) < 0.8 and player.boost == 1.0 and main.camera.focus_speed == 1.0 and not main.camera.powered, "and it ends after %d s" % kind.seconds)
+	await _aiming()
+	# A whole short match: what is left disappears, and the extra seconds come out of the editing.
+	var quick := MatchConfig.named()
+	quick.photo_seconds = 6.0
+	quick.edit_seconds = 9.0
+	main.start_round(4, quick)
+	await _until(P.PHOTOGRAPHY)
+	var from := main.director.now
+	ups.carried.assign(["prism_filter", "time_fragment"])
+	ups.use(1)
+	ups.use(0)
+	ups.carried.assign(["golden_lens"])
+	await _until(P.EDITING)
+	var photo_time := main.director.now - from
+	check(ups.carried.is_empty() and ups.running.is_empty() and ups._items.is_empty(), "nothing is kept after photography")
+	await _until(P.SUBMITTED)
+	check(absf(photo_time - 9.0) < 0.06 and absf(main.director.now - from - 15.0) < 0.06, "a Time Fragment gives 3 s of photography and takes them from the editing (%.2f, %.2f in all)" % [photo_time, main.director.now - from])
+	await _until(P.REVIEW)
+	main.start_round(5)
+	check(main.director.extra == 0.0 and ups._items.size() == 6 and player.boost == 1.0, "the next round starts without any of it")
+
+
+## Aiming the flash at another player, without a server.
+func _aiming() -> void:
+	var on := main.online
+	var other := RemotePlayer.new(2, "Ben", load(EvergreenPark.DIR + "light.res"))
+	on._others[2] = other
+	main.world.add_child(other)
+	var from := main.park.data.spawn
+	var ahead := Basis(Vector3.UP, main.park.data.spawn_yaw) * Vector3.FORWARD
+	var put := func(p: Vector3) -> void:
+		other.forget()
+		other.heard({"time": 1.0, "at": Vector3(p.x, main.park.data.height_at(p.x, p.z), p.z), "yaw": 0.0, "pitch": 0.0, "flags": 0})
+		other.draw_at(main.director.since_start(), 0.01)
+		player.place(from, main.park.data.spawn_yaw)
+		_face(p)
+		await _tick(4)
+		await get_tree().process_frame
+		await get_tree().process_frame
+	main.camera.set_raised(true, true)
+	main.camera.targeting = true
+	await put.call(from + ahead * 8.0)
+	var a := on.aim()
+	check(a.get("label", "") == "Ben" and a.why == "", "a player 8 m ahead can be flashed %s" % [a.get("why", "nobody")])
+	other.safe_until = main.director.since_start() + 5.0
+	check(on.aim().get("why", "") == "still safe", "not while safe")
+	other.safe_until = -1.0
+	player.yaw += 0.9
+	await get_tree().process_frame
+	check(on.aim().is_empty(), "not at the edge of the view")
+	await put.call(from + ahead * 31.5)
+	check(on.aim().get("why", "too far away") == "too far away", "not from more than 30 m")
+	other.visible = false
+	check(on.aim().is_empty(), "not when the player is gone")
+	on._others.clear()
+	other.queue_free()
+	main.camera.set_raised(false, true)
+	check(not main.camera.targeting, "lowering the camera leaves the flash mode")
+	var worst := 0.0
+	for soft: bool in [false, true]:
+		var turns := 0
+		var was := 0.0
+		var rising := true
+		var most := 0.0
+		for i in 520:
+			var k := FlashOverlay.strength(i / 100.0, 5.0, soft)
+			if (k < was - 0.0001 and rising) or (k > was + 0.0001 and not rising):
+				rising = not rising
+				turns += 1
+			was = k
+			most = maxf(most, k)
+		check(turns == 1 and was == 0.0 and most <= (0.31 if soft else 0.95), "the %s flash rises once and fades once, at most %d%%" % ["softer" if soft else "normal", roundi(most * 100)])
 
 
 # --- the whole minute -----------------------------------------------------------------------

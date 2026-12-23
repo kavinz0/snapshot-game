@@ -21,6 +21,9 @@ var focus := 12.0
 var focus_mode := Focus.AUTO
 var flash := false
 var grid := true
+var targeting := false ## the separate mode that flashes a player instead of taking a photo
+var focus_speed := 1.0 ## a Golden Lens
+var powered := false ## a Focus Battery
 var finder: SubjectFinder
 var subjects: Array[PhotoSubject] = []
 
@@ -96,6 +99,8 @@ func set_raised(value: bool, silent := false) -> void:
 	if raised == value:
 		return
 	raised = value
+	if not value:
+		targeting = false
 	if player:
 		player.aiming = value
 	if not silent:
@@ -138,6 +143,12 @@ func kick() -> void:
 func handle(event: InputEvent) -> bool:
 	if event.is_action_pressed("camera_raise"):
 		set_raised(not raised)
+		return true
+	if event.is_action_pressed("target") and not event.is_echo():
+		set_raised(true)
+		targeting = not targeting
+		Sfx.play("toggle", -3.0, 1.25 if targeting else 0.85)
+		lens_changed.emit()
 		return true
 	if not raised:
 		return false
@@ -210,11 +221,11 @@ func _process(delta: float) -> void:
 			focus_mode = Focus.MANUAL
 			_focus_t = 1.0
 	amount = move_toward(amount, 1.0 if raised else 0.0, delta / RAISE_TIME)
-	zoom = lerpf(zoom, zoom_goal, 1.0 - exp(-16.0 * delta))
+	zoom = lerpf(zoom, zoom_goal, 1.0 - exp((-40.0 if powered else -16.0) * delta))
 	if absf(zoom - zoom_goal) < 0.002:
 		zoom = zoom_goal
 	if _focus_t < 1.0:
-		_focus_t = minf(_focus_t + delta / AF_TIME, 1.0)
+		_focus_t = minf(_focus_t + delta * focus_speed / AF_TIME, 1.0)
 		# Hunt slightly past the target and settle, like a real lens.
 		var k := 1.0 - pow(1.0 - _focus_t, 3.0) + sin(_focus_t * PI) * 0.12
 		focus = exp(lerpf(log(_focus_from), log(_focus_to), k))

@@ -15,6 +15,7 @@ const RESULTS_TIME = 45; // before a quick match goes on by itself
 const LOBBY_GRACE = 12; // how long a lost connection keeps its place in the lobby
 const TOP_SPEED = 14; // metres a second, well above sprinting downhill
 const MAX_SMALL = 40000;
+const EXTRA_TIME = 3; // a Time Fragment, as in PowerUps.EXTRA_TIME
 const POSE_FLOATS = 15; // 12 for the transform, zoom, focus, flash
 
 export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Photographer';
@@ -76,7 +77,7 @@ export class Room {
 	}
 
 	enter(p, taking_part) {
-		Object.assign(p, { in: taking_part, ready: false, shots: [], edits: {}, done: false, left: 0, at: null, moved: false, votes: null, backlog: [] });
+		Object.assign(p, { in: taking_part, ready: false, shots: [], edits: {}, done: false, left: 0, flashes: 0, safe: 0, extra: 0, at: null, moved: false, votes: null, backlog: [] });
 	}
 
 	drop(p, link) { // the connection is gone; the place stays for a while
@@ -182,6 +183,8 @@ export class Room {
 			case 'ready': if (this.phase === 'lobby') { p.ready = Boolean(m.on); this.tell(); } return;
 			case 'start': if (this.phase === 'lobby' && p.id === this.host && this.connected().length > 1) this.begin(); return;
 			case 'shot': return this.shot(p, m);
+			case 'flash': return this.flash(p, m);
+			case 'extra': if (this.config.time_fragment && this.phase === 'match' && p.in && this.time() <= this.photoEnd() + 0.5) p.extra = EXTRA_TIME; return;
 			case 'edit': if (this.editing(p)) p.edits = this.cleanEdits(p, m.edits); return;
 			case 'submit':
 				if (!this.editing(p)) return;
@@ -203,14 +206,31 @@ export class Room {
 		p.shots.push({ n: m.n, at: m.at, pose: m.pose });
 	}
 
+	// One camera use to dazzle another player for a few seconds. The server decides, so nobody can be
+	// flashed twice in a row, from too far away or by a message that was made up.
+	flash(p, m) {
+		const time = this.time(), { seconds, safe_seconds, reach } = modes.flash;
+		const q = this.playing().find((o) => o.slot === m.slot);
+		let why = '';
+		if (this.phase !== 'match' || !p.in || time < this.config_countdown() || time > this.photoEnd() + p.extra) why = 'no match';
+		else if (p.shots.length + p.flashes >= CAMERA_USES) why = 'no camera uses left';
+		else if (!q || q === p || !q.link || !q.at || !p.at) why = 'nobody there';
+		else if (time < q.safe) why = 'still safe';
+		else if (Math.hypot(p.at.x - q.at.x, p.at.z - q.at.z) > reach + 5) why = 'too far away';
+		if (why) return this.send(p, { t: 'refused', flash: true, n: 0, why });
+		p.flashes++;
+		q.safe = time + seconds + safe_seconds;
+		this.send(null, { t: 'flashed', by: p.slot, slot: q.slot, until: time + seconds, safe: q.safe });
+	}
+
 	refuse(p, m) {
 		if (this.phase !== 'match' || !p.in) return 'no match';
-		if (p.shots.length >= CAMERA_USES) return 'no camera uses left';
+		if (p.shots.length + p.flashes >= CAMERA_USES) return 'no camera uses left';
 		const last = p.shots.at(-1);
 		if (!Number.isInteger(m.n) || m.n < 1 || m.n > CAMERA_USES || (last && m.n <= last.n)) return 'wrong number';
 		// Photos taken while the connection was down arrive together when it is back.
 		const patience = 2.5 + (this.now() - (p.backAt ?? -99) < 5 ? p.away + 5 : 0);
-		if (!Number.isFinite(m.at) || m.at < this.config_countdown() || m.at > this.photoEnd() + 0.1 || m.at > this.time() + 0.5 || m.at < this.time() - patience) return 'wrong time';
+		if (!Number.isFinite(m.at) || m.at < this.config_countdown() || m.at > this.photoEnd() + p.extra + 0.1 || m.at > this.time() + 0.5 || m.at < this.time() - patience) return 'wrong time';
 		if (last && m.at - last.at < 0.3) return 'too fast';
 		const raw = Buffer.from(String(m.pose ?? ''), 'base64');
 		if (raw.length !== POSE_FLOATS * 4) return 'wrong pose';

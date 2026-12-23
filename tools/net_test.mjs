@@ -32,7 +32,7 @@ const same = (names, key) => new Set(names.map((n) => JSON.stringify(r[n][key]))
 check(same(four, 'seed') && same(four, 'objectives'), `the same five objectives: ${r.host.objectives.join(', ')}`);
 check(same(four, 'animals') && r.host.animals.length > 8, `${r.host.animals.length / 4} animals in the same places at four moments`);
 const at = (n, phase) => { const p = r[n].phases.find((q) => q[0] === phase); return p && p[1] - p[2]; };
-for (const [phase, due, names] of [['PHOTOGRAPHY', 3, ['host', 'drop', 'quit']], ['EDITING', 93, four], ['SUBMITTED', 213, ['host']]]) {
+for (const [phase, due, names] of [['PHOTOGRAPHY', 3, ['host', 'drop', 'quit']], ['EDITING', 93, ['host', 'drop', 'quit']], ['EDITING', 96, ['late']], ['SUBMITTED', 213, ['host']]]) {
 	const off = names.map((n) => at(n, phase) - due);
 	check(off.every((d) => d > -0.05 && d < 0.1 * speed), `${phase.toLowerCase()} starts ${due} s after the countdown began, off by ${off.map((d) => Math.round((d / speed) * 1000) + ' ms').join(', ')}`);
 }
@@ -46,6 +46,9 @@ for (const a of four) for (const b of four) if (a !== b) for (const [t, x, z] of
 errors.sort((a, b) => a - b);
 const share = (q) => errors[Math.floor(errors.length * q)];
 check(errors.length > 1000 && share(0.5) < 0.1 && share(0.95) < 0.5, `others are drawn where they were: off by ${(share(0.5) * 100).toFixed(1)} cm (median), ${(share(0.95) * 100).toFixed(1)} cm (95%), ${errors.length} comparisons`);
+const hit = four.find((n) => r[n].slot === r.host.flashed?.slot);
+check(hit && hit !== 'host' && r.host.aim.toLowerCase() === hit && r[hit].flashed.dazzled && r[hit].flashed.safe > 16 && four.filter((n) => n !== hit && r[n].flashed).every((n) => !r[n].flashed.dazzled), `host flashed ${hit}: only that screen is dazzled, and safe for ${r[hit]?.flashed.safe.toFixed(1)} s`);
+check(r.host.flashed.uses === 9 && r.host.aim_again === 'still safe' && r.host.second_flash === 'still safe', `it cost one camera use, and a second flash is refused (${r.host.second_flash})`);
 check(four.every((n) => !r[n].refused.length), `no honest photo refused ${four.flatMap((n) => r[n].refused)}`);
 check(r.drop.offline_shots === 1, 'one photo was taken while the line was down');
 check(same(three, 'ranking') && r.host.ranking.length === 4, `the same ranking everywhere: ${r.host.ranking.map((e) => `${e.name} ${e.total}`).join(', ')}`);

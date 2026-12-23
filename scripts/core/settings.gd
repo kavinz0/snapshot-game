@@ -13,6 +13,7 @@ var volume := 0.8
 var effects_volume := 1.0
 var music_volume := 0.8 ## music and the sounds of the park
 var graphics_profile := "auto"
+var soft_flash := false ## another player's flash dims this screen instead of whitening it
 var player_name := "" ## what others in a match see
 
 var presets: Array[Dictionary] = Presets.defaults()
@@ -33,6 +34,7 @@ const KEYS := {
 		["camera_raise", "Raise camera", [KEY_V]], ["shutter", "Take photo", [KEY_ENTER]], ["focus", "Focus", [KEY_R]],
 		["flash", "Flash", [KEY_F]], ["grid", "Grid", [KEY_G]], ["lens_reset", "Reset lens", [KEY_X]],
 		["zoom_in", "Zoom in", [KEY_EQUAL]], ["zoom_out", "Zoom out", [KEY_MINUS]],
+		["target", "Flash a player", [KEY_T]], ["use_1", "Use power-up 1", [KEY_1]], ["use_2", "Use power-up 2", [KEY_2]],
 		["photo_roll", "Photos so far", [KEY_TAB]], ["pause", "Pause", [KEY_ESCAPE, KEY_P]],
 	],
 	"editing": [
@@ -231,4 +233,4 @@ func record_round(total: int) -> String:
 
 
 func _saved() -> Array[String]:
-	return ["mouse_sensitivity", "invert_y", "head_bob", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile", "player_name"]
+	return ["mouse_sensitivity", "invert_y", "head_bob", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile", "player_name", "soft_flash"]

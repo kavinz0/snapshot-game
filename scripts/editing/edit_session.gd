@@ -29,7 +29,10 @@ var _open_tag := "" ## a drag or a run of key presses is one step to undo
 func _init(from: Array[Photo] = []) -> void:
 	photos = from
 	for p in photos:
-		edits.append(PhotoEdit.new())
+		var e := PhotoEdit.new()
+		if p and not p.look.is_empty():
+			e.set_look(PhotoEdit.clean_look(p.look))
+		edits.append(e)
 		opened.append(false)
 		confirmed.append(false)
 	for i in photos.size():

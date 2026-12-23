@@ -68,15 +68,18 @@ func _draw() -> void:
 	draw_rect(Rect2(0, f.position.y, f.position.x, f.size.y), shade)
 	draw_rect(Rect2(f.end.x, f.position.y, size.x - f.end.x, f.size.y), shade)
 	var white := Color(UiKit.TEXT, a)
-	_corners(f, 58.0, 18.0, white, 3.0)
-	if camera.grid:
+	_corners(f, 58.0, 18.0, Color(UiKit.AMBER, a) if camera.targeting else white, 5.0 if camera.targeting else 3.0)
+	if camera.grid and not camera.targeting:
 		var g := Color(1, 1, 1, 0.20 * a)
 		for i in [1, 2]:
 			var x: float = f.position.x + f.size.x * i / 3.0
 			var y: float = f.position.y + f.size.y * i / 3.0
 			draw_line(Vector2(x, f.position.y), Vector2(x, f.end.y), g, 1.0)
 			draw_line(Vector2(f.position.x, y), Vector2(f.end.x, y), g, 1.0)
-	_reticle(f.get_center(), a)
+	if camera.targeting:
+		_crosshair(f.get_center(), a)
+	else:
+		_reticle(f.get_center(), a)
 	if _box_alpha > 0.0 and not sighting.is_empty():
 		_subject_box()
 	if _shutter > 0.0:
@@ -98,11 +101,19 @@ func _reticle(c: Vector2, a: float) -> void:
 		draw_arc(c, r + 8.0, -PI * 0.75, -PI * 0.75 + PI * 1.5 * t, 40, Color(col, a), 3.0, true)
 
 
+func _crosshair(c: Vector2, a: float) -> void:
+	var col := Color(UiKit.AMBER, 0.9 * a)
+	draw_arc(c, 46.0, 0, TAU, 48, col, 2.0, true)
+	for i in 4:
+		var d := Vector2.RIGHT.rotated(i * PI * 0.5)
+		draw_line(c + d * 32.0, c + d * 58.0, col, 2.0, true)
+
+
 func _subject_box() -> void:
 	var ok: bool = wanted and hint == ""
-	var col := UiKit.GREEN if ok else UiKit.TEXT
+	var col := (UiKit.AMBER if camera.targeting else UiKit.GREEN) if ok else UiKit.TEXT
 	_corners(_box, minf(16.0, _box.size.x * 0.3), 5.0, Color(col, _box_alpha), 2.0)
-	var text: String = sighting.label.capitalize()
+	var text: String = sighting.label if camera.targeting else sighting.label.capitalize()
 	if ok: text += "  ready"
 	elif hint != "": text += ": " + hint.to_lower()
 	var font := UiKit.font(600)

@@ -11,6 +11,9 @@ const TAG_LAYER := 1 << 1 ## the photo camera does not draw this layer, so names
 const COLORS := [Color("e8574e"), Color("4a90e2"), Color("f2b33d"), Color("57b86b"), Color("a56fd6"), Color("ef8a3c"), Color("3fbfb4"), Color("e47bb0")]
 
 var slot := 0
+var title := ""
+var safe_until := -1.0 ## match time; nobody can flash this player before
+var shown_until := -1.0 ## seen through walls by whoever flashed them
 
 var _past: Array[Dictionary] = []
 var _mat := ShaderMaterial.new()
@@ -23,6 +26,7 @@ var _low := 0.0
 
 func _init(number: int, player_name: String, light_map: Texture2D) -> void:
 	slot = number
+	title = player_name
 	_mat.shader = load("res://shaders/player.gdshader")
 	_mat.set_shader_parameter("light_map", light_map)
 	_mat.set_shader_parameter("tint", COLORS[slot % COLORS.size()])
@@ -91,3 +95,14 @@ func draw_at(time: float, delta: float) -> void:
 	for v: Array in [["stride", _stride], ["walk", _walk], ["raise", _raise], ["low", _low], ["pitch", p.pitch]]:
 		_mat.set_shader_parameter(v[0], v[1])
 	_tag.position.y = 2.05 - _low * 0.46
+	var safe := time < safe_until
+	var shown := time < shown_until
+	_tag.text = title + ("\nsafe" if safe else "")
+	_tag.no_depth_test = shown
+	_tag.visibility_range_end = 0.0 if shown else 45.0
+	_tag.pixel_size = 0.0055 * (maxf(global_position.distance_to(get_viewport().get_camera_3d().global_position) / 14.0, 1.0) if shown else 1.0)
+
+
+## The middle of the body, for aiming at.
+func chest() -> Vector3:
+	return global_position + Vector3(0, 1.15 - _low * 0.46, 0)
