@@ -88,7 +88,7 @@ func _token(kind: Dictionary) -> Node3D:
 		s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		s.shaded = false
 		s.render_priority = 1 if part[0] == "" else 2
-		s.layers = RemotePlayer.TAG_LAYER
+		s.layers = PhotoCapture.EXTRAS_LAYER
 		s.visibility_range_end = 60.0
 		root.add_child(s)
 	return root

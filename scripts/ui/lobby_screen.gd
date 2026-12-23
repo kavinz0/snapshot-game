@@ -25,10 +25,12 @@ var _buttons: Array[Button] = []
 var _state := {}
 var _me := ""
 var _heard := 0
+var _portraits := Portraits.new()
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(_portraits)
 	var shade := ColorRect.new()
 	shade.color = Color(0.04, 0.05, 0.07, 0.55)
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -133,23 +135,23 @@ func _build_room() -> Control:
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 8)
 	for i in 8:
-		var box := UiKit.panel(UiKit.box(UiKit.INK, 12, 14, 9))
+		var box := UiKit.panel(UiKit.box(UiKit.INK, 12, 8, 6))
 		box.size_flags_horizontal = SIZE_EXPAND_FILL
-		box.custom_minimum_size.y = 46
+		box.custom_minimum_size.y = 52
 		var r := UiKit.row(11)
-		var dot := UiKit.panel(UiKit.flat(RemotePlayer.COLORS[i], 7))
-		dot.custom_minimum_size = Vector2(14, 14)
-		dot.size_flags_vertical = SIZE_SHRINK_CENTER
-		r.add_child(dot)
+		var pic := _portraits.framed(i, 40.0)
+		r.add_child(pic)
 		var who := UiKit.label("", 17, 620)
 		who.size_flags_horizontal = SIZE_EXPAND_FILL
 		who.clip_text = true
+		who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		who.mouse_filter = MOUSE_FILTER_STOP # for the tooltip
 		r.add_child(who)
 		var note := UiKit.label("", 14, 580, UiKit.MUTED)
 		r.add_child(note)
 		box.add_child(r)
 		grid.add_child(box)
-		_slots.append({"box": box, "dot": dot, "name": who, "note": note})
+		_slots.append({"box": box, "pic": pic, "name": who, "note": note})
 	col.add_child(grid)
 	_status = UiKit.label("", 16, 560)
 	_status.custom_minimum_size.y = 24
@@ -231,16 +233,19 @@ func open(room: Dictionary, me: String, code := "") -> void:
 	var c := MatchConfig.named(room.mode)
 	_title.text = "Quick match" if room.open else "Private match"
 	_letters.text = room.code
-	_mode.text = "%s · %s of photography, %s of editing" % [c.title, MatchConfig.clock_text(c.photo_seconds), MatchConfig.clock_text(c.edit_seconds)]
+	if fresh:
+		_portraits.draw()
+	_mode.text = "Evergreen Park · %s · %s photography, %s editing" % [c.title, MatchConfig.clock_text(c.photo_seconds), MatchConfig.clock_text(c.edit_seconds)]
 	for i in 8:
 		var s := _slots[i]
 		var who: Dictionary = {}
 		for p: Dictionary in room.players:
 			if int(p.slot) == i:
 				who = p
-		s.dot.modulate.a = 0.25 if who.is_empty() else 1.0
+		s.pic.modulate.a = 0.25 if who.is_empty() else 1.0
 		s.box.modulate.a = 0.5 if who.is_empty() else 1.0
 		s.name.text = "Free place" if who.is_empty() else who.name + ("  (you)" if who.id == me else "")
+		s.name.tooltip_text = "" if who.is_empty() else s.name.text
 		s.name.add_theme_color_override("font_color", UiKit.MUTED if who.is_empty() else UiKit.TEXT)
 		var note: Array = ["", UiKit.MUTED]
 		if not who.is_empty():

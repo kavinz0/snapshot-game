@@ -3,6 +3,7 @@ extends Node
 ## Develops photographs. Nothing here renders until the shutter is pressed; then one frame is
 ## drawn at a fixed size, so a photo is the same picture on every device and graphics profile.
 
+const EXTRAS_LAYER := 1 << 2 ## other players, their names and power-ups: in the park, never in photos
 const BLUR_LAYER := 1 << 9 ## only the developing camera draws this layer
 
 var _view: SubViewport

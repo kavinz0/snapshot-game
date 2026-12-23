@@ -236,13 +236,16 @@ func _process(delta: float) -> void:
 			focus_locked.emit()
 
 	var ease_in := amount * amount * (3.0 - 2.0 * amount)
+	# The viewfinder shows what the photo will show, so nobody can spoil it by standing in the way.
+	# Only the mode that flashes players shows them.
+	lens.set_cull_mask_value(3, not raised or targeting)
 	global_position = player.eye(delta)
 	_animate_body(delta, ease_in)
 	var hip := tan(deg_to_rad(HIP_FOV + clampf(player.ground_speed() - PlayerController.WALK, 0.0, 6.0) * 1.1) * 0.5)
 	var through := tan(deg_to_rad(Framing.view_fov(zoom)) * 0.5)
 	lens.fov = rad_to_deg(2.0 * atan(lerpf(hip, through, ease_in)))
 
-	_blur.visible = amount > 0.95 and Graphics.current().live_blur
+	_blur.visible = amount > 0.95 and not targeting and Graphics.current().live_blur
 	if _blur.visible:
 		_blur_mat.set_shader_parameter("focus", focus)
 		_blur_mat.set_shader_parameter("zoom", zoom)

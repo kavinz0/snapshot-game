@@ -7,7 +7,7 @@ enum { RAISED = 1, LOW = 2, AIR = 4 }
 
 const BEHIND := 0.25
 const GUESS := 0.2 ## how long to carry on in a straight line when nothing arrives
-const TAG_LAYER := 1 << 1 ## the photo camera does not draw this layer, so names stay out of photos
+const TOO_CLOSE := 0.7 ## players can walk through each other; nobody wants to see one from inside
 const COLORS := [Color("e8574e"), Color("4a90e2"), Color("f2b33d"), Color("57b86b"), Color("a56fd6"), Color("ef8a3c"), Color("3fbfb4"), Color("e47bb0")]
 
 var slot := 0
@@ -16,7 +16,7 @@ var safe_until := -1.0 ## match time; nobody can flash this player before
 var shown_until := -1.0 ## seen through walls by whoever flashed them
 
 var _past: Array[Dictionary] = []
-var _mat := ShaderMaterial.new()
+var _mat: ShaderMaterial
 var _tag: Label3D
 var _stride := 0.0
 var _walk := 0.0
@@ -27,14 +27,13 @@ var _low := 0.0
 func _init(number: int, player_name: String, light_map: Texture2D) -> void:
 	slot = number
 	title = player_name
-	_mat.shader = load("res://shaders/player.gdshader")
-	_mat.set_shader_parameter("light_map", light_map)
-	_mat.set_shader_parameter("tint", COLORS[slot % COLORS.size()])
+	_mat = cloth(slot, light_map)
 	var m := MeshInstance3D.new()
 	m.mesh = load(EvergreenPark.DIR + "meshes/photographer.res")
 	m.material_override = _mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.extra_cull_margin = 0.6
+	m.layers = PhotoCapture.EXTRAS_LAYER
 	add_child(m)
 	_tag = Label3D.new()
 	_tag.text = player_name
@@ -45,10 +44,18 @@ func _init(number: int, player_name: String, light_map: Texture2D) -> void:
 	_tag.modulate = COLORS[slot % COLORS.size()].lightened(0.45)
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_tag.pixel_size = 0.0055
-	_tag.layers = TAG_LAYER
+	_tag.layers = PhotoCapture.EXTRAS_LAYER
 	_tag.visibility_range_end = 45.0
 	add_child(_tag)
 	visible = false
+
+
+static func cloth(number: int, light_map: Texture2D) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/player.gdshader")
+	m.set_shader_parameter("light_map", light_map)
+	m.set_shader_parameter("tint", COLORS[number % COLORS.size()])
+	return m
 
 
 func heard(m: Dictionary) -> void:
@@ -87,6 +94,8 @@ func draw_at(time: float, delta: float) -> void:
 		return
 	var ease_by := 1.0 - exp(-delta * 12.0)
 	position = p.at
+	var eye := get_viewport().get_camera_3d().global_position
+	visible = Vector2(eye.x - position.x, eye.z - position.z).length() > TOO_CLOSE
 	rotation.y = p.yaw
 	_walk = lerpf(_walk, 0.0 if p.flags & AIR else clampf(p.speed / 7.0, 0.0, 1.0), ease_by)
 	_raise = lerpf(_raise, 1.0 if p.flags & RAISED else 0.0, ease_by)
@@ -100,7 +109,9 @@ func draw_at(time: float, delta: float) -> void:
 	_tag.text = title + ("\nsafe" if safe else "")
 	_tag.no_depth_test = shown
 	_tag.visibility_range_end = 0.0 if shown else 45.0
-	_tag.pixel_size = 0.0055 * (maxf(global_position.distance_to(get_viewport().get_camera_3d().global_position) / 14.0, 1.0) if shown else 1.0)
+	# Up close the name keeps its size on the screen instead of filling it.
+	var far := global_position.distance_to(eye)
+	_tag.pixel_size = 0.0055 * (maxf(far / 14.0, 1.0) if shown and far > 14.0 else clampf(far / 6.0, 0.15, 1.0))
 
 
 ## The middle of the body, for aiming at.

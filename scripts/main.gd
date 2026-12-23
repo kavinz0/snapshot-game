@@ -26,6 +26,7 @@ var results: ResultsScreen
 var roll: PhotoRollView
 var ready_to_play := false
 var headless_bot := false ## tests run without a renderer, so nothing is drawn or captured
+var unattended := false ## a script plays, so losing the mouse or the window does not pause
 
 var world: Node3D
 var _ui: CanvasLayer
@@ -211,7 +212,7 @@ func start_round(seed_value: int, config := MatchConfig.named(), at := director.
 	hud.update_round(round_state)
 	hud.clear_photo()
 	hud.set_time(config.photo_seconds, config.photo_seconds)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if unattended else Input.MOUSE_MODE_CAPTURED
 	_had_mouse = false
 	Sfx.start_ambience()
 	director.start_round(config, at)
@@ -382,7 +383,7 @@ func _resume() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and director and _playing() and _had_mouse:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not unattended and director and _playing() and _had_mouse:
 		_pause()
 
 
@@ -498,7 +499,7 @@ func _process(delta: float) -> void:
 			while Time.get_ticks_usec() < until and not _scoring.step(2):
 				pass
 	# A browser releases the mouse on Esc without telling the game, so losing it means pause.
-	if _playing():
+	if _playing() and not unattended:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_had_mouse = true
 		elif _had_mouse:

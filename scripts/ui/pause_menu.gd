@@ -26,7 +26,7 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var p := UiKit.panel(UiKit.box(UiKit.PANEL_SOLID, 18, 28, 24))
-	p.custom_minimum_size.x = 520
+	p.custom_minimum_size.x = 600
 	center.add_child(p)
 	var col := UiKit.column(9)
 	p.add_child(col)
@@ -37,12 +37,17 @@ func _ready() -> void:
 	_slider(col, "Effects volume", 0.0, 1.0, Settings.effects_volume, func(v: float) -> String: return "%d%%" % roundi(v * 100), func(v: float) -> void: Settings.effects_volume = v)
 	_slider(col, "Music and park volume", 0.0, 1.0, Settings.music_volume, func(v: float) -> String: return "%d%%" % roundi(v * 100), func(v: float) -> void: Settings.music_volume = v)
 	_choice(col)
-	_toggle(col, "Invert vertical look", Settings.invert_y, func(v: bool) -> void: Settings.invert_y = v)
-	_toggle(col, "Head bob", Settings.head_bob, func(v: bool) -> void: Settings.head_bob = v)
-	_toggle(col, "Reduced motion", Settings.reduced_effects, func(v: bool) -> void: Settings.reduced_effects = v)
-	_toggle(col, "Softer player flashes", Settings.soft_flash, func(v: bool) -> void: Settings.soft_flash = v)
-	_toggle(col, "Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN, func(v: bool) -> void: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED))
-	var keys := _line(col, "Keys")
+	var switches := GridContainer.new()
+	switches.columns = 2
+	switches.add_theme_constant_override("h_separation", 34)
+	switches.add_theme_constant_override("v_separation", 6)
+	col.add_child(switches)
+	_toggle(switches, "Invert vertical look", Settings.invert_y, func(v: bool) -> void: Settings.invert_y = v)
+	_toggle(switches, "Head bob", Settings.head_bob, func(v: bool) -> void: Settings.head_bob = v)
+	_toggle(switches, "Reduced motion", Settings.reduced_effects, func(v: bool) -> void: Settings.reduced_effects = v)
+	_toggle(switches, "Softer player flashes", Settings.soft_flash, func(v: bool) -> void: Settings.soft_flash = v)
+	_toggle(switches, "Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN, func(v: bool) -> void: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED))
+	var keys := _line(switches, "Keys")
 	var change := UiKit.button("Change keys", false, 15)
 	change.pressed.connect(func() -> void: _controls.open())
 	keys.add_child(change)
@@ -90,6 +95,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _line(col: Container, caption: String) -> HBoxContainer:
 	var r := UiKit.row(14)
 	r.custom_minimum_size.y = 32
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var l := UiKit.label(caption, 16, 480)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r.add_child(l)

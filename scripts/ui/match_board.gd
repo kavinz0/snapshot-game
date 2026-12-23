@@ -12,10 +12,12 @@ var _heading: Label
 var _shown := {}
 var _main_button: Button
 var _lines: Array[Control] = []
+var _portraits := Portraits.new()
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(_portraits)
 	var back := ColorRect.new()
 	back.color = UiKit.INK
 	back.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -59,6 +61,7 @@ func show_ranking(ranking: Dictionary, rounds: Dictionary, me: int) -> void:
 	if has(ranking):
 		return
 	_shown = ranking
+	_portraits.draw()
 	for c in _rows.get_children():
 		_rows.remove_child(c)
 		c.queue_free()
@@ -86,14 +89,14 @@ func _line(e: Dictionary, round_data: Dictionary, mine: bool) -> Control:
 	var place := UiKit.label(str(int(e.place)), 28, 760, UiKit.AMBER if e.place == 1 else UiKit.TEXT)
 	place.custom_minimum_size.x = 30
 	r.add_child(place)
-	var dot := UiKit.panel(UiKit.flat(RemotePlayer.COLORS[int(e.slot) % 8], 7))
-	dot.custom_minimum_size = Vector2(14, 14)
-	dot.size_flags_vertical = SIZE_SHRINK_CENTER
-	r.add_child(dot)
+	r.add_child(_portraits.framed(int(e.slot) % 8, 48.0))
 	var who := UiKit.label(e.name + ("  (you)" if mine else ""), 19, 660)
 	who.size_flags_horizontal = SIZE_EXPAND_FILL
 	who.custom_minimum_size.x = 150
 	who.clip_text = true
+	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	who.tooltip_text = who.text
+	who.mouse_filter = MOUSE_FILTER_STOP
 	r.add_child(who)
 	var photos: Array = round_data.get("photos", [])
 	for i in RoundRules.OBJECTIVES:

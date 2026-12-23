@@ -3,6 +3,8 @@ extends RefCounted
 ## Light moods. A mood is only a set of shader globals, so changing weather costs nothing per
 ## frame. Colours are written in sRGB here and converted once.
 
+static var sun_toward := Vector3(0.3, 0.3, -1.0) ## where the sun stands, for pictures made outside the park
+
 const MOODS := {
 	"golden_hour": {
 		"sun": [Color("ffc98c"), 1.75],
@@ -20,7 +22,8 @@ const MOODS := {
 
 static func apply(mood: String, sun_dir: Vector3) -> void:
 	var m: Dictionary = MOODS[mood]
-	_global("atm_sun_dir", sun_dir.normalized())
+	sun_toward = sun_dir.normalized()
+	_global("atm_sun_dir", sun_toward)
 	_global("atm_sun_color", _linear(m.sun))
 	for key in ["ambient_sky", "ambient_ground", "zenith", "mid", "horizon", "horizon_sun"]:
 		_global("atm_" + key, _linear(m[key]))
