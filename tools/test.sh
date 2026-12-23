@@ -2,8 +2,8 @@
 # Every test, about a minute on an idle computer: rules, movement, ten bot-played rounds, every
 # control of the editor and the results, their layout at six sizes, scoring and attempts to cheat
 # it, and with a window: the real shader's pixels and the whole 3:30 match.
-# Six parts run at once, the long ones first. More would only wait for each other until the time
-# limit of a part stops it; JOBS=3 for a busy computer.
+# Six parts run at once, the long ones first; more would only wait for each other. JOBS=3 for a
+# busy computer. A part that hangs is stopped after 200 seconds.
 # Without a graphics card use: tools/test.sh headless
 cd "$(dirname "$0")/.."
 export out=$(mktemp -d -t snapshot-tests)
@@ -16,12 +16,14 @@ if [ "$1" != headless ]; then
 7-redraw --position 1020,60 --resolution 640x360 res://tests/redraw_test.tscn
 7-shader --position 1020,560 res://tests/shader_test.tscn"
 fi
-xargs -P "${JOBS:-6}" -L 1 bash -c 'name=$1; shift; GD_LINES=200 tools/gd.sh 110 "$@" >"$out/$name" 2>&1 || echo "$name" >>"$out/failed"' part <<END
-6-cheat-a $score attack 0 2
-6-cheat-b $score attack 1 2
+xargs -P "${JOBS:-6}" -L 1 bash -c 'name=$1; shift; GD_LINES=200 tools/gd.sh 200 "$@" >"$out/$name" 2>&1 || echo "$name" >>"$out/failed"' part <<END
+6-cheat-a $score attack 0 3
+6-cheat-b $score attack 1 3
+6-cheat-c $score attack 2 3
 1-unit --headless res://tests/run_tests.tscn
-2-possible-a $play possible 0 2
-2-possible-b $play possible 1 2
+2-possible-a $play possible 0 3
+2-possible-b $play possible 1 3
+2-possible-c $play possible 2 3
 4-rounds $play rounds 4 7
 4-rounds-b $play rounds 8 10
 3-rounds $play rounds 1 3

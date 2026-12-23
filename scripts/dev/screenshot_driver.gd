@@ -46,7 +46,8 @@ func _wait(seconds: float) -> void:
 
 func _begin(seed_value := 7) -> void:
 	main._resume()
-	main.start_round(seed_value)
+	var some := MatchTheme.playable()
+	main.start_round(seed_value, MatchConfig.named(), main.director.now, [], 0, some[seed_value % some.size()], false)
 	main.director.enter(MatchDirector.Phase.PHOTOGRAPHY, main.director.config.photo_seconds)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main._had_mouse = false
@@ -668,6 +669,21 @@ func shot_theme_pictures() -> void:
 		var image := await main.capture.expose(pose)
 		image.save_webp(out.path_join(v[0] + ".webp"), true, 0.88)
 	main.wildlife.release()
+
+
+## In the middle of the flowers, looking down, as the tip of The Other Side says.
+func shot_theme_from_above() -> void:
+	main.start_round(7, MatchConfig.named(), main.director.now, [], 0, MatchTheme.named("the_other_side"), false)
+	main.director.enter(MatchDirector.Phase.PHOTOGRAPHY, 60.0)
+	main.player.active = true
+	var o := Objective.new()
+	o.kind = "flower_pink"
+	o.rule = Objective.Rule.FROM_ABOVE
+	o.title = "Pink flowers from above"
+	main.round_state.objectives[0] = o
+	var bed := _subject("flower_pink").global_position
+	await _stand(bed.x + 0.6, bed.z, bed + Vector3(-0.5, 0, 0), 1.0)
+	await _wait(0.8)
 
 
 # --- startup, menu and loading ---------------------------------------------------------------
