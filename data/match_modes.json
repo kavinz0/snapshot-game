@@ -1,5 +1,5 @@
 {
-	"about": "The one place for match timing and difficulty. The game and the match server both read this file. Ranked tiers are proposals, not balanced, and closed until ranked play is approved.",
+	"about": "The one place for match timing and difficulty. The game and the match server both read this file. Ranked tiers are proposals, not balanced; the server picks one for a ranked match (data/ranked.json), nobody can choose it.",
 	"default": "casual",
 	"theme_seconds": 8,
 	"countdown_seconds": 3,
@@ -13,7 +13,8 @@
 		"gold": {"title": "Gold", "photo_seconds": 70, "edit_seconds": 100, "difficulty": "standard", "ranked": true},
 		"platinum": {"title": "Platinum", "photo_seconds": 60, "edit_seconds": 90, "difficulty": "standard", "ranked": true},
 		"diamond": {"title": "Diamond", "photo_seconds": 50, "edit_seconds": 80, "difficulty": "standard", "ranked": true},
-		"elite": {"title": "Elite", "photo_seconds": 40, "edit_seconds": 70, "difficulty": "standard", "ranked": true}
+		"elite": {"title": "Elite", "photo_seconds": 40, "edit_seconds": 70, "difficulty": "standard", "ranked": true},
+		"apex": {"title": "Apex", "photo_seconds": 40, "edit_seconds": 70, "difficulty": "standard", "ranked": true}
 	},
 	"difficulties": {
 		"standard": {"route_min": 80, "route_max": 200, "living_subjects": 2, "complexity": 12, "min_size": 0.0, "wildlife_speed": 1.0, "wildlife_predictability": 1.0, "mood": "golden_hour"},

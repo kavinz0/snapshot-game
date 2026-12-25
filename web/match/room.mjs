@@ -8,6 +8,7 @@ import catalog from '../../data/objectives.json' with { type: 'json' };
 import themes from '../../data/themes.json' with { type: 'json' };
 import cast from '../../data/bots.json' with { type: 'json' };
 import subjects from '../../data/subjects.json' with { type: 'json' };
+import ranked from '../../data/ranked.json' with { type: 'json' };
 
 export const PLAYERS = 8;
 const CAMERA_USES = 10;
@@ -26,6 +27,8 @@ const LAG_EXCUSE = 0.4; // how much earlier than its arrival a claim may say it 
 const JAM_GRACE = 0.4; // what a disrupted player does before the news can have reached them counts
 const POSE_FLOATS = 15; // 12 for the transform, zoom, focus, flash
 const ZOOM_MAX = 6; // as in Framing.ZOOM_MAX
+const FEWEST = ranked.queue.players.at(-1)[1]; // players of a ranked match: with two, nobody can say which device miscounted
+const HOSTS = ['ready', 'start', 'bots', 'theme']; // what nobody may say in a ranked room
 const FOR_BOTS = ['shot', 'edit', 'submit']; // what a browser may say for a bot that it runs
 
 export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Photographer';
@@ -34,10 +37,14 @@ const playable = (id, ranked) => typeof id === 'string' && Object.hasOwn(themes.
 const number = (v, low, high) => (Number.isFinite(v) ? Math.min(Math.max(v, low), high) : low);
 
 export class Room {
-	constructor(code, { open = false, mode = modes.default, now, entries }) {
+	constructor(code, { open = false, mode = modes.default, now, entries, guests, rated }) {
 		this.code = code;
 		this.open = open; // may strangers be placed here?
-		this.config = modes.modes[mode]?.open ? { id: mode, ...modes.modes[mode] } : { id: modes.default, ...modes.modes[modes.default] };
+		this.guests = guests; // a ranked match: owner -> { mmr, points } of those who may come in, and nobody else
+		this.rated = rated; // changes the ranks: async (report) => news for each seat; null when there is nothing to change
+		this.over = false; // a ranked room is for one match
+		this.opened = now();
+		this.config = guests || modes.modes[mode]?.open ? { id: mode, ...modes.modes[mode] } : { id: modes.default, ...modes.modes[modes.default] };
 		this.now = now;
 		this.entries = entries; // saves a photo for judging: async (entry) => 'ok', 'already' or 'failed'
 		this.players = new Map();
@@ -64,8 +71,9 @@ export class Room {
 	bots() { return [...this.players.values()].filter((p) => p.bot); }
 	people() { return this.players.size - this.bots().length; }
 
-	join(link, { name, token, recent }) {
-		let p = [...this.players.values()].find((q) => q.token === token);
+	join(link, { name, token, recent, owner }) {
+		let p = [...this.players.values()].find((q) => (this.guests ? q.owner === owner : q.token === token));
+		if (this.guests && (!this.guests.has(owner) || p?.gone || !p && (this.over || this.isLate()))) return null;
 		if (p) {
 			p.link?.close(4001, 'opened somewhere else');
 			p.link = link;
@@ -75,11 +83,11 @@ export class Room {
 		} else {
 			if (this.players.size >= PLAYERS && this.phase === 'lobby') this.dismiss(this.bots().at(-1)); // a person goes first
 			if (this.players.size >= PLAYERS) return null;
-			p = { id: randomUUID().slice(0, 8), token: randomUUID(), slot: this.freeSlot(), name: this.freeName(cleanName(name)), ready: false, in: false };
+			p = { id: randomUUID().slice(0, 8), token: randomUUID(), slot: this.freeSlot(), name: this.freeName(cleanName(name)), ready: false, in: false, owner };
 			p.recent = Array.isArray(recent) ? recent.slice(0, themes.again.length) : []; // played elsewhere
 			this.players.set(p.id, p);
 			p.link = link;
-			this.enter(p, this.phase === 'match' && this.time() < this.config_countdown() + LATE_JOIN);
+			this.enter(p, this.phase === 'match' && !this.isLate());
 		}
 		p.heard = this.now();
 		if (!this.players.get(this.host)?.link) this.host = p.id;
@@ -89,10 +97,13 @@ export class Room {
 		this.tell();
 		if (this.phase === 'scoring') this.send(p, this.lockedMessage());
 		else if (this.phase === 'lobby' && this.results) this.send(p, this.results);
+		if (p.news) this.send(p, p.news);
 		for (const b of this.bots()) if (b.by === p.id) this.handOut(b);
 		this.findHands();
 		return p;
 	}
+
+	isLate() { return this.phase !== 'lobby' && this.time() >= this.config_countdown() + LATE_JOIN; }
 
 	freeSlot() {
 		const used = new Set([...this.players.values()].map((q) => q.slot));
@@ -125,8 +136,10 @@ export class Room {
 
 	leave(p) {
 		this.drop(p, p.link);
-		if (!p.in) this.players.delete(p.id);
-		else p.gone = true; // finished photos still count
+		if (!p.in) {
+			this.players.delete(p.id);
+			this.guests?.delete(p.owner);
+		} else p.gone = true; // finished photos still count
 		this.tell();
 	}
 
@@ -229,7 +242,7 @@ export class Room {
 		this.results = null;
 		for (const p of [...this.players.values()]) {
 			if (p.gone) this.players.delete(p.id);
-			else this.enter(p, Boolean(p.link || p.bot));
+			else this.enter(p, Boolean(p.link || p.bot || this.guests)); // a guest whose line is down just now can still come back
 			p.by = '';
 		}
 		this.tell();
@@ -240,6 +253,7 @@ export class Room {
 	tick() {
 		const now = this.now();
 		if (this.phase === 'lobby') {
+			if (this.guests) return this.gather();
 			for (const p of [...this.players.values()]) if (!p.link && !p.bot && (p.gone || now - p.lostAt > LOBBY_GRACE)) { this.players.delete(p.id); this.tell(); }
 			this.seatBots();
 			const here = this.connected(), alone = here.length === 1;
@@ -269,6 +283,21 @@ export class Room {
 		}
 	}
 
+	// A ranked match begins by itself, when all have arrived or enough of them after a while.
+	gather() {
+		if (this.over) return;
+		const here = this.connected().length;
+		if (!this.auto && (here === this.guests.size || this.now() > this.opened + ranked.queue.arrive_seconds)) {
+			this.auto = this.now() + ranked.queue.start_seconds;
+			this.tell();
+		}
+		if (!this.auto || this.now() < this.auto) return;
+		if (here >= FEWEST) return this.begin();
+		this.over = true;
+		this.send(null, { t: 'cancelled' });
+		this.rated(null);
+	}
+
 	lock() {
 		this.settle(true); // nothing may stay undecided when the points are counted
 		this.phase = 'scoring';
@@ -291,22 +320,37 @@ export class Room {
 			const by = new Map();
 			for (const f of found) by.set(f.total, [...(by.get(f.total) ?? []), f]);
 			const best = [...by.values()].sort((a, b) => b.length - a.length || a[0].total - b[0].total)[0];
-			return { slot: p.slot, name: p.name, ...(p.bot && { bot: p.bot }), ...(best?.[0] ?? { total: 0, exact: 0, photos: [] }), sure: by.size <= 1 || best.length > found.length / 2 };
-		}).sort((a, b) => b.total - a.total || b.exact - a.exact);
+			const most = best?.length > found.length / 2;
+			return { slot: p.slot, name: p.name, ...(p.bot && { bot: p.bot }), ...(this.guests && p.gone && { gone: true }), ...(best?.[0] ?? { total: 0, exact: 0, photos: [] }), sure: this.guests ? most && best.length > 1 : by.size <= 1 || most };
+		}).sort((a, b) => Boolean(a.gone) - Boolean(b.gone) || b.total - a.total || b.exact - a.exact); // whoever leaves a ranked match is last
 		let place = 0;
-		list.forEach((e, i) => { if (!i || e.exact !== list[i - 1].exact || e.total !== list[i - 1].total) place = i + 1; e.place = place; });
-		this.results = { t: 'results', match: this.match, list };
+		list.forEach((e, i) => { if (!i || e.exact !== list[i - 1].exact || e.total !== list[i - 1].total || e.gone !== list[i - 1].gone) place = i + 1; e.place = place; });
+		const rated = Boolean(this.guests) && list.every((e) => e.sure);
+		this.results = { t: 'results', match: this.match, list, ...(this.guests && { rated }) };
 		this.phase = 'lobby';
 		this.auto = this.open && this.connected().length > 1 ? this.now() + RESULTS_TIME : 0;
 		this.send(null, this.results);
 		for (const p of this.players.values()) { p.in = false; p.ready = Boolean(p.bot); if (!p.link) p.lostAt = Math.max(p.lostAt ?? 0, this.now()); }
+		this.over = Boolean(this.guests);
 		this.tell();
+		if (this.over) this.rank(rated && list);
+	}
+
+	// New ranks for everybody, or for nobody. Each player hears only about their own.
+	async rank(list) {
+		const at = (slot) => [...this.players.values()].find((p) => p.slot === slot);
+		const news = await this.rated(list ? { mode: this.config.id, map: themes.themes[this.theme].map, theme: this.theme, list: list.map((e) => ({ seat: e.slot, owner: at(e.slot).owner, place: e.place, total: e.total, photos: e.photos, done: e.photos.filter(Boolean).length })) } : null);
+		for (const p of this.players.values()) {
+			const { seat, ...mine } = news?.find((e) => e.seat === p.slot) ?? { why: list ? 'failed' : 'open' };
+			this.send(p, p.news = { t: 'rank', ...mine });
+		}
 	}
 
 	// --- messages -----------------------------------------------------------------------------
 
 	hear(p, m) {
 		p.heard = this.now();
+		if (this.guests && HOSTS.includes(m.t)) return;
 		if (m.as !== undefined) {
 			p = FOR_BOTS.includes(m.t) ? this.botOf(p, m.as) : null;
 			if (!p) return;
@@ -528,8 +572,8 @@ export class Room {
 	tell() {
 		this.send(null, {
 			t: 'room', code: this.code, open: this.open, entries: Boolean(this.entries), mode: this.config.id, host: this.host, phase: this.phase, auto: this.auto, fill: this.open && this.mayHaveBots() && !this.filled ? this.fillAt : 0, now: this.now(),
-			match: this.match, seed: this.seed, theme: this.theme, wish: this.wish, shared: this.shared, taken: Object.fromEntries([...this.taken].filter(([, v]) => v.until > this.time())), start: this.start,
-			players: [...this.players.values()].filter((p) => !p.gone).map((p) => ({ id: p.id, slot: p.slot, name: p.name, ...(p.bot && { bot: p.bot }), on: Boolean(p.link || p.bot), ready: p.ready, in: p.in, done: p.done })),
+			...(this.guests && { guests: this.guests.size, over: this.over }), match: this.match, seed: this.seed, theme: this.theme, wish: this.wish, shared: this.shared, taken: Object.fromEntries([...this.taken].filter(([, v]) => v.until > this.time())), start: this.start,
+			players: [...this.players.values()].filter((p) => !p.gone).map((p) => ({ id: p.id, slot: p.slot, name: p.name, ...(p.bot && { bot: p.bot }), ...(this.guests && { points: this.guests.get(p.owner).points }), on: Boolean(p.link || p.bot), ready: p.ready, in: p.in, done: p.done })),
 		});
 	}
 }

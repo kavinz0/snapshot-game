@@ -1,0 +1,19 @@
+{
+	"about": "The one place for the numbers of ranked play. The match server reads it for ratings and the queue, the game for names and steps. Balanced against simulated players only (web/match/rating.test.mjs), not against real ones.",
+	"tiers": ["bronze", "silver", "gold", "platinum", "diamond", "elite", "apex"],
+	"divisions": ["III", "II", "I"],
+	"division_points": 100,
+	"placements": 5,
+	"highest_placement": 1199,
+	"season": {"first": "2026-12-28", "weeks": 12, "drop": 200},
+	"mmr": {"start": 1500, "at_bronze": 1200, "per_point": 0.5, "k": 28, "k_new": 110, "settling": 0.8, "photo_weight": 0.12, "photo_zero": 900, "photo_point": 1.8},
+	"change": {"result": 40, "opponents": 12, "photos": 4, "photos_par": 80, "photos_step": 4, "objectives_par": 3, "steady": 2, "steady_spread": 40, "win_least": 8, "loss_most": -30},
+	"queue": {
+		"poll_seconds": 2,
+		"players": [[0, 8], [15, 6], [30, 4], [60, 3]],
+		"width": {"start": 100, "per_second": 4, "most": 500},
+		"rank_apart": 600,
+		"trip_apart": 0.15, "trip_patience": 30,
+		"arrive_seconds": 25, "start_seconds": 5
+	}
+}
