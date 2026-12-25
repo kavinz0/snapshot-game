@@ -1,0 +1,38 @@
+{
+	"about": "The computer players. They have the body, the camera, the clock and the rules of a player; these numbers are only about how well they judge and how fast they decide. See documentation/BOTS.md.",
+	"tiers": {
+		"casual": {
+			"title": "Casual", "expected": [2.0, 3.6], "points": [150, 310],
+			"think": 0.50, "hesitate": [3.0, 9.0], "reaction": [0.80, 1.80], "patience": 3.0, "mistakes": 0.25,
+			"sight": 0.55, "knows": 0.35, "rumour": 13.0, "route": "near", "sprints": 0.35,
+			"spots": 12, "fill": [0.13, 0.36], "thirds": 0.0, "light": 0.0,
+			"turn": 150, "aim_error": 0.24, "shake": 0.55, "sharp": 0.22,
+			"edit": {"passes": 1, "eye": 0.45, "action": [4.0, 8.0], "sliders": 3, "bold": 1.7, "crop": 0.0, "preset": 0.5, "spare": [2, 25]}
+		},
+		"skilled": {
+			"title": "Skilled", "expected": [3.2, 4.7], "points": [290, 420],
+			"think": 0.28, "hesitate": [1.8, 5.0], "reaction": [0.50, 1.10], "patience": 2.4, "mistakes": 0.10,
+			"sight": 0.8, "knows": 0.65, "rumour": 8.0, "route": "cost", "sprints": 0.6,
+			"spots": 26, "fill": [0.26, 0.56], "thirds": 0.4, "light": 0.4,
+			"turn": 210, "aim_error": 0.10, "shake": 0.32, "sharp": 0.5,
+			"edit": {"passes": 2, "eye": 0.2, "action": [2.5, 4.5], "sliders": 3, "bold": 1.15, "crop": 0.2, "preset": 0.15, "spare": [4, 25]}
+		},
+		"expert": {
+			"title": "Expert", "expected": [4.0, 5.0], "points": [370, 475],
+			"think": 0.16, "hesitate": [0.2, 0.8], "reaction": [0.22, 0.45], "patience": 1.4, "mistakes": 0.0,
+			"sight": 1.0, "knows": 1.0, "rumour": 3.0, "route": "whole", "sprints": 0.95,
+			"spots": 64, "fill": [0.46, 0.76], "thirds": 0.8, "light": 1.0,
+			"turn": 280, "aim_error": 0.03, "shake": 0.16, "sharp": 0.8,
+			"edit": {"passes": 3, "eye": 0.05, "action": [1.4, 2.6], "sliders": 6, "bold": 1.0, "crop": 0.6, "preset": 0.0, "spare": [8, 20]}
+		}
+	},
+	"styles": {
+		"explorer": {"title": "Explorer", "about": "Goes to the far corners first", "far": -0.35},
+		"wildlife": {"title": "Wildlife photographer", "about": "Animals before anything else", "animal": 14.0},
+		"composer": {"title": "Composition-focused", "about": "Takes its time to frame", "patience": 1.5, "spots": 1.4, "aim_error": 0.7, "reaction": 1.3},
+		"efficient": {"title": "Efficient", "about": "Never walks a step too many", "far": 0.3, "sprints": 1.2, "reaction": 0.85},
+		"creative": {"title": "Creative", "about": "Looks for unusual light and angles", "ruled": 10.0, "sliders": 1},
+		"competitive": {"title": "Competitive", "about": "Goes for what everybody wants", "shared": 14.0, "sprints": 1.15}
+	},
+	"names": ["Pixel", "Shutter", "Aperture", "Bokeh", "Tripod", "Flash", "Prism", "Lens", "Zoom", "Contrast", "Focus", "Exposure"]
+}

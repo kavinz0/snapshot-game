@@ -45,8 +45,8 @@ var sliding := false
 var crouching := false
 var steps := 0.0          ## counts them; a foot lands at every whole number
 var distance_run := 0.0
+var eye_height := STAND_EYE ## above the feet; eye() eases it
 
-var _eye := STAND_EYE
 var _shape: CapsuleShape3D
 var _collider: CollisionShape3D
 var _vault_from := Vector3.ZERO
@@ -99,8 +99,8 @@ func look(delta_pixels: Vector2, zoom: float) -> void:
 
 ## Smooth eye position for the camera, called every rendered frame.
 func eye(delta: float) -> Vector3:
-	_eye = lerpf(_eye, LOW_EYE if crouching or sliding else STAND_EYE, 1.0 - exp(-14.0 * delta))
-	return get_global_transform_interpolated().origin + Vector3(0, _eye, 0)
+	eye_height = lerpf(eye_height, LOW_EYE if crouching or sliding else STAND_EYE, 1.0 - exp(-14.0 * delta))
+	return get_global_transform_interpolated().origin + Vector3(0, eye_height, 0)
 
 
 func ground_speed() -> float:

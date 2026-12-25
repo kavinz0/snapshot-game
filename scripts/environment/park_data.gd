@@ -23,6 +23,7 @@ const WATER_Y := 0.0
 @export var sun_dir := Vector3.UP
 @export var play_radius := 100.0
 @export var ground := PackedByteArray() ## what each square metre is made of, an index into Surface.ALL, SIZE^2, row = z
+@export var ways := PackedByteArray() ## where a person can go: 0 nowhere, 1 on foot, 2 wading. Same grid
 
 
 func height_at(x: float, z: float) -> float:

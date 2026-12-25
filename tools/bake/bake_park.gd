@@ -2,6 +2,7 @@ extends Node
 ## Offline bake for Evergreen Park, in three stages that can be rerun alone:
 ##   tools/gd.sh 60 --headless res://tools/bake/bake_park.tscn -- geometry
 ##   tools/gd.sh 60 --headless res://tools/bake/bake_park.tscn -- surfaces (part of geometry)
+##   tools/gd.sh 60 --headless res://tools/bake/bake_park.tscn -- ways     (after geometry)
 ##   tools/gd.sh 60 res://tools/bake/bake_park.tscn -- light        (needs a window)
 ##   tools/gd.sh 60 res://tools/bake/bake_park.tscn -- reflection   (needs a window)
 ## Writes assets/parks/evergreen/*. Same input, same output: the seed is fixed.
@@ -32,6 +33,7 @@ func _ready() -> void:
 				data = load(OUT + "park.res")
 				_bake_surfaces()
 				_save(data, OUT + "park.res")
+			"ways": await _bake_ways()
 			"photographer": _save(BakeFauna.photographer(), OUT + "meshes/photographer.res")
 			"light":
 				data = load(OUT + "park.res")
@@ -549,6 +551,70 @@ func _flush_batches() -> void:
 			data.batches.append({"mesh": mesh_name, "group": group, "cell": c, "size": size, "xf": cells[c]})
 		print("[bake] %-14s %6d in %3d cells, %4d verts" % [mesh_name, scatter[mesh_name].size(), cells.size(), meshes[mesh_name].surface_get_array_len(0)])
 	print("[bake] instances ", total)
+
+
+# --- ways -----------------------------------------------------------------------------------
+
+## Where somebody can get to on foot from the start: every square metre is probed with a body of the
+## player's size in the real collision of the finished park, on every floor there is (a bridge and
+## the water under it), and then everything is kept that can be reached by steps a player can climb.
+func _bake_ways() -> void:
+	var park: EvergreenPark = load("res://scenes/environment/evergreen_park.tscn").instantiate()
+	add_child(park)
+	for i in 3:
+		await get_tree().physics_frame
+	data = park.data
+	var space := park.get_world_3d().direct_space_state
+	var n := int(ParkData.SIZE)
+	var body := CapsuleShape3D.new()
+	body.radius = PlayerController.RADIUS + 0.06
+	body.height = PlayerController.HEIGHT - 0.1
+	var room := PhysicsShapeQueryParameters3D.new()
+	room.shape = body
+	room.collision_mask = 2
+	var floors := {} ## cell -> heights
+	for iz in n:
+		for ix in n:
+			var x := ix + 0.5 - ParkData.SIZE * 0.5
+			var z := iz + 0.5 - ParkData.SIZE * 0.5
+			if Vector2(x, z).length() > data.play_radius - 1.0:
+				continue
+			var from := 24.0
+			var found: Array[float] = []
+			for i in 8:
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, from, z), Vector3(x, -6, z), 3))
+				if hit.is_empty():
+					break
+				from = hit.position.y - 0.05
+				if hit.normal.y > 0.64:
+					room.transform = Transform3D(Basis.IDENTITY, hit.position + Vector3(0, PlayerController.STEP_UP + 0.12 + body.height * 0.5, 0))
+					if space.intersect_shape(room, 1).is_empty():
+						found.append(hit.position.y)
+				if hit.position.y <= data.height_at(x, z) + 0.02:
+					break
+			if not found.is_empty():
+				floors[Vector2i(ix, iz)] = found
+	var start := Vector2i(floori(data.spawn.x + ParkData.SIZE * 0.5), floori(data.spawn.z + ParkData.SIZE * 0.5))
+	var level := {start: data.spawn.y}
+	var open: Array[Array] = [[start, data.spawn.y]]
+	var been := {}
+	while not open.is_empty():
+		var at: Array = open.pop_back()
+		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next: Vector2i = at[0] + step
+			for y: float in floors.get(next, []):
+				var key := [next, roundi(y * 10)]
+				if absf(y - at[1]) < PlayerController.STEP_UP + 0.25 and not been.has(key):
+					been[key] = true
+					open.append([next, y])
+					level[next] = maxf(level.get(next, -INF), y) # the bridge, not the water under it
+	data.ways.resize(n * n)
+	data.ways.fill(0)
+	for c: Vector2i in level:
+		data.ways[c.y * n + c.x] = 2 if level[c] < -0.3 else 1
+	print("[bake] %d m2 on foot, %d wading, %d shut" % [data.ways.count(1), data.ways.count(2), n * n - level.size()])
+	park.queue_free()
+	_save(data, OUT + "park.res")
 
 
 # --- light ----------------------------------------------------------------------------------

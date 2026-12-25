@@ -613,6 +613,16 @@ func _develop(photo: Photo, pose: Framing.Pose) -> void:
 	photo.texture = ImageTexture.create_from_image(photo.image)
 
 
+## Only the small copy that is judged, of a photo that was taken without drawing it: a bot's.
+func develop_small(photo: Photo) -> void:
+	if headless_bot:
+		photo.small = Image.create(PhotoReader.SMALL.x, PhotoReader.SMALL.y, false, Image.FORMAT_RGB8)
+		return
+	wildlife.hold(photo.taken_at + director.config.countdown)
+	photo.small = PhotoReader.shrink(await capture.expose(photo.pose))
+	wildlife.release()
+
+
 ## Draws somebody's photo again from its recipe, unedited. Not while a round is being photographed.
 func redraw(recipe: PhotoRecipe) -> Image:
 	wildlife.use(MatchConfig.named(recipe.mode))

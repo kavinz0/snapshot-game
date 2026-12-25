@@ -876,6 +876,35 @@ func test_others_move_without_a_jerk() -> void:
 	r.free()
 
 
+func test_ways_through_the_park() -> void:
+	var data: ParkData = load(EvergreenPark.DIR + "park.res")
+	var nav := BotNavigation.new(data)
+	var spawn := Vector2(data.spawn.x, data.spawn.z)
+	var S := EvergreenLayout.LANDMARKS
+	for id: String in S:
+		if id == "bridge":
+			continue
+		var there: Vector2 = S[id].at
+		var way := nav.path(spawn, there)
+		check(way.size() > 1 and way[-1].distance_to(there) < 7.0, "a way to the %s" % id)
+		var blocked := 0
+		for p in way:
+			for t in data.trunks:
+				if Vector2(t.x, t.z).distance_to(p) < 0.6:
+					blocked += 1
+		check(blocked == 0, "that leads through no tree")
+	var over := nav.path(Vector2(2, -46), Vector2(34, -30))
+	check(nav.length(over) < 50.0 and not Array(over).any(func(p: Vector2) -> bool: return nav.wet(p)), "over the bridge, with dry feet: %.0f m" % nav.length(over))
+	var round_lake := nav.path(Vector2(-26, 30), Vector2(33, 30))
+	check(nav.length(round_lake) < 90.0, "along the shore: %.0f m" % nav.length(round_lake))
+	check(nav.path(spawn, Vector2(3, -3)).size() > 1, "into the lake, if it has to be")
+	check(nav.nearest(Vector2(400, 0)).length() < 101.0, "nobody plans a way out of the park")
+	var from := Time.get_ticks_usec()
+	for i in 20:
+		nav.path(Vector2(70, 50), Vector2(-60, -50))
+	check(Time.get_ticks_usec() - from < 20 * 12000, "the longest way takes %.1f ms to find" % ((Time.get_ticks_usec() - from) / 20000.0))
+
+
 ## Moves somebody for a while and returns how they are drawn at the end.
 func _drawn(r: RemotePlayer, going: Vector3, seconds: float, flags := 0, yaw := 0.0) -> Dictionary:
 	for i in int(seconds * 60):
