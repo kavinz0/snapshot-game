@@ -18,6 +18,7 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 - The rules and access rights in the real database, with `supabase/tests/entries.sql` and `ranked.sql`. The ranked tables were created for that check only and undone again; the owner still has to confirm the migration.
 - In the browser build: a match joined by invite, a photo entered, the page loaded again and the entry deleted from the main menu, with a stand-in database.
 - A whole online round in the browser build with three simulated players, on this computer. Joining and starting a match on the live site.
+- A whole ranked match in the browser build against three scripted players, with a stand-in database: search, room, round, ranking, "Placement match 1 of 5", still there after loading the page again. Without a database key the same build offers no ranked play.
 - The whole way in the browser build with the keyboard: startup, menu, loading, first seconds of a round.
 - Menu and loading at 1920 x 1080, 1280 x 720, 1024 x 768 and 844 x 390. The menu test steers it with keys and controller events.
 - Speed in the browser, 0.7.0 against 0.8.0 on the same Mac: no difference (PERFORMANCE.md).

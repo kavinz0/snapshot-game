@@ -4,6 +4,10 @@ Target: 60 frames per second on a low-end Chromebook.
 
 **This target is not proven. SNAPSHOT has never run on a Chromebook.** Every number here comes from an Apple M2 Mac, which is many times faster. The numbers are good for comparing two builds, and for nothing else.
 
+## Version 0.11.0, 25 December 2026
+
+Ranked play adds screens, nothing in the park. One desktop stress run on the M2 with eight players, seven of them bots (`tools/perf.sh performance 1366x768 bots`): 328 draw calls, 178,327 triangles and 80 MB of video memory at most, all within the budgets. The browser build was not measured again.
+
 ## Version 0.10.0, 25 December 2026
 
 Browser build in the Claude desktop app's Chromium pane on the M2, 1366 × 768, `?perf=performance`, eight players, limited to 60 FPS. With `&bots` this device also thinks for seven bots, the most one can be asked to run. A quick match asks for three at most. Two runs each, one after the other.
