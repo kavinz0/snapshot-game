@@ -1,6 +1,6 @@
 #!/bin/bash
 # Real screenshots of a real quick match with bots: a local server and one window, at real speed,
-# about three and a half minutes. Usage: tools/shots_bots.sh <out-dir>
+# about three minutes. Usage: tools/shots_bots.sh <out-dir>
 cd "$(dirname "$0")/.."
 case $1 in /*) out=$1 ;; *) out="$PWD/$1" ;; esac
 mkdir -p "$out"

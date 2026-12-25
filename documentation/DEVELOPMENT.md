@@ -18,7 +18,7 @@ Needs Godot 4.7.2 at `/Applications/Godot.app`, or set `GODOT` to its path. Pyth
 | `tools/perf.sh quality` | Repeatable stress run (`performance`, `balanced`, `quality`) |
 | `tools/shots.sh out 1366x768 vista camera` | Real screenshots; names are the `shot_` functions in `scripts/dev/screenshot_driver.gd`. Set `AT=x,y` to run several side by side |
 | `tools/shots_online.sh out` | Photographs a real five-player match, about four and a half minutes |
-| `tools/shots_bots.sh out` | Photographs a real quick match with bots, about three and a half minutes |
+| `tools/shots_bots.sh out` | Photographs a real quick match with bots, about three minutes |
 | `node tools/redraw_test.mjs` | Draws eleven photos from their recipes in the game and in two browsers and compares them |
 | `tools/shots.sh assets/themes 960x540 theme_pictures` | Takes the pictures of the themes again |
 | `tools/gd.sh 600 res://scenes/dev/themes.tscn` | Every theme and everything known about it |

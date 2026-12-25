@@ -572,13 +572,14 @@ func shot_online() -> void:
 
 ## Walks from subject to subject, no faster than anybody can, until every objective has its photo.
 func _photograph_all() -> void:
+	var ends := main.director.now + main.director.left() - 4.0 # the clock starts again for editing
 	for o in main.round_state.objectives:
 		for s in main._all:
-			if o.accepts(s.kind) and not o.done() and main.director.left() > 4.0:
+			if o.accepts(s.kind) and not o.done() and main.director.now < ends:
 				var away := Vector3(7.0 if s.half.length() < 1.5 else 15.0, 0, 0)
 				var from := main.player.position
 				await _stand(s.global_position.x + away.x, s.global_position.z, s.global_position)
-				await _wait(from.distance_to(main.player.position) / 12.0) # the server refuses photos from people who jump across the park
+				await _wait(minf(from.distance_to(main.player.position) / 12.0, ends - main.director.now)) # the server refuses photos from people who jump across the park
 				for i in 12:
 					var at := s.global_position + away.rotated(Vector3.UP, TAU * i / 12.0)
 					if main.park.data.height_at(at.x, at.z) > 0.15:
