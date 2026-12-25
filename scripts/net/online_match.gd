@@ -166,6 +166,7 @@ func _begin(room: Dictionary) -> void:
 	for p: Dictionary in room.players:
 		if p.id != net.id and p.in:
 			var r := RemotePlayer.new(int(p.slot), p.name, load(EvergreenPark.DIR + "light.res"))
+			r.park = _main.park.data
 			_others[int(p.slot)] = r
 			_main.world.add_child(r)
 	if _main.player: # not everybody on the same spot
@@ -360,7 +361,7 @@ func _process(delta: float) -> void:
 		if d.now >= _next_move and t >= 0.0:
 			_next_move = d.now + MOVE_EVERY
 			var me := _main.player
-			var flags := (RemotePlayer.RAISED if _main.camera.raised else 0) | (RemotePlayer.LOW if me.crouching or me.sliding else 0) | (0 if me.is_on_floor() else RemotePlayer.AIR)
+			var flags := (RemotePlayer.RAISED if _main.camera.raised else 0) | (RemotePlayer.LOW if me.crouching or me.sliding else 0) | (0 if me.is_on_floor() else RemotePlayer.AIR) | (RemotePlayer.SLIDE if me.sliding else 0)
 			net.send_move(me.global_position, me.yaw, me.pitch, flags, t)
 	elif d.phase == MatchDirector.Phase.EDITING and d.now >= _next_save and _main.editor.session:
 		_next_save = d.now + (SAVE_EVERY if d.left() > 2.5 else 0.4)

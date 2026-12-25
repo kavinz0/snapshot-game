@@ -7,8 +7,8 @@ var path := "user://settings.cfg"
 
 var mouse_sensitivity := 1.0
 var invert_y := false
-var head_bob := true
-var reduced_effects := false ## softens the shutter kick, landing dips and pulses
+var camera_motion := 1.0 ## how much the view moves with the body: 1, 0.5 or 0
+var reduced_effects := false ## softens the shutter kick, landing dips and pulses, and keeps the view from widening
 var volume := 0.8
 var effects_volume := 1.0
 var music_volume := 0.8 ## music and the sounds of the park
@@ -34,7 +34,7 @@ const KEYS := {
 	"park": [
 		["move_forward", "Move forward", [KEY_W, KEY_UP]], ["move_back", "Move back", [KEY_S, KEY_DOWN]],
 		["move_left", "Move left", [KEY_A, KEY_LEFT]], ["move_right", "Move right", [KEY_D, KEY_RIGHT]],
-		["sprint", "Sprint", [KEY_SHIFT]], ["jump", "Jump, vault", [KEY_SPACE]], ["crouch", "Crouch, slide", [KEY_C, KEY_CTRL]],
+		["sprint", "Sprint", [KEY_SHIFT]], ["walk", "Walk slowly", [KEY_Z]], ["jump", "Jump, vault", [KEY_SPACE]], ["crouch", "Crouch, slide", [KEY_C, KEY_CTRL]],
 		["camera_raise", "Raise camera", [KEY_V]], ["shutter", "Take photo", [KEY_ENTER]], ["focus", "Focus", [KEY_R]],
 		["flash", "Flash", [KEY_F]], ["grid", "Grid", [KEY_G]], ["lens_reset", "Reset lens", [KEY_X]],
 		["zoom_in", "Zoom in", [KEY_EQUAL]], ["zoom_out", "Zoom out", [KEY_MINUS]],
@@ -199,6 +199,8 @@ func _load() -> void:
 		var v: Variant = f.get_value("player", p, get(p))
 		if typeof(v) == typeof(get(p)):
 			set(p, v)
+	if not f.has_section_key("player", "camera_motion") and f.get_value("player", "head_bob", true) is bool and not f.get_value("player", "head_bob", true):
+		camera_motion = 0.0 # it used to be a switch
 	presets = Presets.clean(f.get_value("editing", "presets", []))
 	var totals: Variant = f.get_value("results", "best", [])
 	if totals is Array:
@@ -274,4 +276,4 @@ func record_round(total: int) -> String:
 
 
 func _saved() -> Array[String]:
-	return ["mouse_sensitivity", "invert_y", "head_bob", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile", "player_name", "soft_flash", "challenge_day", "challenge_best", "entry_code"]
+	return ["mouse_sensitivity", "invert_y", "camera_motion", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile", "player_name", "soft_flash", "challenge_day", "challenge_best", "entry_code"]

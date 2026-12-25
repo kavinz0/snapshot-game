@@ -3,23 +3,28 @@ extends Node
 
 const DIR := "res://assets/audio/"
 const VOICES := 10
+const FEET := 4
+const STEP_DB := -17.0
+const STEPS_CARRY := 16.0 ## metres until nobody hears them
 const LOOPS := ["ambience", "edit_calm", "edit_pulse", "edit_rush"]
 const LAYERS := {"edit_calm": -15.0, "edit_pulse": -11.0, "edit_rush": -17.0}
 
 var _clips := {}
 var _voices: Array[AudioStreamPlayer] = []
 var _next := 0
+var _feet: Array[AudioStreamPlayer] = []
+var _next_foot := 0
 var _ambience: AudioStreamPlayer
 var _music := {}
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for i in VOICES:
+	for i in VOICES + FEET:
 		var p := AudioStreamPlayer.new()
 		p.bus = "Effects"
 		add_child(p)
-		_voices.append(p)
+		(_voices if i < VOICES else _feet).append(p)
 	_ambience = AudioStreamPlayer.new()
 	_ambience.bus = "Ambience"
 	add_child(_ambience)
@@ -41,6 +46,20 @@ func play(clip: String, volume_db := 0.0, pitch := 1.0) -> void:
 	p.stream = stream
 	p.volume_db = volume_db
 	p.pitch_scale = pitch
+	p.play()
+
+
+## A step on `surface`. `force`: 1 for a jogging step. `away` is how far from here, in metres. Steps
+## have voices of their own, so that a crowd can never cut off the shutter.
+func step(surface: String, force: float, away := 0.0) -> void:
+	var near := 1.0 - away / STEPS_CARRY
+	if near <= 0.0:
+		return
+	var p := _feet[_next_foot]
+	_next_foot = (_next_foot + 1) % _feet.size()
+	p.stream = _load("step_%s_%d" % [surface, randi() % Surface.TAKES + 1])
+	p.volume_db = STEP_DB + linear_to_db(force * near * near)
+	p.pitch_scale = randf_range(0.93, 1.07)
 	p.play()
 
 

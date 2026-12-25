@@ -48,7 +48,7 @@ func _ready() -> void:
 	switches.add_theme_constant_override("v_separation", 6)
 	col.add_child(switches)
 	_toggle(switches, "Invert vertical look", Settings.invert_y, func(v: bool) -> void: Settings.invert_y = v)
-	_toggle(switches, "Head bob", Settings.head_bob, func(v: bool) -> void: Settings.head_bob = v)
+	_steps(switches, "Camera movement", {"Full": 1.0, "Half": 0.5, "Off": 0.0}, Settings.camera_motion, func(v: float) -> void: Settings.camera_motion = v)
 	_toggle(switches, "Reduced motion", Settings.reduced_effects, func(v: bool) -> void: Settings.reduced_effects = v)
 	_toggle(switches, "Softer disruption", Settings.soft_flash, func(v: bool) -> void: Settings.soft_flash = v)
 	_toggle(switches, "Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN, func(v: bool) -> void: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED))
@@ -175,6 +175,20 @@ func _toggle(col: Container, caption: String, value: bool, apply: Callable) -> v
 	b.toggled.connect(func(v: bool) -> void:
 		b.text = "On" if v else "Off"
 		apply.call(v)
+		Settings.save())
+	r.add_child(b)
+
+
+## One button that goes round a few values.
+func _steps(col: Container, caption: String, values: Dictionary, value: float, apply: Callable) -> void:
+	var r := _line(col, caption)
+	var names := values.keys()
+	var b := UiKit.button("", false, 15)
+	b.text = names[maxi(values.values().find(value), 0)]
+	b.custom_minimum_size.x = 84
+	b.pressed.connect(func() -> void:
+		b.text = names[(names.find(b.text) + 1) % names.size()]
+		apply.call(values[b.text])
 		Settings.save())
 	r.add_child(b)
 

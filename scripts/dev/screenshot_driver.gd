@@ -801,3 +801,38 @@ func shot_menu_gallery() -> void:
 	main.go_title()
 	main.gallery.open()
 	await get_tree().create_timer(0.5).timeout
+
+
+## Every posture side by side, as others see it.
+func shot_postures() -> void:
+	_begin()
+	main.hud.visible = false
+	main.player.place(Vector3(62, main.park.data.height_at(62, 12), 12), 0.35)
+	main.camera.stowed = true
+	await _wait(0.3)
+	var data := main.park.data
+	var eye := main.player.global_position
+	var ahead := Basis(Vector3.UP, main.player.yaw) * Vector3.FORWARD
+	var right := ahead.cross(Vector3.UP)
+	var F := RemotePlayer
+	var cases := [["idle", 0.0, 0, 0.0], ["walk", Gait.WALK, 0, 0.0], ["jog", Gait.JOG, 0, 0.0], ["sprint", Gait.SPRINT, 0, 0.0], ["jump", Gait.JOG, F.AIR, 0.0], ["crouch", 1.5, F.LOW, 0.0], ["slide", 9.0, F.LOW | F.SLIDE, 0.0], ["camera", 0.0, F.RAISED, 0.0]]
+	var who := []
+	for i in cases.size():
+		var c: Array = cases[i]
+		var r := F.new(i, c[0], load(EvergreenPark.DIR + "light.res"))
+		main.world.add_child(r)
+		r.visible = true
+		var spot := eye + ahead * 5.0 + right * (i - 3.5) * 1.12
+		spot.y = data.height_at(spot.x, spot.z)
+		var yaw := main.player.yaw - PI * 0.5 # from the side
+		for n in 50 + i * 7:
+			r.animate({"at": spot, "yaw": yaw, "pitch": 0.0, "flags": c[2], "speed": c[1], "going": right * c[1]}, 1 / 60.0)
+		for name_of: String in r.body:
+			r._mat.set_shader_parameter(name_of, r.body[name_of])
+		r._mat.set_shader_parameter("stride", fposmod(0.04, 1.0))
+		r._tag.position.y = 2.05 - r.body.low * 0.46
+		who.append(r)
+	main.player.pitch = -0.08
+	await _wait(0.2)
+	for r: RemotePlayer in who:
+		r.visible = true

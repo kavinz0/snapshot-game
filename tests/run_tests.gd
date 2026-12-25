@@ -762,6 +762,158 @@ func test_the_last_words_of_the_server_are_heard() -> void:
 	c.free()
 
 
+## How long until somebody who moves like this has reached a speed, in seconds.
+func _until_speed(from: Vector3, goal: Vector3, done: Callable, rate := 60) -> float:
+	var v := from
+	for i in rate * 3:
+		if done.call(v):
+			return i / float(rate)
+		v = Gait.change(v, goal, 1.0 / rate)
+	return INF
+
+
+func test_starting_and_stopping_take_a_moment() -> void:
+	var ahead := Vector3(0, 0, -1)
+	var jog := _until_speed(Vector3.ZERO, ahead * Gait.JOG, func(v: Vector3) -> bool: return v.length() > Gait.JOG * 0.98)
+	check(jog > 0.14 and jog < 0.32, "a jog builds up in %.2f s" % jog)
+	var sprint := _until_speed(Vector3.ZERO, ahead * Gait.SPRINT, func(v: Vector3) -> bool: return v.length() > Gait.SPRINT * 0.98)
+	check(sprint > 0.34 and sprint < 0.65, "a sprint in %.2f s" % sprint)
+	var stop := _until_speed(ahead * Gait.JOG, Vector3.ZERO, func(v: Vector3) -> bool: return v.length() < 0.05)
+	check(stop > 0.12 and stop < 0.28, "a jog ends in %.2f s" % stop)
+	stop = _until_speed(ahead * Gait.SPRINT, Vector3.ZERO, func(v: Vector3) -> bool: return v.length() < 0.05)
+	check(stop > 0.22 and stop < 0.42, "a sprint in %.2f s" % stop)
+	var way := {}
+	for rate: int in [30, 144]: # a slow device must not run a different way
+		var v := Vector3.ZERO
+		var at := 0.0
+		for i in rate:
+			v = Gait.change(v, ahead * Gait.SPRINT if i < rate / 2 else Vector3.ZERO, 1.0 / rate)
+			at += v.length() / rate
+		way[rate] = at
+	near(way[30], way[144], "the same way at 30 and 144 frames", 0.25)
+
+
+func test_turning_is_quick_and_keeps_the_pace() -> void:
+	var v := Vector3(0, 0, -1) * Gait.JOG
+	var slowest := INF
+	var turned := INF
+	for i in 60:
+		v = Gait.change(v, Vector3(1, 0, 0) * Gait.JOG, 1 / 60.0)
+		slowest = minf(slowest, v.length())
+		if turned == INF and rad_to_deg(v.angle_to(Vector3(1, 0, 0))) < 8.0:
+			turned = i / 60.0
+	check(turned < 0.17, "a corner of 90 degrees takes %.2f s" % turned)
+	check(slowest > Gait.JOG * 0.55, "without stopping: slowest %.1f m/s" % slowest)
+	var back := _until_speed(Vector3(0, 0, -1) * Gait.JOG, Vector3(0, 0, 1) * Gait.JOG, func(w: Vector3) -> bool: return w.z > Gait.JOG * 0.9)
+	check(back < 0.36, "and turning round %.2f s" % back)
+
+
+func test_steps_fit_the_speed() -> void:
+	var before := 0.0
+	for speed: float in [1.0, Gait.WALK, Gait.JOG, Gait.SPRINT]:
+		var a_second: float = speed / Gait.step_length(speed)
+		check(a_second > before and a_second > 1.2 and a_second < 4.2, "%.1f m/s is %.1f steps a second" % [speed, a_second])
+		before = a_second
+	var S := Gait.State
+	for pair: Array in [[0.0, S.IDLE], [0.2, S.IDLE], [Gait.WALK, S.WALK], [Gait.JOG, S.JOG], [Gait.SPRINT, S.SPRINT]]:
+		check(Gait.pace(pair[0]) == pair[1], "%.1f m/s is %s" % [pair[0], S.keys()[pair[1]]])
+	# A foot that stands on the ground stays where it is: the leg swings as far as the body travels.
+	for speed: float in [1.5, Gait.WALK]:
+		var reach := 2.0 * Gait.LEG * sin(Gait.swing(speed))
+		near(reach, Gait.step_length(speed), "at %.1f m/s the feet do not slide" % speed, 0.05)
+	check(Gait.swing(0.0) == 0.0 and Gait.swing(Gait.SPRINT) < 1.0, "nobody swings a leg standing still, or does the splits")
+
+
+func test_what_is_underfoot() -> void:
+	var data: ParkData = load(EvergreenPark.DIR + "park.res")
+	var on := func(x: float, z: float, above := 0.0) -> String: return Surface.at(data, Vector3(x, data.height_at(x, z) + above, z))
+	var found := {}
+	for x in range(-95, 96):
+		for z in range(-95, 96):
+			if Vector2(x, z).length() < 95.0:
+				var s: String = on.call(x, z)
+				found[s] = found.get(s, 0) + 1
+	check(found.get("grass", 0) > 8000, "most of the park is grass: %s" % [found])
+	for s: String in ["dirt", "gravel", "stone", "sand", "wet"]:
+		check(found.get(s, 0) > 100, "some of it is %s" % s)
+	check(on.call(28.0, 55.0) == "sand", "the playground: %s" % on.call(28.0, 55.0))
+	check(on.call(3.0, -3.0) == "wet", "the lake: %s" % on.call(3.0, -3.0))
+	check(on.call(-60.0, -52.0) == "dirt", "a trail in the forest: %s" % on.call(-60.0, -52.0))
+	for l: Dictionary in data.landmarks:
+		if l.id in ["dock", "bridge"]:
+			var p: Vector3 = l.xform * (Vector3(0, 0.62, -6) if l.id == "dock" else Vector3(0, 3.05, 0))
+			check(Surface.at(data, p) == {"dock": "wood", "bridge": "stone"}[l.id], "on the %s: %s" % [l.id, Surface.at(data, p)])
+	var clips := Array(DirAccess.get_files_at("res://assets/audio"))
+	for s: String in Surface.ALL:
+		for n in Surface.TAKES:
+			check(clips.has("step_%s_%d.wav" % [s, n + 1]), "a sound for a step on %s, take %d" % [s, n + 1])
+
+
+## Others are drawn between the positions that arrive ten times a second. On a curve the drawn way
+## must stay close to the real one and must not change direction with a jerk at each of them.
+func test_others_move_without_a_jerk() -> void:
+	var r := RemotePlayer.new(1, "Ana", null)
+	var real := func(t: float) -> Vector3: return Vector3(cos(t * 1.1), 0, sin(t * 1.1)) * 7.0
+	for i in 60:
+		r.heard({"time": i * 0.1, "at": real.call(i * 0.1), "yaw": 0.0, "pitch": 0.0, "flags": 0})
+	var off := 0.0
+	var jerk := 0.0
+	var was: Array[Vector3] = []
+	for i in range(0, 90): # only the newest 24 are kept
+		var t := 3.9 + i / 60.0
+		was.append(r.at(t).at)
+		off = maxf(off, was[-1].distance_to(real.call(t)))
+		if was.size() > 2:
+			jerk = maxf(jerk, ((was[-1] - was[-2]) - (was[-2] - was[-3])).length() * 3600.0)
+	check(off < 0.01, "at most %.1f cm from the real way" % (off * 100.0))
+	check(jerk < 7.0 * 1.1 * 1.1 * 1.6, "no more force than the curve itself: %.1f m/s²" % jerk)
+	r.forget()
+	r.heard({"time": 1.0, "at": Vector3.ZERO, "yaw": 0.0, "pitch": 0.0, "flags": 0})
+	r.heard({"time": 1.1, "at": Vector3(0.6, 0, 0), "yaw": 0.0, "pitch": 0.0, "flags": 0})
+	r.heard({"time": 1.2, "at": Vector3(30.0, 0, 0), "yaw": 0.0, "pitch": 0.0, "flags": 0})
+	r.heard({"time": 1.3, "at": Vector3(30.6, 0, 0), "yaw": 0.0, "pitch": 0.0, "flags": 0})
+	check(r.at(1.05).at.x > 0.0 and r.at(1.05).at.x < 0.6, "somebody who is put elsewhere does not swing back first")
+	r.free()
+
+
+## Moves somebody for a while and returns how they are drawn at the end.
+func _drawn(r: RemotePlayer, going: Vector3, seconds: float, flags := 0, yaw := 0.0) -> Dictionary:
+	for i in int(seconds * 60):
+		r.animate({"at": Vector3.ZERO, "yaw": yaw, "pitch": 0.0, "flags": flags, "speed": Vector2(going.x, going.z).length(), "going": going}, 1 / 60.0)
+	return r.body
+
+
+func test_others_have_a_body() -> void:
+	var r := RemotePlayer.new(1, "Ana", null)
+	var ahead := Vector3(0, 0, -1)
+	for speed: float in [Gait.WALK, Gait.JOG, Gait.SPRINT]:
+		_drawn(r, ahead * speed, 1.0)
+		var from: float = r.steps
+		_drawn(r, ahead * speed, 2.0)
+		near(r.steps - from, 2.0 * speed / Gait.step_length(speed), "as many steps as somebody really takes at %.1f m/s" % speed, 0.02)
+		near(r.body.swing, Gait.swing(speed), "and as long ones", 0.01)
+	check(_drawn(r, ahead * Gait.JOG, 0.5).way.y > 0.99, "legs swing forwards")
+	check(_drawn(r, -ahead * Gait.JOG, 0.5).way.y < -0.99, "backwards when somebody walks backwards")
+	check(_drawn(r, Vector3.RIGHT * Gait.JOG, 0.5).way.x > 0.99, "and sideways")
+	check(_drawn(r, Vector3.ZERO, 1.0).swing < 0.01, "standing still, they rest")
+	var breath := {}
+	for i in 90:
+		breath[snappedf(_drawn(r, Vector3.ZERO, 0.05).breath, 0.05)] = true
+	check(breath.size() > 10, "but breathe")
+	check(_drawn(r, ahead * Gait.JOG, 0.3, RemotePlayer.AIR).air > 0.9, "a jump is seen")
+	check(_drawn(r, ahead * Gait.JOG, 0.06).low > 0.2, "and the landing")
+	check(_drawn(r, ahead * Gait.JOG, 0.6).low < 0.05, "for a moment")
+	check(_drawn(r, ahead * 9.0, 0.3, RemotePlayer.LOW | RemotePlayer.SLIDE).slide > 0.9, "a slide is not a crouch")
+	_drawn(r, Vector3.ZERO, 1.0)
+	_drawn(r, Vector3.ZERO, 0.6, 0, 0.5)
+	check(absf(r.rotation.y) < 0.1 and r.body.twist > 0.4, "looking aside turns the head: body %.2f, head %.2f" % [r.rotation.y, r.body.twist])
+	_drawn(r, Vector3.ZERO, 1.0, 0, 1.6)
+	check(absf(r.rotation.y + r.body.twist - 1.6) < 0.01 and r.body.twist < 0.7, "further round the body follows: %.2f" % r.body.twist)
+	_drawn(r, Vector3.ZERO, 1.0, RemotePlayer.RAISED, 1.6)
+	check(absf(r.body.twist) < 0.05, "and with the camera at the eye it faces the subject")
+	r.free()
+
+
 func test_the_code_that_owns_the_entries() -> void:
 	Settings.use_scratch()
 	check(Settings.entry_code == "", "a player who enters nothing has no code")

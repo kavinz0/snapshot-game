@@ -1,6 +1,7 @@
 extends Node
 ## Offline bake for Evergreen Park, in three stages that can be rerun alone:
 ##   tools/gd.sh 60 --headless res://tools/bake/bake_park.tscn -- geometry
+##   tools/gd.sh 60 --headless res://tools/bake/bake_park.tscn -- surfaces (part of geometry)
 ##   tools/gd.sh 60 res://tools/bake/bake_park.tscn -- light        (needs a window)
 ##   tools/gd.sh 60 res://tools/bake/bake_park.tscn -- reflection   (needs a window)
 ## Writes assets/parks/evergreen/*. Same input, same output: the seed is fixed.
@@ -27,6 +28,10 @@ func _ready() -> void:
 		var t0 := Time.get_ticks_msec()
 		match stage:
 			"geometry": _bake_geometry()
+			"surfaces":
+				data = load(OUT + "park.res")
+				_bake_surfaces()
+				_save(data, OUT + "park.res")
 			"photographer": _save(BakeFauna.photographer(), OUT + "meshes/photographer.res")
 			"light":
 				data = load(OUT + "park.res")
@@ -59,6 +64,7 @@ func _bake_geometry() -> void:
 	var s := EvergreenLayout.SPAWN
 	data.spawn = Vector3(s.x, data.height_at(s.x, s.y), s.y)
 	data.spawn_yaw = -0.02
+	_bake_surfaces()
 	_save(data, OUT + "park.res")
 
 
@@ -239,6 +245,35 @@ func _ground_paint() -> Image:
 			img.set_pixel(ix, iz, c)
 	img.generate_mipmaps()
 	return img
+
+
+## What each square metre sounds like underfoot. Follows the same rules as the paint above.
+func _bake_surfaces() -> void:
+	var n := int(ParkData.SIZE)
+	data.ground.resize(n * n)
+	var ways := []
+	for p in EvergreenLayout.PATHS:
+		ways.append([EvergreenLayout.curve(p.pts), float(p.w), p.slab])
+	var stones := {}
+	for b in data.batches:
+		if b.mesh == "slab":
+			for i in range(0, b.xf.size(), 16):
+				stones[Vector2i(floori(b.xf[i + 3]), floori(b.xf[i + 11]))] = true
+	for iz in n:
+		for ix in n:
+			var at := Vector2(ix + 0.5, iz + 0.5) - Vector2.ONE * ParkData.SIZE * 0.5
+			var y := data.height_at(at.x, at.y)
+			var kind := "dirt" if layout.forest(at.x, at.y) > 0.6 else "grass"
+			if y < 0.3 or at.distance_to(EvergreenLayout.LANDMARKS.playground.at + Vector2(-1.5, 0.5)) < 7.4:
+				kind = "sand"
+			if at.distance_to(EvergreenLayout.LANDMARKS.fountain.at) < 7.0:
+				kind = "gravel"
+			for w in ways:
+				for q: Vector2 in w[0]:
+					if absf(q.x - at.x) < w[1] and at.distance_squared_to(q) < w[1] * w[1]:
+						kind = ("stone" if stones.has(Vector2i(at.floor())) else "gravel") if w[2] else "dirt"
+						break
+			data.ground[iz * n + ix] = Surface.ALL.find(kind)
 
 
 ## R fine mottling, G broad mottling, B clouds, A ripples. All tile.

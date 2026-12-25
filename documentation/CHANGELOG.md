@@ -1,5 +1,16 @@
 # Changelog
 
+## Next
+
+Added
+- Walking slowly, starts and stops that take a moment, a view that breathes when you stand still
+- Steps that sound like the ground they land on, your own and those of others nearby
+- Others jump, land, slide, lean, walk backwards and turn their heads, and move along curves
+- "Camera movement" in the settings: full, half or off. It replaces the switch "Head bob" and keeps what you had chosen
+
+Fixed
+- Others held their arms backwards while photographing
+
 ## 0.9.0 (23 December 2026): Entries for judging
 
 Added

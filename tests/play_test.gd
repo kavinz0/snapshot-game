@@ -57,7 +57,7 @@ func _tick(n := 1) -> void:
 
 
 func _release() -> void:
-	for a in ["move_forward", "sprint", "jump", "crouch", "move_left", "move_right"]:
+	for a in ["move_forward", "sprint", "walk", "jump", "crouch", "move_left", "move_right"]:
 		Input.action_release(a)
 
 
@@ -212,18 +212,20 @@ func _moves() -> void:
 	await _tick(10)
 	Input.action_press("move_forward")
 	await _tick(45)
-	check(absf(player.ground_speed() - PlayerController.WALK) < 0.3, "walk speed %.2f" % player.ground_speed())
+	check(absf(player.ground_speed() - Gait.JOG) < 0.3, "jogging speed %.2f" % player.ground_speed())
 	Input.action_press("sprint")
 	await _tick(30)
-	check(absf(player.ground_speed() - PlayerController.SPRINT) < 0.4, "sprint speed %.2f" % player.ground_speed())
+	check(absf(player.ground_speed() - Gait.SPRINT) < 0.4, "sprint speed %.2f" % player.ground_speed())
 	Input.action_press("crouch")
 	await _tick(4)
-	check(player.sliding and player.ground_speed() > PlayerController.SPRINT, "slide is faster than a sprint at first: %.2f" % player.ground_speed())
+	check(player.sliding and player.ground_speed() > Gait.SPRINT, "slide is faster than a sprint at first: %.2f" % player.ground_speed())
 	await _tick(90)
 	check(not player.sliding, "slide ends by itself")
 	_release()
 	await _tick(20)
 	check(player.ground_speed() < 0.1, "stops quickly")
+
+	await _states()
 
 	# Nobody leaves the park: run outward in twelve directions.
 	var worst := 0.0
@@ -235,6 +237,76 @@ func _moves() -> void:
 		if player.global_position.y < main.park.data.height_at(player.global_position.x, player.global_position.z) - 0.5:
 			check(false, "fell through the ground at %d degrees" % (i * 30))
 	check(worst < main.park.data.play_radius + 2.0, "edge of the park holds: furthest %.1f m" % worst)
+
+
+func _state() -> String:
+	return Gait.State.keys()[player.state()]
+
+
+## Every state of the body, in the order in which somebody would go through them, and the steps.
+func _states() -> void:
+	var feet := []
+	var listen := func(surface: String, force: float) -> void: feet.append([surface, force])
+	player.stepped.connect(listen)
+	_begin(1)
+	player.place(main.park.data.spawn, main.park.data.spawn_yaw)
+	await _tick(20)
+	check(_state() == "IDLE" and feet.is_empty(), "standing still: %s, no steps" % _state())
+	Input.action_press("move_forward")
+	Input.action_press("walk")
+	await _tick(40)
+	check(_state() == "WALK" and absf(player.ground_speed() - Gait.WALK) < 0.2, "slowly: %s at %.2f m/s" % [_state(), player.ground_speed()])
+	Input.action_release("walk")
+	await _tick(30)
+	feet.clear()
+	var from := player.distance_run
+	await _tick(120)
+	var many := (player.distance_run - from) / Gait.step_length(Gait.JOG)
+	check(_state() == "JOG" and absf(feet.size() - many) <= 1.0, "normally: %s, %d steps on %.1f m" % [_state(), feet.size(), player.distance_run - from])
+	check(feet.all(func(f: Array) -> bool: return f[0] in Surface.ALL), "each on something: %s" % [feet.map(func(f: Array) -> String: return f[0])])
+	Input.action_press("sprint")
+	await _tick(35)
+	check(_state() == "SPRINT", "fast: %s" % _state())
+	Input.action_release("sprint")
+	Input.action_press("jump")
+	await _tick(4)
+	Input.action_release("jump")
+	check(_state() == "JUMP", "up: %s" % _state())
+	await _tick(18)
+	check(_state() == "FALL", "down: %s" % _state())
+	feet.clear()
+	var seen := {}
+	for i in 30:
+		await _tick()
+		seen[_state()] = true
+	check(seen.has("LAND") and seen.has("JOG"), "and on: %s" % [seen.keys()])
+	check(not feet.is_empty() and feet[0][1] > 1.0, "a landing is louder than a step")
+	Input.action_press("crouch")
+	await _tick(20)
+	check(_state() == "CROUCH", "low: %s" % _state())
+	_release()
+	await _tick(25)
+	main.camera.set_raised(true, true)
+	await _tick(3)
+	check(_state() == "CAMERA_RAISED", "camera at the eye: %s" % _state())
+	player.act(Gait.State.PHOTOGRAPHING, 0.3)
+	check(_state() == "PHOTOGRAPHING", "the moment of a photo: %s" % _state())
+	await _tick(25)
+	check(_state() == "CAMERA_RAISED", "is over soon: %s" % _state())
+	main.camera.set_raised(false, true)
+	player.act(Gait.State.INTERACTING, INF)
+	check(_state() == "INTERACTING", "busy with something: %s" % _state())
+	player.act(Gait.State.INTERACTING, 0.0)
+	await _tick(2)
+	check(_state() == "IDLE", "and done: %s" % _state())
+	var dock := _landmark("dock")
+	player.place(dock * Vector3(0, 0.75, -2), dock.basis.get_euler().y)
+	feet.clear()
+	Input.action_press("move_forward")
+	await _tick(50)
+	_release()
+	check(feet.size() > 1 and feet.all(func(f: Array) -> bool: return f[0] == "wood"), "wood under the feet on the dock: %s" % [feet])
+	player.stepped.disconnect(listen)
 
 
 ## Whole rounds: run to each objective, frame it, and use the real rules to file the photo.
@@ -382,7 +454,7 @@ func _extras() -> void:
 				Input.action_press("move_forward")
 				Input.action_press("sprint")
 				await _tick(40)
-				seen[id] = absf(player.ground_speed() - PlayerController.SPRINT * 1.33) < 0.3
+				seen[id] = absf(player.ground_speed() - Gait.SPRINT * 1.33) < 0.3
 				_release()
 			"subject_compass":
 				await get_tree().process_frame

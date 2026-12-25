@@ -102,3 +102,18 @@ Both players see their state: the target a dial until the camera works and then 
 ## Balance
 
 The numbers follow from distances and test matches, not from people. Whether 12 seconds feels right, and whether being disrupted is fun or annoying, needs real players.
+
+## Movement
+
+| | Speed | Until full speed | Steps a second |
+| --- | --- | --- | --- |
+| Walk (hold Z) | 2.9 m/s | 0.1 s | 2.6 |
+| Jog | 5.4 m/s | 0.2 s | 3.3 |
+| Sprint (hold Shift) | 8.8 m/s | 0.4 s | 3.8 |
+
+- **One source.** `scripts/player/gait.gd` holds speeds, starts, stops, turns and step lengths. The player, the camera's movement, the drawing of others and the bots all use it.
+- **States.** `PlayerController.state()`: idle, walk, jog, sprint, crouch, jump, fall, land, camera raised, photographing, interacting. None of them locks the legs.
+- **Wants.** The body does what its `wants` say. The keyboard fills them in, or a bot. A bot therefore has the speeds, the jumps and the walls of a player.
+- **Steps** sound like what is underfoot: grass, dirt, gravel, wood, concrete, stone, sand, wet. The ground is baked into the park, one byte a square metre; what was built on it is known by name. Others are heard up to 16 m away.
+- **Others** are drawn on a curve through the positions that arrive, with legs that travel exactly as far as the ground. Walking backwards or sideways, jumping, landing, sliding and turning the head come from the same 13 bytes as before.
+- **Comfort.** "Camera movement" can be full, half or off. "Reduced motion" also stops breathing, the widening of the view and most of the tilting. The photo itself is always steady.

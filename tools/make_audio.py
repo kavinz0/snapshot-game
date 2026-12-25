@@ -144,3 +144,31 @@ def static(t):
 add(b, 0, 0.85, static); save("jammed", b, 0.42)
 b = buf(0.4)  # ready: two quick ticks and a clear note
 add(b, 0, 0.05, click(900, 0.006, 0.7), 0.5); add(b, 0.07, 0.05, click(1300, 0.006, 0.7), 0.5); add(b, 0.13, 0.26, bell(1174.7, 0.08), 0.6); save("ready", b, 0.36)
+
+
+# Steps, two takes for each surface. A step is a heel, then the sole; what lies on the ground answers.
+def body(freq, decay):  # the dull weight of a boot
+    return lambda t: math.sin(math.tau * freq * (1 - 0.35 * min(t / 0.04, 1)) * t) * env(t, 0.003, decay)
+def hiss(low, high, attack, decay):  # noise between two shades of dark
+    s = [0.0, 0.0]
+    def f(t):
+        n = R.uniform(-1, 1)
+        s[0] += (n - s[0]) * high; s[1] += (s[0] - s[1]) * low
+        return (s[0] - s[1]) * env(t, attack, decay)
+    return f
+def grit(b, at, over, many, tone, gain):  # small stones that move
+    for _ in range(many):
+        add(b, at + R.uniform(0, over), 0.02, click(tone * R.uniform(0.7, 1.5), 0.0025, 0.9), gain * R.uniform(0.3, 1))
+for take in (1, 2):
+    v = 1 + (take - 1.5) * 0.14  # the second one a little higher and later
+    roll = 0.055 * v
+    b = buf(0.24); add(b, 0, 0.12, body(70 * v, 0.030), 0.55); add(b, 0, 0.16, hiss(0.05, 0.35, 0.012, 0.045), 0.9); add(b, roll, 0.15, hiss(0.06, 0.45, 0.02, 0.04), 0.6); save(f"step_grass_{take}", b, 0.42)
+    b = buf(0.20); add(b, 0, 0.12, body(82 * v, 0.032), 0.9); add(b, 0, 0.12, hiss(0.04, 0.22, 0.004, 0.028), 0.9); add(b, roll, 0.1, hiss(0.05, 0.25, 0.008, 0.02), 0.45); save(f"step_dirt_{take}", b, 0.46)
+    b = buf(0.26); add(b, 0, 0.1, body(90 * v, 0.022), 0.45); add(b, 0, 0.2, hiss(0.12, 0.7, 0.006, 0.05), 0.35); grit(b, 0, 0.15, 26, 2100 * v, 0.5); save(f"step_gravel_{take}", b, 0.44)
+    b = buf(0.24); add(b, 0, 0.2, body(128 * v, 0.055), 1.0); add(b, 0, 0.08, click(410 * v, 0.012, 0.35), 0.5); add(b, roll, 0.12, body(171 * v, 0.030), 0.4); save(f"step_wood_{take}", b, 0.5)
+    b = buf(0.16); add(b, 0, 0.08, body(105 * v, 0.016), 0.6); add(b, 0, 0.06, click(760 * v, 0.006, 0.6), 0.6); add(b, roll, 0.07, hiss(0.1, 0.5, 0.004, 0.014), 0.4); save(f"step_concrete_{take}", b, 0.42)
+    b = buf(0.17); add(b, 0, 0.08, body(118 * v, 0.014), 0.5); add(b, 0, 0.06, click(1180 * v, 0.007, 0.7), 0.6); add(b, roll, 0.05, click(900 * v, 0.005, 0.7), 0.3); save(f"step_stone_{take}", b, 0.42)
+    b = buf(0.28); add(b, 0, 0.1, body(62 * v, 0.030), 0.5); add(b, 0, 0.24, hiss(0.10, 0.55, 0.03, 0.055), 0.7); save(f"step_sand_{take}", b, 0.36)
+    b = buf(0.42); add(b, 0, 0.12, body(75 * v, 0.030), 0.4); add(b, 0, 0.36, hiss(0.03, 0.30, 0.02, 0.085), 1.0)
+    for _ in range(7): add(b, R.uniform(0.03, 0.22), 0.07, chirp(R.uniform(500, 900) * v, R.uniform(1000, 1600) * v, 0.05, 0), 0.10)
+    save(f"step_wet_{take}", b, 0.46)

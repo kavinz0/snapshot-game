@@ -39,10 +39,10 @@ var _focus_from := 12.0
 var _focus_to := 12.0
 var _focus_t := 1.0
 var _held := -1.0
-var _bob := Vector3.ZERO
+var _pace := 0.0 ## the speed of the feet, without its corners
+var _breath := 0.0
 var _kick := 0.0
 var _land := 0.0
-var _sway := Vector2.ZERO
 var _roll := 0.0
 
 
@@ -241,7 +241,8 @@ func _process(delta: float) -> void:
 	lens.set_cull_mask_value(3, not raised or targeting)
 	global_position = player.eye(delta)
 	_animate_body(delta, ease_in)
-	var hip := tan(deg_to_rad(HIP_FOV + clampf(player.ground_speed() - PlayerController.WALK, 0.0, 6.0) * 1.1) * 0.5)
+	var wider := 0.0 if Settings.reduced_effects else clampf(_pace - Gait.JOG, 0.0, 6.0) * 1.1 * Settings.camera_motion
+	var hip := tan(deg_to_rad(HIP_FOV + wider) * 0.5)
 	var through := tan(deg_to_rad(Framing.view_fov(zoom)) * 0.5)
 	lens.fov = rad_to_deg(2.0 * atan(lerpf(hip, through, ease_in)))
 
@@ -251,20 +252,24 @@ func _process(delta: float) -> void:
 		_blur_mat.set_shader_parameter("zoom", zoom)
 
 
+## The view goes with the body: lowest in the moment a foot lands, a little to the side of that foot,
+## more the faster somebody runs. Standing still it only breathes. None of it moves the photo.
 func _animate_body(delta: float, ease_in: float) -> void:
-	var speed := player.ground_speed()
-	var moving := clampf(speed / PlayerController.SPRINT, 0.0, 1.0) if player.is_on_floor() and not player.sliding else 0.0
-	var phase := player.stride * 1.55
-	var bob_goal := Vector3(cos(phase) * 0.022, -absf(sin(phase)) * 0.034, 0) * moving
-	_bob = _bob.lerp(bob_goal, 1.0 - exp(-12.0 * delta))
+	_pace = lerpf(_pace, player.ground_speed() if player.is_on_floor() and not player.sliding else 0.0, 1.0 - exp(-11.0 * delta))
+	_breath += delta
 	_land = lerpf(_land, 0.0, 1.0 - exp(-9.0 * delta))
 	_kick = lerpf(_kick, 0.0, 1.0 - exp(-16.0 * delta))
+	var much := Settings.camera_motion
 	var steady := 1.0 - ease_in * 0.85
-	var move := _bob * (1.0 if Settings.head_bob else 0.0) * steady
-	move.y -= _land * (1.0 if Settings.head_bob else 0.4)
+	var foot := cos(PI * player.steps)
+	var lift := absf(sin(PI * player.steps)) - 0.65
+	var still := maxf(1.0 - _pace / 1.5, 0.0) * (0.0 if Settings.reduced_effects else 1.0)
+	var breath := Vector2(sin(_breath * 0.55) * 0.0035, sin(_breath * 1.7) * 0.0030) * still
+	var move := Vector3(foot * 0.0028 * _pace + breath.x, lift * 0.0052 * _pace + breath.y, 0) * much * steady
+	move.y -= _land * maxf(much, 0.4)
 	var side := (Basis(Vector3.UP, -player.yaw) * player.velocity).x
-	var roll_goal := (0.05 if player.sliding else 0.0) - side * 0.0022
-	_roll = lerpf(_roll, roll_goal * steady if Settings.head_bob else 0.0, 1.0 - exp(-10.0 * delta))
+	var roll_goal := (0.05 if player.sliding else 0.0) - side * 0.0022 + foot * 0.0006 * _pace
+	_roll = lerpf(_roll, roll_goal * steady * much * (0.3 if Settings.reduced_effects else 1.0), 1.0 - exp(-10.0 * delta))
 	rotation = Vector3(player.pitch, player.yaw, 0)
 	lens.position = move
 	lens.rotation = Vector3(0, 0, _roll)
@@ -273,6 +278,7 @@ func _animate_body(delta: float, ease_in: float) -> void:
 	_model.visible = ease_in < 0.92 and not stowed
 	var rest := Vector3(0.115, -0.150, -0.330)
 	var at_eye := Vector3(0.0, -0.035, -0.17)
-	_sway = _sway.lerp(Vector2(sin(phase) * 0.010, absf(cos(phase)) * 0.012) * moving, 1.0 - exp(-10.0 * delta))
-	_model.position = rest.lerp(at_eye, ease_in) + Vector3(_sway.x, _sway.y - (0.05 if player.ground_speed() > 7.0 else 0.0) * steady, 0)
-	_model.rotation = Vector3(lerpf(-0.30, 0.0, ease_in), lerpf(0.42, 0.0, ease_in), lerpf(-0.10, 0.0, ease_in))
+	var lowered := smoothstep(6.0, 8.5, _pace) * steady # arms swing in a sprint, so the camera hangs lower
+	var hand := Vector3(-foot * 0.0014 * _pace + breath.x, lift * 0.0016 * _pace - 0.05 * lowered + breath.y * 1.4, 0)
+	_model.position = rest.lerp(at_eye, ease_in) + hand
+	_model.rotation = Vector3(lerpf(-0.30, 0.0, ease_in) - 0.12 * lowered, lerpf(0.42, 0.0, ease_in), lerpf(-0.10, 0.0, ease_in) + foot * 0.006 * _pace * steady)

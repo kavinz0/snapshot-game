@@ -36,6 +36,7 @@ On your computer you need [Godot 4.7.2](https://godotengine.org/download) (stand
 | --- | --- |
 | WASD, mouse | Move, look |
 | Shift | Sprint |
+| Z | Walk slowly |
 | Space | Jump, vault, climb out of water |
 | C (or Ctrl on desktop) | Crouch; while sprinting, slide |
 | Right click | Raise or lower the camera |

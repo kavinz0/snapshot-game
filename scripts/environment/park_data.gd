@@ -22,6 +22,7 @@ const WATER_Y := 0.0
 @export var spawn_yaw := 0.0
 @export var sun_dir := Vector3.UP
 @export var play_radius := 100.0
+@export var ground := PackedByteArray() ## what each square metre is made of, an index into Surface.ALL, SIZE^2, row = z
 
 
 func height_at(x: float, z: float) -> float:
@@ -35,6 +36,12 @@ func height_at(x: float, z: float) -> float:
 	var top := lerpf(heights[iz * w + ix], heights[iz * w + ix + 1], fx)
 	var bottom := lerpf(heights[(iz + 1) * w + ix], heights[(iz + 1) * w + ix + 1], fx)
 	return lerpf(top, bottom, fz)
+
+
+func ground_at(x: float, z: float) -> int:
+	var n := int(SIZE)
+	var i := clampi(floori(z + SIZE * 0.5), 0, n - 1) * n + clampi(floori(x + SIZE * 0.5), 0, n - 1)
+	return ground[i] if i < ground.size() else 0
 
 
 func is_water(x: float, z: float) -> bool:

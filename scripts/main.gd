@@ -235,6 +235,8 @@ func _drop_map() -> void:
 
 func _build_world() -> void:
 	player = PlayerController.new()
+	player.park = park.data
+	player.stepped.connect(func(surface: String, force: float) -> void: Sfx.step(surface, force))
 	world.add_child(player)
 	player.place(park.data.spawn, park.data.spawn_yaw)
 	camera = HandheldCamera.new()
@@ -537,8 +539,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pause()
 	elif event.is_action_pressed("photo_roll"):
 		roll.open(round_state)
+		player.act(Gait.State.INTERACTING, INF)
 	elif event.is_action_released("photo_roll"):
 		roll.visible = false
+		player.act(Gait.State.INTERACTING, 0.0)
 	elif director.phase != MatchDirector.Phase.PHOTOGRAPHY:
 		return
 	elif event.is_action_pressed("shutter") and not event.is_echo():
@@ -627,6 +631,7 @@ func shoot() -> void:
 	if not may_take(photo):
 		return
 	_exposing = true
+	player.act(Gait.State.PHOTOGRAPHING, SHUTTER_GAP)
 	Sfx.play("shutter", -1.0)
 	finder_view.close_shutter()
 	hud.update_round(round_state)
