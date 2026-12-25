@@ -271,7 +271,13 @@ func _build_room() -> Control:
 		who.clip_text = true
 		who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		who.mouse_filter = MOUSE_FILTER_STOP # for the tooltip
-		r.add_child(who)
+		var names := UiKit.column(-1)
+		names.size_flags_horizontal = SIZE_EXPAND_FILL
+		names.alignment = BoxContainer.ALIGNMENT_CENTER
+		names.add_child(who)
+		var rank := UiKit.label("", 13, 600)
+		names.add_child(rank)
+		r.add_child(names)
 		var note := UiKit.label("", 14, 580, UiKit.MUTED)
 		r.add_child(note)
 		var out := UiKit.button("×", false, 17)
@@ -285,7 +291,7 @@ func _build_room() -> Control:
 		r.add_child(out)
 		box.add_child(r)
 		grid.add_child(box)
-		_slots.append({"box": box, "pic": pic, "name": who, "note": note, "out": out})
+		_slots.append({"box": box, "pic": pic, "name": who, "rank": rank, "note": note, "out": out})
 	col.add_child(grid)
 	_invite_row = UiKit.row(10)
 	var ask := UiKit.label("Add a bot", 16, 560)
@@ -417,8 +423,12 @@ func open(room: Dictionary, me: String, code := "") -> void:
 			s.out.tooltip_text = "Send %s away" % who.name
 		elif not who.is_empty():
 			note = ["Coming back", UiKit.AMBER] if not who.on else (["Playing", UiKit.MUTED] if room.phase != "lobby" and who.in else (["Ready", UiKit.GREEN] if who.ready else ["Host", UiKit.MUTED] if who.id == room.host else ["", UiKit.MUTED]))
-		if ranked and not who.is_empty() and who.on:
-			note = [Rank.title(Rank.points_of(who)), Rank.color(Rank.points_of(who))]
+		s.rank.visible = ranked and not who.is_empty()
+		if s.rank.visible:
+			s.rank.text = Rank.title(Rank.points_of(who))
+			s.rank.add_theme_color_override("font_color", Rank.color(Rank.points_of(who)))
+			if who.on:
+				note = ["", UiKit.MUTED]
 		s.note.text = note[0]
 		s.note.add_theme_color_override("font_color", note[1])
 	_invite_row.visible = room.host == me and not room.open and not ranked and room.phase == "lobby" and room.players.size() < 8

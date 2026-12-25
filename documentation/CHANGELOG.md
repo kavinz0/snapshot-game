@@ -12,6 +12,9 @@ Added
 - A player is a random code in the browser. No name reaches the database, and the settings can delete everything
 - Whoever leaves a ranked match comes last. The button says so before it is pressed
 
+Fixed
+- The ranking said "No photo" for good when it arrived before a slow device had counted those photos. Now it says "Counting", and the photos appear once they are counted. This was so in every online match
+
 ## 0.10.0 (25 December 2026): Movement and bots
 
 Added

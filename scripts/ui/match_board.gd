@@ -17,6 +17,7 @@ var _shown := {}
 var _star := "" ## explains the star behind a result, if there is one
 var _main_button: Button
 var _lines: Array[Control] = []
+var _late := {} ## slot -> {entry, frames}: lines whose photos this device is still counting
 var _portraits := Portraits.new()
 var _rank: PanelContainer ## what a ranked match did to this player's rank
 var _rank_badge := RankBadge.new(48.0)
@@ -174,8 +175,10 @@ func has(ranking: Dictionary) -> bool:
 ## `rounds` holds what this device counted: slot -> {photos, score}. The points shown are the server's.
 func show_ranking(ranking: Dictionary, rounds: Dictionary, me: int, theme := "") -> void:
 	if has(ranking):
+		_fill(rounds)
 		return
 	_shown = ranking
+	_late.clear()
 	var ranked := ranking.has("rated")
 	_rank.visible = ranked
 	_main_button.text = "Find another match" if ranked else "Back to the lobby"
@@ -228,9 +231,12 @@ func _line(e: Dictionary, round_data: Dictionary, mine: bool, pad: int) -> Contr
 		names.add_child(UiKit.label("%s bot" % BotPersonality.file().tiers[e.bot.tier].title, 13, 600, UiKit.TIERS[e.bot.tier]))
 	elif mine:
 		names.add_child(UiKit.label("You", 13, 600, UiKit.MUTED))
-	var photos: Array = round_data.get("photos", [])
+	var frames: Array[Control] = []
 	for i in RoundRules.OBJECTIVES:
-		r.add_child(_photo(photos[i] if i < photos.size() else null, int(e.photos[i]) if i < e.photos.size() else 0))
+		frames.append(_photo(e, i, round_data))
+		r.add_child(frames[i])
+	if round_data.is_empty():
+		_late[int(e.slot)] = {"entry": e, "frames": frames}
 	var total := UiKit.label(str(int(e.total)) + ("" if e.sure else "*"), 32, 760)
 	total.custom_minimum_size.x = 84
 	total.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -238,7 +244,29 @@ func _line(e: Dictionary, round_data: Dictionary, mine: bool, pad: int) -> Contr
 	return box
 
 
-func _photo(p: Photo, points: int) -> Control:
+## The photos of everybody whose points this device has counted only now.
+func _fill(rounds: Dictionary) -> void:
+	for slot: int in _late.keys():
+		if not rounds.has(slot):
+			continue
+		var line: Dictionary = _late[slot]
+		_late.erase(slot)
+		for i in line.frames.size():
+			var old: Control = line.frames[i]
+			var row := old.get_parent()
+			var at := old.get_index()
+			row.remove_child(old)
+			old.queue_free()
+			var now := _photo(line.entry, i, rounds[slot])
+			row.add_child(now)
+			row.move_child(now, at)
+
+
+## Photo number i of an entry, or why there is none. `round_data` is empty while this device counts.
+func _photo(e: Dictionary, i: int, round_data: Dictionary) -> Control:
+	var photos: Array = round_data.get("photos", [])
+	var p: Photo = photos[i] if i < photos.size() else null
+	var points := int(e.photos[i]) if i < e.photos.size() else 0
 	var frame := Control.new()
 	frame.custom_minimum_size = Vector2(92, 52)
 	var fit := func() -> void: frame.custom_minimum_size.x = clampf(frame.size.y * PhotoEdit.SOURCE_ASPECT, 92.0, 150.0)
@@ -247,18 +275,20 @@ func _photo(p: Photo, points: int) -> Control:
 		var empty := UiKit.panel(UiKit.box(UiKit.INK, 8, 0, 0))
 		empty.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		frame.add_child(empty)
-		var no := UiKit.label("No photo", 12, 500, UiKit.MUTED)
+		var no := UiKit.label("No photo" if points == 0 else ("Counting" if round_data.is_empty() else "Not received"), 12, 500, UiKit.MUTED)
 		no.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 		no.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		frame.add_child(no)
-		return frame
-	if p.texture == null: # another player's photo: only the small copy travelled
-		p.texture = ImageTexture.create_from_image(p.small)
-	var v := PhotoView.new()
-	v.corner = 7.0
-	v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	frame.add_child(v)
-	v.show_photo(p, p.edit)
+		if points == 0:
+			return frame
+	else:
+		if p.texture == null: # another player's photo: only the small copy travelled
+			p.texture = ImageTexture.create_from_image(p.small)
+		var v := PhotoView.new()
+		v.corner = 7.0
+		v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		frame.add_child(v)
+		v.show_photo(p, p.edit)
 	var tag := UiKit.panel(UiKit.box(Color(0.05, 0.06, 0.08, 0.78), 6, 6, 1, Color.TRANSPARENT, 0))
 	tag.add_child(UiKit.label(str(points), 13, 700))
 	frame.add_child(tag)

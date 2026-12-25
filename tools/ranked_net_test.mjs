@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start } from './stand_in_database.mjs';
 
-const speed = Number(process.argv[2] ?? 4), port = 8180 + speed;
+const speed = Number(process.argv[2] ?? 4), port = Number(process.env.PORT ?? 8180 + speed);
 const root = new URL('..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'snapshot-ranked-'));
 const db = await start(0);
 const server = spawn('node', [join(root, 'web/serve.mjs'), port, dir], { env: { ...process.env, SNAPSHOT_SPEED: speed, SUPABASE_URL: db.url, SUPABASE_SECRET_KEY: 'test' }, stdio: ['ignore', 'pipe', 'inherit'] });

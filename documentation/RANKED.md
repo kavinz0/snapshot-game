@@ -58,9 +58,11 @@ Everybody has the same five objectives, theme, light, clock and rules. The times
 - 39 tests of the rating, the queue, the rooms and the connection, the last with real sockets (`cd web && npm test`).
 - 300 simulated players with a fixed skill and random luck end up in the order of their skill (rank correlation 0.99). That is arithmetic. No person has played a ranked match yet.
 - `node tools/ranked_net_test.mjs 4`: four real copies of the game, from the queue to the saved result.
-- `supabase/tests/ranked.sql` in the real database: rules, access rights, and that no part of a match can be saved alone.
+- `supabase/tests/ranked.sql` together with the migration, in the real database and undone again: rules, access rights, and that no part of a match can be saved alone.
 
-Not checked: a ranked match on the live site. It needs the database key.
+Not done yet: the migration `20261225120000_ranked.sql` is not applied to the real database. It waits for the owner's confirmation.
+
+Not checked: a ranked match on the live site. It needs the tables and the database key.
 
 ## Known limits
 

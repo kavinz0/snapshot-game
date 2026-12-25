@@ -25,7 +25,7 @@ func _play() -> void:
 	await _enter()
 	if not await _wait_for(func() -> bool: return net.online and net.room.has("guests")):
 		return
-	report.room = [main.online.lobby._title.text, main.online.lobby._slots[net.slot].note.text]
+	report.room = [main.online.lobby._title.text, main.online.lobby._slots[net.slot].rank.text]
 	if not await _wait_for(func() -> bool: return main.director.phase == P.PHOTOGRAPHY):
 		return
 	report.slot = net.slot

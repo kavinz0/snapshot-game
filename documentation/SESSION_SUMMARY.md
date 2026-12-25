@@ -15,7 +15,7 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 - `node tools/bot_net_test.mjs 4`: three people and five bots in one match, one person leaves and their bots go on elsewhere, both others count the same points. One person alone gets three labeled bots after 15 seconds.
 - `node tools/ranked_net_test.mjs 4`: four copies of the game find each other in the queue and play a ranked match. The one who leaves comes last and is kept out of the next match until this one is over. The new ranks are saved once, and a player can delete theirs.
 - Bots: ten rounds a tier with a referee for pace, places and camera; what they cannot see; real pictures and points of every tier.
-- The rules and access rights of the real tables, with `supabase/tests/entries.sql` and `ranked.sql`.
+- The rules and access rights in the real database, with `supabase/tests/entries.sql` and `ranked.sql`. The ranked tables were created for that check only and undone again; the owner still has to confirm the migration.
 - In the browser build: a match joined by invite, a photo entered, the page loaded again and the entry deleted from the main menu, with a stand-in database.
 - A whole online round in the browser build with three simulated players, on this computer. Joining and starting a match on the live site.
 - The whole way in the browser build with the keyboard: startup, menu, loading, first seconds of a round.
@@ -25,7 +25,7 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 
 ## Not checked
 
-- An entry or a ranked match from the live site into the real database. Both need the secret key, which only the owner can set.
+- An entry or a ranked match from the live site into the real database. Both need the secret key, which only the owner can set, and ranked play also its tables (migration `20261225120000_ranked.sql`).
 - Whether ranks feel fair. The rating was checked with simulated players, never with people.
 - A controller in real hands. A round itself still needs mouse and keyboard.
 - Loading time on a slow connection or a slow computer.

@@ -641,6 +641,7 @@ func _online() -> void:
 			board.hint("")
 			check("judging" not in board._note.text and "lower" in board._note.text, "without a hint it is as before")
 			await _ranked_board(board, list, rounds, size)
+			await _late_photos(board, list, rounds, size)
 		board.free()
 		for live: bool in [false, true]:
 			var menu := PauseMenu.new()
@@ -695,7 +696,7 @@ func _ranked_lobby(lobby: LobbyScreen, people: Array, size: Vector2i) -> void:
 	lobby.tick(1.0)
 	await _audit_online(lobby, size, "a ranked room")
 	check(lobby._title.text == "Ranked match" and "2 more" in lobby._status.text, "%s: %s" % [lobby._title.text, lobby._status.text])
-	check(lobby._slots[0].note.text == "Diamond I" and lobby._slots[2].note.text == "Unranked", "everybody's rank: %s, %s" % [lobby._slots[0].note.text, lobby._slots[2].note.text])
+	check(lobby._slots[0].rank.text == "Diamond I" and lobby._slots[2].rank.text == "Unranked", "everybody's rank: %s, %s" % [lobby._slots[0].rank.text, lobby._slots[2].rank.text])
 	check(not (lobby._ready_button.visible or lobby._start.visible or lobby._theme_button.visible or lobby._letters.visible or lobby._copy.visible or lobby._invite_row.visible), "nothing to decide, and no code to hand on")
 	check(lobby._slots[6].name.text == "On the way", "a place that is still empty belongs to somebody: " + lobby._slots[6].name.text)
 	room.auto = 5.0
@@ -705,10 +706,16 @@ func _ranked_lobby(lobby: LobbyScreen, people: Array, size: Vector2i) -> void:
 	check(lobby._status.text == "Starts in 4", lobby._status.text)
 	await _audit_online(lobby, size, "a ranked room of six")
 	check(range(8).all(func(i: int) -> bool: return lobby._slots[i].name.is_visible_in_tree() == (i < 6)), "and there are no more places than players")
+	room.players[0].merge({"name": "Photographer", "points": 1000}, true) # what the game calls somebody who types nothing
+	lobby.open(room, "0")
+	await _audit_online(lobby, size, "a ranked room with the usual name")
+	var mine: Label = lobby._slots[0].name
+	var wide: float = mine.get_theme_font("font").get_string_size(mine.text, HORIZONTAL_ALIGNMENT_LEFT, -1, mine.get_theme_font_size("font_size")).x
+	check(mine.size.x >= wide, "your name is not cut: \"%s\", %.0f of %.0f" % [mine.text, mine.size.x, wide])
 	room.erase("guests")
 	room.phase = "lobby"
 	lobby.open(room, "0")
-	check(lobby._ready_button.visible and lobby._start.visible and lobby._letters.visible and lobby._copy.visible and lobby._slots[7].box.visible, "an ordinary room afterwards has everything again")
+	check(lobby._ready_button.visible and lobby._start.visible and lobby._letters.visible and lobby._copy.visible and lobby._slots[7].box.visible and not lobby._slots[0].rank.visible, "an ordinary room afterwards has everything again")
 
 
 ## The rank below the ranking, for everything the server can say.
@@ -739,6 +746,20 @@ func _ranked_board(board: MatchBoard, list: Array, rounds: Dictionary, size: Vec
 	board.show_ranking({"list": list}, rounds, 0)
 	await _frames(2)
 	check(not board._rank.visible and board._main_button.text == "Back to the lobby", "the next ordinary match has none")
+
+
+## A slow device is still counting when the ranking of the server is already here.
+func _late_photos(board: MatchBoard, list: Array, rounds: Dictionary, size: Vector2i) -> void:
+	var says := func(text: String) -> int: return board._lines[1].find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == text).size()
+	var ranking := {"list": list}
+	board.show_ranking(ranking, {0: rounds[0]}, 0)
+	await _audit_online(board, size, "a ranking before everything is counted")
+	check(says.call("No photo") == 0 and says.call("Counting") == 5 and says.call("100") == 5, "photos with points are not called missing: %d, %d, %d" % [says.call("No photo"), says.call("Counting"), says.call("100")])
+	board.show_ranking(ranking, rounds, 0)
+	await _audit_online(board, size, "a ranking counted late")
+	var seen := board._lines[1].find_children("*", "PhotoView", true, false).size()
+	check(seen == 4 and says.call("Counting") == 0, "the photos appear as soon as they are counted: %d" % seen)
+	check(says.call("Not received") == 1, "one of them never got here, and has its points all the same")
 
 
 ## Every theme with the longest objectives it can ask for, alone and online.

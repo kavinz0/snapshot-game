@@ -24,7 +24,7 @@ Written 25 December 2026, before any code of this part. What exists stays; each 
 3. One Casual bot. **Done** in 0.10.0
 4. Skilled and Expert bots. **Done** in 0.10.0
 5. Bots in casual matches. **Done** in 0.10.0, see [BOTS.md](BOTS.md)
-6. Ranked rating and matchmaking. **Done** in 0.11.0, see [RANKED.md](RANKED.md). It appears on the site when the database key is set
+6. Ranked rating and matchmaking. **Done** in 0.11.0, see [RANKED.md](RANKED.md). It appears on the site when the tables are created and the database key is set
 7. Ranks on every screen
 8. Community rounds and themes
 9. Submissions
