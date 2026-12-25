@@ -93,7 +93,7 @@ func open(in_round: bool, live := false, ranked := false) -> void:
 		b.visible = in_round
 	_note()
 	_entries.offer("Photos you entered for judging", Settings.entry_code != "")
-	_rank.offer("Your rank and ranked matches", Settings.rank_code != "")
+	_rank.offer("Your rank and ranked matches", Settings.rank_code != "" and not ranked) # the server would refuse
 	visible = true
 	_resume.grab_focus.call_deferred()
 

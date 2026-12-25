@@ -44,6 +44,12 @@ func _ready() -> void:
 	get_tree().quit(1 if _failed else 0)
 
 
+## All of them, or every second one: `online 0` and `online 1` can run side by side.
+func _sizes() -> Array:
+	var args := OS.get_cmdline_user_args()
+	return SIZES if args.size() < 2 else range(int(args[1]), SIZES.size(), 2).map(func(i: int) -> Vector2i: return SIZES[i])
+
+
 # --- a player -------------------------------------------------------------------------------
 
 func _photos(missing: Array = []) -> Array[Photo]:
@@ -490,7 +496,7 @@ func _layout() -> void:
 	for name in ["WWWWWWWWWWWW", "Wintermorgen", "Moody Forest"]:
 		Settings.presets[["WWWWWWWWWWWW", "Wintermorgen", "Moody Forest"].find(name)].name = name
 	Settings.rebind("edit_photo_1", KEY_MASK_CTRL | KEY_MASK_SHIFT | KEY_K)
-	for size: Vector2i in SIZES:
+	for size: Vector2i in _sizes():
 		for state in ["adjust", "presets", "tools", "missed", "inventory", "urgent", "armed", "submitted", "workshop"]:
 			await _open(size, [4] if state != "missed" else [0, 1, 2, 3, 4], longest)
 			ed.session.adjust("exposure", -1.9)
@@ -566,7 +572,7 @@ func _fit_problems(root: Control, size: Vector2i) -> PackedStringArray:
 
 ## The lobby, the ranking and the menu with a full match, the longest names and the widest numbers.
 func _online() -> void:
-	for size: Vector2i in SIZES:
+	for size: Vector2i in _sizes():
 		if view:
 			view.queue_free()
 		view = SubViewport.new()
@@ -643,6 +649,7 @@ func _online() -> void:
 			Settings.rank_code = "cd".repeat(16)
 			menu.open(true, live, live)
 			await _audit_online(menu, size, "menu in a match" if live else "pause menu")
+			check(menu._entries.visible and menu._rank.visible != live, "nothing can be deleted from a rank that is being played for")
 			check(("last" in menu._leave.text) == live, "whoever leaves a ranked match is told what it costs: " + menu._leave.text)
 			menu.free()
 			Settings.entry_code = ""
@@ -690,14 +697,18 @@ func _ranked_lobby(lobby: LobbyScreen, people: Array, size: Vector2i) -> void:
 	check(lobby._title.text == "Ranked match" and "2 more" in lobby._status.text, "%s: %s" % [lobby._title.text, lobby._status.text])
 	check(lobby._slots[0].note.text == "Diamond I" and lobby._slots[2].note.text == "Unranked", "everybody's rank: %s, %s" % [lobby._slots[0].note.text, lobby._slots[2].note.text])
 	check(not (lobby._ready_button.visible or lobby._start.visible or lobby._theme_button.visible or lobby._letters.visible or lobby._copy.visible or lobby._invite_row.visible), "nothing to decide, and no code to hand on")
+	check(lobby._slots[6].name.text == "On the way", "a place that is still empty belongs to somebody: " + lobby._slots[6].name.text)
 	room.auto = 5.0
+	room.guests = 6
 	lobby.open(room, "0")
 	lobby.tick(1.0)
 	check(lobby._status.text == "Starts in 4", lobby._status.text)
+	await _audit_online(lobby, size, "a ranked room of six")
+	check(range(8).all(func(i: int) -> bool: return lobby._slots[i].name.is_visible_in_tree() == (i < 6)), "and there are no more places than players")
 	room.erase("guests")
 	room.phase = "lobby"
 	lobby.open(room, "0")
-	check(lobby._ready_button.visible and lobby._start.visible and lobby._letters.visible and lobby._copy.visible, "an ordinary room afterwards has everything again")
+	check(lobby._ready_button.visible and lobby._start.visible and lobby._letters.visible and lobby._copy.visible and lobby._slots[7].box.visible, "an ordinary room afterwards has everything again")
 
 
 ## The rank below the ranking, for everything the server can say.

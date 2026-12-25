@@ -404,9 +404,10 @@ func open(room: Dictionary, me: String, code := "") -> void:
 		for p: Dictionary in room.players:
 			if int(p.slot) == i:
 				who = p
+		s.box.visible = not ranked or i < int(room.guests)
 		s.pic.modulate.a = 0.25 if who.is_empty() else 1.0
 		s.box.modulate.a = 0.5 if who.is_empty() else 1.0
-		s.name.text = "Free place" if who.is_empty() else OnlineMatch.named(who) + ("  (you)" if who.id == me else "")
+		s.name.text = ("On the way" if ranked else "Free place") if who.is_empty() else OnlineMatch.named(who) + ("  (you)" if who.id == me else "")
 		s.name.tooltip_text = "" if who.is_empty() else s.name.text
 		s.name.add_theme_color_override("font_color", UiKit.MUTED if who.is_empty() else UiKit.TEXT)
 		var note: Array = ["", UiKit.MUTED]

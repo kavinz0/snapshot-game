@@ -1253,12 +1253,12 @@ func test_pressure_bands() -> void:
 
 
 func test_match_modes() -> void:
-	var want := {"casual": [90, 120], "bronze": [90, 120], "silver": [80, 110], "gold": [70, 100], "platinum": [60, 90], "diamond": [50, 80], "elite": [40, 70]}
+	var want := {"casual": [90, 120], "bronze": [90, 120], "silver": [80, 110], "gold": [70, 100], "platinum": [60, 90], "diamond": [50, 80], "elite": [40, 70], "apex": [40, 70]}
 	check(MatchConfig.ids() == want.keys(), "every mode is configured")
 	for id: String in want:
 		var c := MatchConfig.named(id)
 		check(c.photo_seconds == want[id][0] and c.edit_seconds == want[id][1], "%s lasts %s" % [id, want[id]])
-		check(c.open == (id == "casual") and c.ranked == (id != "casual"), "only casual can be played")
+		check(c.open == (id == "casual") and c.ranked == (id != "casual"), "only casual can be chosen")
 		check(c.builds_at() > 10.0 and c.builds_at() <= 30.0 and c.tension(c.edit_seconds) == 0, "%s builds up before the last ten seconds" % id)
 	check(MatchConfig.named("nonsense").id == "casual", "an unknown mode falls back to casual")
 	check(MatchConfig.clock_text(90.0) == "1:30" and MatchConfig.clock_text(9.2) == "0:10" and MatchConfig.clock_text(0.0) == "0:00", "clock text")

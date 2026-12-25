@@ -33,8 +33,10 @@ xargs -P "${JOBS:-6}" -L 1 bash -c 'name=$1; shift; GD_LINES=200 tools/gd.sh 200
 3-bots-skilled $bots rounds skilled 4 9
 3-bots-expert $bots rounds expert 5 10
 5-controls $edit controls
-6-layout $edit layout
-6-online $edit online
+6-layout-a $edit layout 0
+6-layout-b $edit layout 1
+6-online-a $edit online 0
+6-online-b $edit online 1
 $window
 2-bots-senses $bots senses
 6-menu --headless res://tests/menu_test.tscn

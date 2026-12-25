@@ -597,6 +597,47 @@ func _edit_all() -> void:
 			ed.edits[i].set_look(Settings.presets[i % 3].look)
 
 
+## A whole ranked match. Started by tools/shots_ranked.mjs, whose database knows this code already.
+func shot_ranked() -> void:
+	var on := main.online
+	var lobby := on.lobby
+	main.unattended = true
+	Settings.rank_code = "ab".repeat(16)
+	main.open_online()
+	while not lobby._ranked.visible:
+		await get_tree().process_frame
+	lobby._name.text = "Ana"
+	await _wait(0.4)
+	await _save("ranked-enter")
+	lobby._ranked_button.pressed.emit()
+	while int(lobby._seen.get("waited", 0)) < 12:
+		await get_tree().process_frame
+	await _save("ranked-looking")
+	while on.net.room.is_empty():
+		await get_tree().process_frame
+	await _wait(2.5)
+	await _save("ranked-room")
+	while main.director.phase != MatchDirector.Phase.PHOTOGRAPHY:
+		await get_tree().process_frame
+	await _wait(0.9)
+	main._pause()
+	await _wait(0.4)
+	await _save("ranked-leaving")
+	main._resume()
+	await _photograph_all()
+	while not main.editor.visible:
+		await get_tree().process_frame
+	_edit_all()
+	await _wait(1.0)
+	main.submit()
+	while main.director.phase != MatchDirector.Phase.REVIEW or main.results.revealing() or on.rank_news.is_empty():
+		await get_tree().process_frame
+	on.open_board()
+	await _wait(2.0)
+	await _save("ranked-result")
+	on.leave()
+
+
 ## The room of a private match, with the buttons for bots. Started by tools/shots_bots.sh.
 func shot_bots_lobby() -> void:
 	var on := main.online

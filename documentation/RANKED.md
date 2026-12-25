@@ -1,6 +1,6 @@
 # Ranked play
 
-Step 6 of [ECOSYSTEM_PLAN.md](ECOSYSTEM_PLAN.md). All numbers are in `data/ranked.json`.
+Built in 0.11.0. Step 6 of [ECOSYSTEM_PLAN.md](ECOSYSTEM_PLAN.md). All numbers are in `data/ranked.json`.
 
 The server offers ranked play only when it has the database key. Without it the game never mentions it.
 
@@ -52,6 +52,15 @@ Everybody has the same five objectives, theme, light, clock and rules. The times
 **Points.** Every device counts every player. A result stands when at least two devices agree and they are the majority. If one result stays open, nobody's rank changes. Whoever presses Leave during a match is last in any case.
 
 **Saving.** One call to the database stores the match and all new ranks together, or nothing. The same match can never count twice. The game shows a new rank only after the database has confirmed it.
+
+## Checked
+
+- 39 tests of the rating, the queue, the rooms and the connection, the last with real sockets (`cd web && npm test`).
+- 300 simulated players with a fixed skill and random luck end up in the order of their skill (rank correlation 0.99). That is arithmetic. No person has played a ranked match yet.
+- `node tools/ranked_net_test.mjs 4`: four real copies of the game, from the queue to the saved result.
+- `supabase/tests/ranked.sql` in the real database: rules, access rights, and that no part of a match can be saved alone.
+
+Not checked: a ranked match on the live site. It needs the database key.
 
 ## Known limits
 

@@ -1,20 +1,21 @@
 # Session summary
 
-Last updated 25 December 2026. Movement and bots, version 0.10.0.
+Last updated 25 December 2026. Ranked play, version 0.11.0.
 
 ## State
 
-Playable at https://play-snapshot.vercel.app, alone or with up to eight players. When nobody else is looking for a quick match, bots take the free places; they are labeled everywhere and play by the rules of a player ([BOTS.md](BOTS.md)). Every round has a theme, shown before the clock starts. After an online match a player can enter one photo for judging; this is built and closed, because the site has no database key yet. A round is 90 seconds of photography and 120 seconds of editing, then results and one ranking for everyone. All timings and difficulties are in `data/match_modes.json`, which the game and the match server both read.
+Playable at https://play-snapshot.vercel.app, alone or with up to eight players. When nobody else is looking for a quick match, bots take the free places; they are labeled everywhere and play by the rules of a player ([BOTS.md](BOTS.md)). Every round has a theme, shown before the clock starts. Ranked matches ([RANKED.md](RANKED.md)) and entering a photo for judging are built, but the site does not offer them, because it has no database key yet. A round is 90 seconds of photography and 120 seconds of editing, then results and one ranking for everyone. All timings and difficulties are in `data/match_modes.json`, which the game and the match server both read.
 
 Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds finished milestones and is what the website shows. `development` and `feature/*` are for work in progress. The tested browser build lives on the branch `web-build`.
 
 ## Checked
 
-- `tools/test.sh`: all parts pass, the full 3:30 match among them. Match server: 58 of 58. The fifteen situations of the brief: [GAMEPLAY_SYSTEMS.md](GAMEPLAY_SYSTEMS.md).
+- `tools/test.sh`: all parts pass, the full 3:30 match among them. Match server: 97 of 97. The fifteen situations of the brief: [GAMEPLAY_SYSTEMS.md](GAMEPLAY_SYSTEMS.md).
 - `node tools/net_test.mjs 1`: five copies of the game play a real 3:30 match. Same objective sets, animals, captures, phases and ranking everywhere. Late, dropped, quitting and too-late players are handled, and a second match starts clean. Two of them enter a photo into a stand-in database, and one deletes it again.
 - `node tools/bot_net_test.mjs 4`: three people and five bots in one match, one person leaves and their bots go on elsewhere, both others count the same points. One person alone gets three labeled bots after 15 seconds.
+- `node tools/ranked_net_test.mjs 4`: four copies of the game find each other in the queue and play a ranked match. The one who leaves comes last and is kept out of the next match until this one is over. The new ranks are saved once, and a player can delete theirs.
 - Bots: ten rounds a tier with a referee for pace, places and camera; what they cannot see; real pictures and points of every tier.
-- The rules and access rights of the real table, with `supabase/tests/entries.sql`.
+- The rules and access rights of the real tables, with `supabase/tests/entries.sql` and `ranked.sql`.
 - In the browser build: a match joined by invite, a photo entered, the page loaded again and the entry deleted from the main menu, with a stand-in database.
 - A whole online round in the browser build with three simulated players, on this computer. Joining and starting a match on the live site.
 - The whole way in the browser build with the keyboard: startup, menu, loading, first seconds of a round.
@@ -24,7 +25,8 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 
 ## Not checked
 
-- An entry from the live site into the real database. It needs the secret key, which only the owner can set.
+- An entry or a ranked match from the live site into the real database. Both need the secret key, which only the owner can set.
+- Whether ranks feel fair. The rating was checked with simulated players, never with people.
 - A controller in real hands. A round itself still needs mouse and keyboard.
 - Loading time on a slow connection or a slow computer.
 - A real Chromebook, or any Intel or ARM graphics chip. Whether a photo drawn again looks the same there: open `/?redraw` on one.
@@ -49,7 +51,7 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 
 ## Not built yet, on purpose
 
-- Ranked play, community rounds, voting, gallery and rewards: steps 6 to 12 of [ECOSYSTEM_PLAN.md](ECOSYSTEM_PLAN.md). They need the database key and the owner's decision on how a player is recognised.
+- Rank card in the menu, profile and leaderboard, community rounds, voting, gallery and rewards: steps 7 to 12 of [ECOSYSTEM_PLAN.md](ECOSYSTEM_PLAN.md).
 - The power-ups Wildlife Whisperer and Lucky Moment. Both need the animals of Stage 5.
 - Choosing a map. There is only one.
 - The theme Life in Motion. It needs birds or running animals.
@@ -57,6 +59,7 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 
 ## Decisions
 
+- A player in ranked play is a random code in the browser, not an account. Decided by the owner on 25 December 2026. Clearing the browser loses the rank.
 - A photo that misses its objective gets no objective points and counts half. Confirmed by the owner.
 - Every browser recounts everyone's points and the server takes the majority, because the server cannot see the park.
 - Other players and power-ups are in the park but never in a photo, so nobody can block a shot.
@@ -68,7 +71,7 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 
 ## Next
 
-1. Step 6 of [ECOSYSTEM_PLAN.md](ECOSYSTEM_PLAN.md), ranked rating and matchmaking, after the owner's decisions.
+1. Step 7 of [ECOSYSTEM_PLAN.md](ECOSYSTEM_PLAN.md), ranks on every screen.
 2. Themed competition with community judging: steps 1 to 3 of [COMPETITION_SYSTEM.md](COMPETITION_SYSTEM.md) are built. The owner sets the database key, first for preview deployments only. Opening entries to everybody needs advice on children's data first. Step 4, judging, needs a yes.
 3. [PLAN_COMPETITION.md](PLAN_COMPETITION.md) part B, the FIELDLINK wrist device. Part C, the home screen, became the main menu.
 4. Stage 5: wildlife, weather, sound.

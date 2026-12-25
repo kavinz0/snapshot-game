@@ -24,7 +24,7 @@ Written 25 December 2026, before any code of this part. What exists stays; each 
 3. One Casual bot. **Done** in 0.10.0
 4. Skilled and Expert bots. **Done** in 0.10.0
 5. Bots in casual matches. **Done** in 0.10.0, see [BOTS.md](BOTS.md)
-6. Ranked rating and matchmaking
+6. Ranked rating and matchmaking. **Done** in 0.11.0, see [RANKED.md](RANKED.md). It appears on the site when the database key is set
 7. Ranks on every screen
 8. Community rounds and themes
 9. Submissions
@@ -53,5 +53,5 @@ Steps 2 to 5 need nothing new. Steps 6 to 12 need the database key, because a ra
 | Weather, equal for all | One mood | Nothing can be unfair today. Every new mood has to pass the test that all objectives are possible |
 | 12 themes, some new | 25 themes with objectives | Community themes describe an approach and need no objective list. They get their own data file |
 | RR thresholds | None. One picture says 100 a division, one says 300 | 100 a division, as in the text of the brief |
-| Ranked needs a player that lasts | No accounts, a random code in the browser | A question for the owner before step 6 |
-| Children may play | No name reaches the database | Ranks and leaderboards must keep to that, so also a question before step 6 |
+| Ranked needs a player that lasts | No accounts, a random code in the browser | Decided by the owner on 25 December 2026: a random code per browser, no accounts. Whoever clears the browser loses the rank |
+| Children may play | No name reaches the database | Kept: the rank tables hold a fingerprint of the code and nothing else about a person. A leaderboard (step 7) can show ranks, but no names |

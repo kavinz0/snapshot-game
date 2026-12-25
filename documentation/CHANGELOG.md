@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0 (25 December 2026): Ranked play
+
+Offered only by a server with a database key. The public site has none yet, so nobody sees it there.
+
+Added
+- Ranked matches: seven tiers from Bronze to Apex, 100 RR a division, five placement matches, seasons of twelve weeks with a peak
+- Matchmaking by a hidden rating that never leaves the server. The search accepts more difference the longer it takes, up to a limit, and never opens a match with fewer than three players or with bots
+- While looking, the game says how many people are looking and how many of them are close in skill. It never guesses a time
+- The ranking of a ranked match shows the change of your rank and what it is made of: result, opponents, photos, objectives, consistency
+- A player is a random code in the browser. No name reaches the database, and the settings can delete everything
+- Whoever leaves a ranked match comes last. The button says so before it is pressed
+
 ## 0.10.0 (25 December 2026): Movement and bots
 
 Added

@@ -8,7 +8,8 @@ Two to eight players, people or labeled bots, run through the same park at the s
 | --- | --- | --- |
 | Room | `web/match/room.mjs` | One match: players, clock, phases, camera uses, contested animals, disruptions, ranking. No network code, so tests run whole matches in a moment |
 | Connections | `web/match/hub.mjs` | Room codes, joining, message limits |
-| Entries | `web/match/entries.mjs` | The only file that talks to the database |
+| Entries | `web/match/entries.mjs` | Photos for judging, and plain requests: delete, ask for a rank |
+| Ranked | `web/match/rating.mjs`, `ranks.mjs`, `queue.mjs` | What a match changes, the database behind it, and who meets whom |
 | On Vercel | `web/api/play.js` | Puts the two behind `wss://<site>/api/play` |
 | On a computer | `web/serve.mjs` | The same server plus the website: `node web/serve.mjs 8061` |
 | Client | `scripts/net/net_client.gd` | Keeps the connection and the clock. Knows messages, not the game |
@@ -106,7 +107,7 @@ What is stored, and who may read it: [COMPETITION_SYSTEM.md](COMPETITION_SYSTEM.
 
 Still open: a changed client could claim animals it never photographed and so block them for others, at one camera use each. The false photo itself scores nothing.
 
-Also open: a changed client could send a nicer small copy than its camera really took. That affects light and colour points. The server never draws the park, so it cannot tell. This has to be settled before ranked play.
+Also open: a changed client could send a nicer small copy than its camera really took. That affects light and colour points. The server never draws the park, so it cannot tell. It is a known limit of ranked play, too.
 
 ## Lag, measured
 
@@ -137,7 +138,22 @@ Two more limits of the free plan: a connection is cut after 300 s, which the gam
 
 ## Ranked play
 
-Not built, on purpose. `match_modes.json` already holds the six proposed tiers and their times, all closed. Neither the game nor the server lets anyone start one. See [SPEC.md](SPEC.md).
+Rules and numbers: [RANKED.md](RANKED.md). The messages:
+
+| Message | From | Says |
+| --- | --- | --- |
+| `hello` with room `#` and `rank` | player | Looks for a ranked match, with the random code that stands for them. `left` after a refusal, so that they are not sent there again |
+| `ping` with `trip` | player who is looking | How long their line takes |
+| `queue` | server | How many are looking, how many of them are close enough, how many it takes. Or `busy`: the match they left still runs. Or `away`: the database does not answer |
+| `go` | server | The room, on another copy of the server. The client says hello there |
+| `room` with `guests`, `over`, players with `points` | server, to all | A ranked room, how many it waits for, and everybody's visible rank |
+| `cancelled` | server | Fewer than three arrived in 25 s. Everybody looks again |
+| `results` with `rated` | server, to all | Whether the ranking counts |
+| `rank` | server, to this player only | Old and new RR and every part of the difference, after the database has it. Or `why` nothing changed |
+
+A ranked room lets in only the players the queue chose, one place each. It starts by itself, ignores everything a host could say, and nobody who pressed Leave gets back in.
+
+Two requests work without a match, as a POST to `/api/play`: `{"rank": code}` answers with the player's own rank, last matches and seasons, never with the hidden rating. `{"forget_rank": code}` deletes all of it, but not during a match.
 
 ## Testing
 
@@ -146,5 +162,6 @@ Not built, on purpose. `match_modes.json` already holds the six proposed tiers a
 | `cd web && npm test` | Whole matches in the room code, on a clock the test moves |
 | `node tools/net_test.mjs 4` | Five real copies of the game play one match at four times speed, about a minute. One loses the line, one quits, one is late, one is too late. `1` plays it in real time |
 | `node tools/bot_net_test.mjs 4` | Four real copies: people and bots in one match, a bot that is handed over, and one person alone with bots |
+| `node tools/ranked_net_test.mjs 4` | Four real copies find each other in the queue and play a ranked match, about a minute. One loses the line, one leaves, one has everything deleted afterwards. The database is a stand-in |
 | `node tools/net_load.mjs wss://… 8 20` | Simulated players against any server: lag, loss, data |
 | `tools/shots_online.sh out` | Five windows play a real match and it is photographed |

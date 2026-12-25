@@ -19,6 +19,7 @@ Needs Godot 4.7.2 at `/Applications/Godot.app`, or set `GODOT` to its path. Pyth
 | `tools/shots.sh out 1366x768 vista camera` | Real screenshots; names are the `shot_` functions in `scripts/dev/screenshot_driver.gd`. Set `AT=x,y` to run several side by side |
 | `tools/shots_online.sh out` | Photographs a real five-player match, about four and a half minutes |
 | `tools/shots_bots.sh out` | Photographs a real quick match with bots, about three minutes |
+| `node tools/shots_ranked.mjs /full/path/out` | Photographs a real ranked match against a stand-in database, about three minutes |
 | `node tools/redraw_test.mjs` | Draws eleven photos from their recipes in the game and in two browsers and compares them |
 | `tools/shots.sh assets/themes 960x540 theme_pictures` | Takes the pictures of the themes again |
 | `tools/gd.sh 600 res://scenes/dev/themes.tscn` | Every theme and everything known about it |
@@ -36,7 +37,8 @@ In the game, press the key left of 1 (or F3) for the performance overlay. In a b
 - `tests/net_test.gd`: one player of an online match, started five times by `tools/net_test.mjs`. It compares objectives, animals, phase times, positions and rankings between them.
 - `tests/bot_test.gd`: what bots cannot see or do, and rounds of every tier with a referee (`-- senses`, `-- rounds casual 1 6`, `-- points expert 1 4` with real pictures in a window). `tests/bot_net_test.gd` is one person of the online match with bots.
 - `web/match/room.test.mjs`: the match server's rules, including attempts to cheat it. `entries.test.mjs`: what may be entered and what reaches the database.
-- `supabase/tests/entries.sql`: run it in the SQL editor of the database. It checks the rules and access rights of the table and undoes everything it wrote.
+- `tests/ranked_net_test.gd`: one player of a ranked match, started four times by `tools/ranked_net_test.mjs`. `web/match/rating.test.mjs`, `queue.test.mjs`, `ranked.test.mjs`, `hub.test.mjs`: rating, matchmaking, ranked rooms, and all of it over real sockets.
+- `supabase/tests/entries.sql` and `ranked.sql`: run them in the SQL editor of the database. They check the rules and access rights of the tables and undo everything they wrote.
 - `tests/redraw_test.gd`: a photo drawn again from its recipe is the same picture, whatever the graphics profile and wherever the player stands.
 - `tests/shader_test.gd`: reads back pixels. An untouched photo must stay identical, and every slider must do what its name says. The scoring's own maths must see the same picture as the shader.
 - `tests/score_test.gd`: `-- rules` checks the scoring on 27 real photos from the park. `-- attack 0 1` tries to cheat on 14 good photos: every slider at each end, all sliders at once, and 160 random edits each.
@@ -69,6 +71,8 @@ Building the game itself needs Godot, which Vercel does not have, so the tested 
 
 To add a theme, give it an entry in `data/themes.json` with enough objectives for eight equal sets (today 18 to 22) and a picture, then run `tools/test.sh`. It checks that eight equal sets can be drawn and that every objective can be photographed. Change `PROTOCOL` in `scripts/net/net_client.gd` and `web/match/hub.mjs` when messages change, so that old tabs reload.
 
+To change ranks, rating or matchmaking, edit `data/ranked.json`, which game and server both read, and run `cd web && npm test`.
+
 To change match times or difficulty, edit `data/match_modes.json`. Game and server both read it, so publish both together.
 
 ## Database
@@ -80,7 +84,7 @@ A Supabase project on the free plan. `supabase/migrations` holds every change to
 | `SUPABASE_URL` | The address of the project. Not secret |
 | `SUPABASE_SECRET_KEY` | A secret key from the project's API settings. Only the owner copies it, straight from Supabase into Vercel. It never belongs in a file, a chat or the game |
 
-Without the key nothing can be entered and nothing else changes. New values need a new deployment. The free plan pauses a project after about a week without use and offers no backups to download.
+Without the key nothing can be entered, ranked play is not offered, and nothing else changes. New values need a new deployment. The free plan pauses a project after about a week without use and offers no backups to download.
 
 ## Git
 
