@@ -2,16 +2,16 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { answer as reply, open } from './entries.mjs';
-import { Room } from './room.mjs';
+import { PLAYERS, Room } from './room.mjs';
 
-export const PROTOCOL = 3; // must match NetClient.PROTOCOL; old pages are asked to reload
+export const PROTOCOL = 4; // must match NetClient.PROTOCOL; old pages are asked to reload
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O: they look like 1 and 0
 const instance = randomUUID().slice(0, 6);
 const rooms = new Map();
 const entries = open();
 export const answer = (req, res) => reply(req, res, entries);
-const MOST_ROOMS = 300, MOST_MESSAGES = 60, SILENT = 15000, FORGET = 90;
-const now = () => (Date.now() / 1000) * Number(process.env.SNAPSHOT_SPEED ?? 1); // tests run a match faster
+const MOST_ROOMS = 300, SPEED = Number(process.env.SNAPSHOT_SPEED ?? 1), MOST_MESSAGES = 60 * SPEED, SILENT = 15000, FORGET = 90;
+const now = () => (Date.now() / 1000) * SPEED; // tests run a match faster
 let timer;
 
 function tick() {
@@ -24,7 +24,7 @@ function tick() {
 
 function find(m) {
 	const wanted = String(m.room ?? '').toUpperCase();
-	if (wanted === '*') for (const r of rooms.values()) if (r.open && r.phase === 'lobby' && r.connected().length && r.players.size < 8) return r;
+	if (wanted === '*') for (const r of rooms.values()) if (r.open && r.phase === 'lobby' && r.connected().length && r.people() < PLAYERS) return r;
 	if ((wanted && wanted !== '*') || m.look) return rooms.get(wanted); // look: only if there is one already
 	if (rooms.size >= MOST_ROOMS) return undefined;
 	let code;

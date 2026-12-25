@@ -15,6 +15,7 @@ const BLUE := Color("3f7df5")
 const GREEN := Color("86e08f")
 const ICE := Color("a4dcf5") ## what everybody shares, and subjects out of reach
 const AMBER := Color("ffc266")
+const TIERS := {"casual": Color("6fd08c"), "skilled": Color("7db4ff"), "expert": Color("c39bff")} ## how good a bot is
 const RED := Color("ff7a72")
 
 const RADIUS := 14

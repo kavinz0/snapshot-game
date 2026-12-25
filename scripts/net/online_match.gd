@@ -10,6 +10,7 @@ const PICTURE_WAIT := 9.0
 const COUNT_BUDGET := 5000 ## microseconds a frame for counting points
 
 var net := NetClient.new()
+var crew: BotCrew ## the bots that this device runs
 var lobby: LobbyScreen
 var board: MatchBoard
 var playing := false ## a match with others is running on this device
@@ -37,12 +38,17 @@ var _badge_text: Label
 
 func _init(main: Main) -> void:
 	_main = main
+	crew = BotCrew.new(main)
 
 
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	set_process(false) # until build() has made its screens; frames may pass in between
 	add_child(net)
+	add_child(crew)
+	crew.shot.connect(_send_bot_photo)
+	crew.developed.connect(func(b: BotController, p: Photo) -> void: net.send_bot_small(b.slot, p.number, p.small))
+	crew.edited.connect(_send_bot_edits)
 	net.room_changed.connect(_on_room)
 	net.joined.connect(_on_joined)
 	net.message.connect(_on_message)
@@ -61,6 +67,8 @@ func build(ui: Node) -> void:
 	lobby.enter.connect(func(code: String, player_name: String) -> void: net.enter(code, player_name))
 	lobby.ready_pressed.connect(func(on: bool) -> void: net.say({"t": "ready", "on": on}))
 	lobby.start_pressed.connect(func() -> void: net.say({"t": "start"}))
+	lobby.add_bot.connect(func(tier: String) -> void: _wish_bots(tier))
+	lobby.drop_bot.connect(func(place: int) -> void: _wish_bots("", place))
 	lobby.theme_wanted.connect(func() -> void: _main.themes.open(Settings.recent_themes, func(id: String) -> void: net.say({"t": "theme", "id": id})))
 	lobby.back.connect(func() -> void:
 		net.leave()
@@ -108,6 +116,7 @@ func leave() -> void:
 func _end() -> void:
 	playing = false
 	_main.director.follow = Callable()
+	crew.clear()
 	for p: RemotePlayer in _others.values():
 		p.queue_free()
 	_others.clear()
@@ -125,7 +134,8 @@ func _me(room: Dictionary) -> Dictionary:
 func _on_room(room: Dictionary) -> void:
 	_show_badge()
 	for p: Dictionary in room.players:
-		_names[int(p.slot)] = p.name
+		_names[int(p.slot)] = named(p)
+	crew.hurry = room.players.all(func(p: Dictionary) -> bool: return p.has("bot") or p.done or not p.in or not p.on)
 	if playing and int(room.match) == _number:
 		_main.contest.sync(room.taken)
 	if room.phase == "match" and int(room.match) != _number and _me(room).get("in", false):
@@ -138,6 +148,11 @@ func _on_room(room: Dictionary) -> void:
 	for slot: int in _others: # whoever lost the connection stands still, then disappears
 		if not room.players.any(func(p: Dictionary) -> bool: return int(p.slot) == slot and p.on):
 			_others[slot].forget()
+
+
+## A bot is never called like a person.
+static func named(p: Dictionary) -> String:
+	return "%s (bot)" % p.name if p.has("bot") else p.name
 
 
 func _begin(room: Dictionary) -> void:
@@ -165,18 +180,17 @@ func _begin(room: Dictionary) -> void:
 	_main.start_round(int(room.seed), MatchConfig.named(room.mode), room.start, drawn, net.slot, MatchTheme.named(room.theme))
 	for p: Dictionary in room.players:
 		if p.id != net.id and p.in:
-			var r := RemotePlayer.new(int(p.slot), p.name, load(EvergreenPark.DIR + "light.res"))
+			var r := RemotePlayer.new(int(p.slot), named(p), load(EvergreenPark.DIR + "light.res"))
 			r.park = _main.park.data
 			_others[int(p.slot)] = r
 			_main.world.add_child(r)
 	if _main.player: # not everybody on the same spot
-		var side := Vector3.RIGHT.rotated(Vector3.UP, _main.park.data.spawn_yaw)
-		var at := _main.park.data.spawn + side * (net.slot % 4 - 1.5) * 1.1 - side.cross(Vector3.UP) * (net.slot / 4) * 1.2
-		_main.player.place(Vector3(at.x, _main.park.data.height_at(at.x, at.z), at.z), _main.park.data.spawn_yaw)
+		_main.player.place(crew.start_of(net.slot), _main.park.data.spawn_yaw)
 
 
 func _on_joined() -> void: # again, after a drop: hand over what was missed
 	if playing:
+		crew.keep(net.bots) # somebody else may have taken over; for the others the server asks again
 		for p in missing(net.kept, net.lost):
 			_send_photo(p)
 		if net.entered > 0:
@@ -203,7 +217,13 @@ func _faster(slot: int) -> String:
 
 
 func _on_message(m: Dictionary) -> void:
+	if m.has("as"):
+		_bot_hears(m)
+		return
 	match m.t:
+		"take":
+			if playing:
+				_run_bot(m)
 		"taken":
 			if playing:
 				_main.contest.hear(m.id, int(m.by), m.until)
@@ -266,11 +286,31 @@ func photo_taken(p: Photo) -> void:
 
 
 func _send_photo(p: Photo) -> void:
+	net.say(_shot_of(p))
+	net.send_small(p.number, p.small)
+
+
+func _shot_of(p: Photo) -> Dictionary:
 	var m := {"t": "shot", "n": p.number, "at": p.taken_at + _main.director.config.countdown, "pose": pack_pose(p.pose)}
 	if p.claim != "":
 		m.on = p.claim
-	net.say(m)
-	net.send_small(p.number, p.small)
+	return m
+
+
+## The other way round: what the park showed when somebody took this photo. Null if it cannot be read.
+func _photo_of(s: Dictionary) -> Photo:
+	var pose := read_pose(s.pose)
+	if pose == null:
+		return null
+	var photo := Photo.new()
+	photo.pose = pose
+	photo.number = int(s.n)
+	photo.taken_at = s.at - _main.director.config.countdown
+	photo.claim = s.get("on", "")
+	_main.wildlife.clock = s.at
+	_main.wildlife.settle()
+	photo.sightings = _main.look_from(pose)
+	return photo
 
 
 static func pack_pose(p: Framing.Pose) -> String:
@@ -327,6 +367,62 @@ func _send_final() -> void:
 		net.say({"t": "submit", "left": s.time_left, "edits": pack_edits(s)})
 
 
+# --- bots that this device runs -------------------------------------------------------------
+
+## The server asks for it at the start, after a drop, and when the device that ran the bot is gone.
+func _run_bot(m: Dictionary) -> void:
+	var b := crew.at(int(m.slot))
+	if b == null:
+		b = crew.add(int(m.slot), m.tier, m.style, _main.round_state.seed_value + m.shots.size(), _main.sets[int(m.slot)])
+		var before: Array[Photo] = []
+		for s: Dictionary in m.shots:
+			before.append(_photo_of(s))
+		b.take_over(before, int(m.number), Vector2(m.at.x, m.at.z) if m.at else Vector2.INF)
+		_main.wildlife.clock = _main.director.since_start()
+		_main.wildlife.settle()
+	for l: Dictionary in m.lost:
+		b.give_back(int(l.n))
+	for p in b.round_state.photos:
+		if not m.shots.any(func(s: Dictionary) -> bool: return int(s.n) == p.number):
+			_send_bot_photo(b, p)
+		elif p.small and not m.shots.any(func(s: Dictionary) -> bool: return int(s.n) == p.number and s.seen):
+			net.send_bot_small(b.slot, p.number, p.small)
+	if b.session:
+		_send_bot_edits(b)
+
+
+func _send_bot_photo(b: BotController, p: Photo) -> void:
+	if not net.online:
+		return
+	var m := _shot_of(p)
+	m.as = b.slot
+	net.say(m)
+
+
+func _send_bot_edits(b: BotController) -> void:
+	net.say({"t": "submit" if b.finished() else "edit", "as": b.slot, "left": b.time_bonus_left, "edits": pack_edits(b.session)})
+
+
+## The server took a photo of a bot back: somebody was faster, or it did not count.
+func _bot_hears(m: Dictionary) -> void:
+	var b := crew.at(int(m.as))
+	if b and m.t in ["lost", "refused"]:
+		b.give_back(int(m.n))
+		if m.t == "lost":
+			_main.contest.hear(m.id, int(m.by), m.until)
+
+
+## The host changes who else is there: one more bot of a tier, or one less.
+func _wish_bots(more: String, less := -1) -> void:
+	var of := []
+	for p: Dictionary in net.room.get("players", []):
+		if p.has("bot") and int(p.slot) != less:
+			of.append(p.bot.tier)
+	if more != "":
+		of.append(more)
+	net.say({"t": "bots", "of": of})
+
+
 # --- photos for the judges ------------------------------------------------------------------
 
 func _enter_photo(photo: Photo, objective: Objective) -> void:
@@ -361,8 +457,10 @@ func _process(delta: float) -> void:
 		if d.now >= _next_move and t >= 0.0:
 			_next_move = d.now + MOVE_EVERY
 			var me := _main.player
-			var flags := (RemotePlayer.RAISED if _main.camera.raised else 0) | (RemotePlayer.LOW if me.crouching or me.sliding else 0) | (0 if me.is_on_floor() else RemotePlayer.AIR) | (RemotePlayer.SLIDE if me.sliding else 0)
+			var flags := RemotePlayer.flags_of(me, _main.camera.raised)
 			net.send_move(me.global_position, me.yaw, me.pitch, flags, t)
+			if not crew.bots.is_empty():
+				net.send_bot_moves(crew.moves(t))
 	elif d.phase == MatchDirector.Phase.EDITING and d.now >= _next_save and _main.editor.session:
 		_next_save = d.now + (SAVE_EVERY if d.left() > 2.5 else 0.4)
 		var now := JSON.stringify(pack_edits(_main.editor.session), "", true, true)
@@ -424,6 +522,8 @@ func _on_flashed(m: Dictionary) -> void:
 	if _others.has(int(m.slot)):
 		_others[int(m.slot)].safe_until = m.safe
 		_others[int(m.slot)].jammed_until = m.until
+	if crew.at(int(m.slot)):
+		crew.at(int(m.slot)).jammed_until = m.until
 	if int(m.by) == net.slot:
 		_rest_until = m.ready
 		_main.round_state.use_camera()
@@ -520,17 +620,10 @@ func _judge_shot(j: Dictionary) -> bool:
 	if small == null and net.server_time() < _locked_at + PICTURE_WAIT:
 		return false
 	j.shots.pop_front()
-	var pose := read_pose(s.pose)
-	if small == null or pose == null:
+	var photo := _photo_of(s) if small else null
+	if photo == null:
 		return true
-	var photo := Photo.new()
-	photo.pose = pose
-	photo.taken_at = s.at - _main.director.config.countdown
 	photo.small = small
-	photo.claim = s.get("on", "")
-	_main.wildlife.clock = s.at
-	_main.wildlife.settle()
-	photo.sightings = _main.look_from(pose)
 	(j.round as PhotoRound).file(photo, _main.park.data)
 	photo.number = n
 	return true

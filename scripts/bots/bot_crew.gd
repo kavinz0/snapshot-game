@@ -6,12 +6,12 @@ extends Node
 
 signal shot(bot: BotController, photo: Photo)
 signal developed(bot: BotController, photo: Photo)
-signal edited(bot: BotController)
-signal submitted(bot: BotController)
+signal edited(bot: BotController) ## or sent in, see finished()
 
 const BETWEEN := 0.25 ## seconds between two developed photos
 
 var bots: Array[BotController] = []
+var hurry := false ## all people have finished, so nobody should have to wait
 
 var _main: Main
 var _busy := false
@@ -43,6 +43,29 @@ func start_of(slot: int) -> Vector3:
 	return Vector3(at.x, data.height_at(at.x, at.z), at.z)
 
 
+func at(slot: int) -> BotController:
+	for b in bots:
+		if b.slot == slot:
+			return b
+	return null
+
+
+## Only those in these places go on here.
+func keep(slots: Array) -> void:
+	for b: BotController in bots.duplicate():
+		if b.slot not in slots:
+			b.queue_free()
+			bots.erase(b)
+
+
+## Where they all are, for NetClient.send_bot_moves().
+func moves(time: float) -> PackedByteArray:
+	var out := PackedByteArray()
+	for b in bots:
+		out.append_array(NetClient.pack_move(b.slot, b.body.global_position, b.body.yaw, b.body.pitch, RemotePlayer.flags_of(b.body, b.camera.raised), time))
+	return out
+
+
 func clear() -> void:
 	for b in bots:
 		b.queue_free()
@@ -51,7 +74,8 @@ func clear() -> void:
 
 func _process(delta: float) -> void:
 	var d := _main.director
-	if d.phase != MatchDirector.Phase.EDITING:
+	var left := d.shared_left(MatchDirector.Phase.EDITING)
+	if bots.is_empty() or d.phase < MatchDirector.Phase.EDITING or d.shared_left(MatchDirector.Phase.PHOTOGRAPHY) > 0.0:
 		return
 	if not _busy and not _main._exposing and d.now >= _next:
 		_develop_next()
@@ -59,8 +83,9 @@ func _process(delta: float) -> void:
 		if b.session == null:
 			if b.round_state.photos.all(func(p: Photo) -> bool: return p.small != null):
 				b.edit_photos()
-		elif not b.session.locked and b.editing.step(delta, d.left()):
-			(submitted if b.session.locked else edited).emit(b)
+		elif not b.session.locked and b.editing.step(delta, left, hurry):
+			b.time_bonus_left = b.session.time_left
+			edited.emit(b)
 
 
 func _develop_next() -> void:

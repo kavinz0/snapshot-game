@@ -56,8 +56,19 @@ func aim(photo: Photo, place: ParkData, free: Callable) -> Dictionary:
 func file(photo: Photo, place: ParkData) -> Dictionary:
 	_last_number += 1
 	photo.number = _last_number
+	return file_again(photo, place)
+
+
+## Files a photo that has its number already, from the device that ran this bot before.
+func file_again(photo: Photo, place: ParkData) -> Dictionary:
+	_last_number = maxi(_last_number, photo.number)
 	photos.append(photo)
 	return _file(photo, place)
+
+
+## Numbers up to this one have been used.
+func skip_to(number: int) -> void:
+	_last_number = maxi(_last_number, number)
 
 
 func _file(photo: Photo, place: ParkData) -> Dictionary:

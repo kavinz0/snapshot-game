@@ -13,7 +13,7 @@ signal moves(list: Array) ## [{slot, time, at, yaw, pitch, flags}]
 signal picture(slot: int, number: int, small: Image)
 signal closed(why: String) ## for good; a short drop only changes `online`
 
-const PROTOCOL := 3
+const PROTOCOL := 4
 const PING_EVERY := 3.0
 const SILENT := 10.0
 const REFUSED := 4000 ## the code with which the server closes after a "no"
@@ -31,6 +31,7 @@ var id := ""
 var slot := -1
 var kept: Array = [] ## numbers of the photos that the server has, as of the last time we joined
 var lost: Array = [] ## {n, id, by}: photos of a subject that somebody else got first
+var bots: Array = [] ## places of the bots that this device runs, as of the last time we joined
 var entered := 0 ## number of the photo entered for judging, as of the last time we joined
 var round_trip := 0.0 ## seconds
 
@@ -112,9 +113,22 @@ func send_bytes(b: PackedByteArray) -> void:
 
 
 func send_move(at: Vector3, yaw: float, pitch: float, flags: int, time: float) -> void:
+	send_bytes(pack_move(1, at, yaw, pitch, flags, time))
+
+
+## The bots that this device runs, all in one: pack_move() of each with its place as the first byte.
+func send_bot_moves(packed: PackedByteArray) -> void:
+	send_bytes(PackedByteArray([5]) + packed)
+
+
+func send_bot_small(bot: int, number: int, small: Image) -> void:
+	send_bytes(PackedByteArray([6, bot, number]) + small.save_webp_to_buffer(false))
+
+
+static func pack_move(first: int, at: Vector3, yaw: float, pitch: float, flags: int, time: float) -> PackedByteArray:
 	var b := PackedByteArray()
 	b.resize(13)
-	b[0] = 1
+	b[0] = first
 	b.encode_s16(1, clampi(roundi(at.x * 100.0), -32000, 32000))
 	b.encode_s16(3, clampi(roundi(at.y * 100.0), -32000, 32000))
 	b.encode_s16(5, clampi(roundi(at.z * 100.0), -32000, 32000))
@@ -122,7 +136,7 @@ func send_move(at: Vector3, yaw: float, pitch: float, flags: int, time: float) -
 	b.encode_s8(9, clampi(roundi(pitch / (PI * 0.5) * 127.0), -127, 127))
 	b[10] = flags
 	b.encode_u16(11, maxi(roundi(time * 1000.0), 0) & 0xffff)
-	send_bytes(b)
+	return b
 
 
 func send_small(number: int, small: Image) -> void:
@@ -221,6 +235,7 @@ func _hear(m: Dictionary) -> void:
 			slot = int(m.slot)
 			kept = m.kept
 			lost = m.lost
+			bots = m.get("bots", []).map(func(n: float) -> int: return int(n))
 			entered = int(m.get("entered", 0))
 			_tries = 0
 			_knocks = 0

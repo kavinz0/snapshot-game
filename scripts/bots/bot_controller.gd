@@ -23,6 +23,7 @@ var session: EditSession ## once photography is over
 var editing: BotEditingBrain
 var thinking := true
 var jammed_until := -1.0 ## match time
+var time_bonus_left := 0.0 ## seconds left when it sent its photos in
 
 var _main: Main
 var _nav: BotNavigation
@@ -68,11 +69,15 @@ func now() -> float:
 
 
 func time_left() -> float:
-	return _main.director.left() if _main.director.phase == MatchDirector.Phase.PHOTOGRAPHY else 0.0
+	return _main.director.shared_left(MatchDirector.Phase.PHOTOGRAPHY)
+
+
+func _is_on() -> bool:
+	return _main.director.phase >= MatchDirector.Phase.PHOTOGRAPHY and time_left() > 0.0
 
 
 func _physics_process(delta: float) -> void:
-	body.active = _main.director.phase == MatchDirector.Phase.PHOTOGRAPHY
+	body.active = _is_on()
 	if not body.active:
 		return
 	camera.step(delta)
@@ -212,6 +217,27 @@ func shoot() -> bool:
 	round_state.file(photo, _main.park.data)
 	photographed.emit(photo)
 	return true
+
+
+## Goes on where another device had to stop. A new pair of eyes: it remembers nothing.
+func take_over(before: Array[Photo], number: int, at: Vector2) -> void:
+	for p in before:
+		if p:
+			round_state.file_again(p, _main.park.data)
+			round_state.use_camera()
+	round_state.skip_to(number)
+	if at.is_finite():
+		var top := Vector3(at.x, _main.park.data.height_at(at.x, at.y) + 4.0, at.y)
+		var hit := _main.world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top, top - Vector3(0, 6, 0), 3))
+		body.place(hit.position if not hit.is_empty() else top - Vector3(0, 4, 0), body.yaw)
+		camera.rest()
+
+
+## A photo did not count after all.
+func give_back(number: int) -> void:
+	if round_state.undo(number, _main.park.data) and session and not session.locked:
+		session = EditSession.carry_on(round_state.selection(), session)
+		editing = BotEditingBrain.new(session, is_like, rng)
 
 
 # --- editing --------------------------------------------------------------------------------

@@ -47,11 +47,17 @@ func _pause() -> float:
 	return _rng.randf_range(_like.action[0], _like.action[1])
 
 
-## Goes on for `delta` seconds. True when something changed; at the end it submits.
-func step(delta: float, left: float) -> bool:
+## Goes on for `delta` seconds. True when something changed; at the end it submits. In a `hurry` it
+## sends in what it has, but earns no more for the time than if it had gone on as planned.
+func step(delta: float, left: float, hurry := false) -> bool:
 	_wait -= delta
 	if _reader:
 		_reader.step(6) # looking takes a few frames
+	if hurry and _wait > 1.5:
+		_wait = 1.5
+	if hurry and _wait <= 0.0:
+		_session.submit(minf(left, _spare))
+		return true
 	if _wait > 0.0 and left > 1.5:
 		return false
 	if left <= _spare or left < 1.5 or (_order.is_empty() and _todo.is_empty()):

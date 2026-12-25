@@ -6,7 +6,8 @@
 	"competition": {"shared": ["animal", "landmark"], "exhaustible": ["animal", "detail"], "exhaust_seconds": 12, "recover_seconds": 1.5, "settle_seconds": 0.12},
 	"flash": {"seconds": 2, "safe_seconds": 6, "cooldown_seconds": 8, "reach": 30},
 	"modes": {
-		"casual": {"title": "Casual", "photo_seconds": 90, "edit_seconds": 120, "difficulty": "standard", "time_fragment": true, "open": true},
+		"casual": {"title": "Casual", "photo_seconds": 90, "edit_seconds": 120, "difficulty": "standard", "time_fragment": true, "open": true,
+			"bots": {"wait_seconds": 15, "start_seconds": 10, "seats": 4, "tiers": ["casual", "skilled", "casual", "expert", "casual", "skilled", "casual"]}},
 		"bronze": {"title": "Bronze", "photo_seconds": 90, "edit_seconds": 120, "difficulty": "standard", "ranked": true},
 		"silver": {"title": "Silver", "photo_seconds": 80, "edit_seconds": 110, "difficulty": "standard", "ranked": true},
 		"gold": {"title": "Gold", "photo_seconds": 70, "edit_seconds": 100, "difficulty": "standard", "ranked": true},

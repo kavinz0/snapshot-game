@@ -55,6 +55,12 @@ func since_start() -> float:
 	return now - began
 
 
+## Seconds until photography or editing ends for everybody, whatever this player has added or
+## finished early.
+func shared_left(of: Phase) -> float:
+	return maxf(config.countdown + config.photo_seconds + (config.edit_seconds if of == Phase.EDITING else 0.0) - since_start(), 0.0)
+
+
 ## More photography for this player alone. It comes out of their editing, so the match ends for
 ## everybody at the same moment.
 func extend(seconds: float) -> void:

@@ -44,6 +44,7 @@ func _tick(n := 1) -> void:
 
 func _begin(seed_value: int) -> void:
 	main.start_round(seed_value, MatchConfig.named(), main.director.now, [], 0, MatchTheme.playable()[seed_value % MatchTheme.playable().size()], false)
+	main.director.began = main.director.now - main.director.config.countdown
 	main.director.enter(MatchDirector.Phase.PHOTOGRAPHY, main.director.config.photo_seconds)
 
 

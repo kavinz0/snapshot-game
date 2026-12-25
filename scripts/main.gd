@@ -616,11 +616,21 @@ func _develop(photo: Photo, pose: Framing.Pose) -> void:
 ## Only the small copy that is judged, of a photo that was taken without drawing it: a bot's.
 func develop_small(photo: Photo) -> void:
 	if headless_bot:
-		photo.small = Image.create(PhotoReader.SMALL.x, PhotoReader.SMALL.y, false, Image.FORMAT_RGB8)
+		photo.small = _stand_in()
 		return
 	wildlife.hold(photo.taken_at + director.config.countdown)
 	photo.small = PhotoReader.shrink(await capture.expose(photo.pose))
 	wildlife.release()
+
+
+## For tests without a renderer: not a photo, but something with light and detail in it.
+func _stand_in() -> Image:
+	var bytes := PackedByteArray()
+	for y in PhotoReader.SMALL.y:
+		for x in PhotoReader.SMALL.x:
+			for c in 3:
+				bytes.append(int(128.0 + 70.0 * sin(x * 0.21 + c) * cos(y * 0.17) + (x * 7 + y * 13) % 23))
+	return Image.create_from_data(PhotoReader.SMALL.x, PhotoReader.SMALL.y, false, Image.FORMAT_RGB8, bytes)
 
 
 ## Draws somebody's photo again from its recipe, unedited. Not while a round is being photographed.

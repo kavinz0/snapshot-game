@@ -59,6 +59,11 @@ func _init(number: int, player_name: String, light_map: Texture2D) -> void:
 	visible = false
 
 
+## What others need to know to draw this player.
+static func flags_of(p: PlayerController, raised: bool) -> int:
+	return (RAISED if raised else 0) | (LOW if p.crouching or p.sliding else 0) | (0 if p.is_on_floor() else AIR) | (SLIDE if p.sliding else 0)
+
+
 static func cloth(number: int, light_map: Texture2D) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/player.gdshader")

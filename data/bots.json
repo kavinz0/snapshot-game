@@ -2,7 +2,7 @@
 	"about": "The computer players. They have the body, the camera, the clock and the rules of a player; these numbers are only about how well they judge and how fast they decide. See documentation/BOTS.md.",
 	"tiers": {
 		"casual": {
-			"title": "Casual", "expected": [2.0, 3.6], "points": [150, 310],
+			"title": "Casual", "about": "Finds its way, frames simply and makes mistakes", "expected": [2.0, 3.6], "points": [150, 310],
 			"think": 0.50, "hesitate": [3.0, 9.0], "reaction": [0.80, 1.80], "patience": 3.0, "mistakes": 0.25,
 			"sight": 0.55, "knows": 0.35, "rumour": 13.0, "route": "near", "sprints": 0.35,
 			"spots": 12, "fill": [0.13, 0.36], "thirds": 0.0, "light": 0.0,
@@ -10,7 +10,7 @@
 			"edit": {"passes": 1, "eye": 0.45, "action": [4.0, 8.0], "sliders": 3, "bold": 1.7, "crop": 0.0, "preset": 0.5, "spare": [2, 25]}
 		},
 		"skilled": {
-			"title": "Skilled", "expected": [3.2, 4.7], "points": [290, 420],
+			"title": "Skilled", "about": "Plans its way, focuses well and edits with care", "expected": [3.2, 4.7], "points": [290, 420],
 			"think": 0.28, "hesitate": [1.8, 5.0], "reaction": [0.50, 1.10], "patience": 2.4, "mistakes": 0.10,
 			"sight": 0.8, "knows": 0.65, "rumour": 8.0, "route": "cost", "sprints": 0.6,
 			"spots": 26, "fill": [0.26, 0.56], "thirds": 0.4, "light": 0.4,
@@ -18,7 +18,7 @@
 			"edit": {"passes": 2, "eye": 0.2, "action": [2.5, 4.5], "sliders": 3, "bold": 1.15, "crop": 0.2, "preset": 0.15, "spare": [4, 25]}
 		},
 		"expert": {
-			"title": "Expert", "expected": [4.0, 5.0], "points": [370, 475],
+			"title": "Expert", "about": "Plans the whole round and wastes nothing. Hard to beat, not unbeatable", "expected": [4.0, 5.0], "points": [370, 475],
 			"think": 0.16, "hesitate": [0.2, 0.8], "reaction": [0.22, 0.45], "patience": 1.4, "mistakes": 0.0,
 			"sight": 1.0, "knows": 1.0, "rumour": 3.0, "route": "whole", "sprints": 0.95,
 			"spots": 64, "fill": [0.46, 0.76], "thirds": 0.8, "light": 1.0,

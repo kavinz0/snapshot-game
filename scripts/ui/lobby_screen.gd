@@ -5,6 +5,8 @@ extends Control
 signal enter(code: String, player_name: String)
 signal ready_pressed(on: bool)
 signal start_pressed
+signal add_bot(tier: String) ## the host of a private match wants company
+signal drop_bot(place: int)
 signal theme_wanted ## the host wants to choose what the next match is about
 signal back
 
@@ -20,6 +22,7 @@ var _letters: Label
 var _mode: Label
 var _status: Label
 var _slots: Array[Dictionary] = []
+var _invite_row: Control
 var _theme: Label
 var _theme_button: Button
 var _ready_button: Button
@@ -79,7 +82,7 @@ func _build_entry() -> Control:
 	col.add_child(_name)
 	var two := UiKit.row(12)
 	var quick := UiKit.button("Quick match", true, 18)
-	quick.tooltip_text = "Play with anyone who is waiting right now"
+	quick.tooltip_text = "Play with anyone who is waiting right now. If nobody comes, bots take the free places"
 	quick.pressed.connect(func() -> void: _go("*"))
 	var private := UiKit.button("New private match", false, 18)
 	private.tooltip_text = "You get a code to give to your friends"
@@ -152,10 +155,26 @@ func _build_room() -> Control:
 		r.add_child(who)
 		var note := UiKit.label("", 14, 580, UiKit.MUTED)
 		r.add_child(note)
+		var out := UiKit.button("Remove", false, 13)
+		out.size_flags_vertical = SIZE_SHRINK_CENTER
+		out.tooltip_text = "Send this bot away"
+		out.pressed.connect(func() -> void: drop_bot.emit(i))
+		r.add_child(out)
 		box.add_child(r)
 		grid.add_child(box)
-		_slots.append({"box": box, "pic": pic, "name": who, "note": note})
+		_slots.append({"box": box, "pic": pic, "name": who, "note": note, "out": out})
 	col.add_child(grid)
+	_invite_row = UiKit.row(10)
+	var ask := UiKit.label("Add a bot", 16, 560)
+	ask.size_flags_horizontal = SIZE_EXPAND_FILL
+	_invite_row.add_child(ask)
+	for tier: String in BotPersonality.tiers():
+		var b := UiKit.button(BotPersonality.file().tiers[tier].title, false, 15)
+		b.tooltip_text = BotPersonality.file().tiers[tier].about
+		b.add_theme_color_override("font_color", UiKit.TIERS[tier])
+		b.pressed.connect(func() -> void: add_bot.emit(tier))
+		_invite_row.add_child(b)
+	col.add_child(_invite_row)
 	var about := UiKit.row(12)
 	about.custom_minimum_size.y = 40
 	_theme = UiKit.label("", 16, 560)
@@ -256,14 +275,19 @@ func open(room: Dictionary, me: String, code := "") -> void:
 				who = p
 		s.pic.modulate.a = 0.25 if who.is_empty() else 1.0
 		s.box.modulate.a = 0.5 if who.is_empty() else 1.0
-		s.name.text = "Free place" if who.is_empty() else who.name + ("  (you)" if who.id == me else "")
+		s.name.text = "Free place" if who.is_empty() else OnlineMatch.named(who) + ("  (you)" if who.id == me else "")
 		s.name.tooltip_text = "" if who.is_empty() else s.name.text
 		s.name.add_theme_color_override("font_color", UiKit.MUTED if who.is_empty() else UiKit.TEXT)
 		var note: Array = ["", UiKit.MUTED]
-		if not who.is_empty():
+		s.out.visible = who.has("bot") and room.host == me and not room.open and room.phase == "lobby"
+		if who.has("bot"):
+			note = ["" if s.out.visible else BotPersonality.file().tiers[who.bot.tier].title, UiKit.TIERS[who.bot.tier]]
+			s.name.text = "%s · %s" % [OnlineMatch.named(who), BotPersonality.file().tiers[who.bot.tier].title] if s.out.visible else OnlineMatch.named(who)
+		elif not who.is_empty():
 			note = ["Coming back", UiKit.AMBER] if not who.on else (["Playing", UiKit.MUTED] if room.phase != "lobby" and who.in else (["Ready", UiKit.GREEN] if who.ready else ["Host", UiKit.MUTED] if who.id == room.host else ["", UiKit.MUTED]))
 		s.note.text = note[0]
 		s.note.add_theme_color_override("font_color", note[1])
+	_invite_row.visible = room.host == me and not room.open and room.phase == "lobby" and room.players.size() < 8
 	var here := _here()
 	if here > _heard and not fresh:
 		Sfx.play("select", -6.0)
@@ -285,6 +309,10 @@ func _here() -> int:
 	return _state.get("players", []).filter(func(p: Dictionary) -> bool: return p.on).size()
 
 
+func _people() -> int:
+	return _state.get("players", []).filter(func(p: Dictionary) -> bool: return p.on and not p.has("bot")).size()
+
+
 func _mine() -> Dictionary:
 	for p: Dictionary in _state.get("players", []):
 		if p.id == _me:
@@ -302,7 +330,10 @@ func tick(now: float) -> void:
 		var left: float = _state.start + c.countdown + c.photo_seconds + c.edit_seconds - now
 		text = "A match is running. You play in the next one, in about %s" % MatchConfig.clock_text(maxf(left, 0.0) + 5.0)
 	elif _here() < 2:
-		text = "Waiting for a second player" if _state.open else "Give your friends the code %s, or send them the invite" % _state.code
+		var fill: float = _state.get("fill", 0.0)
+		text = ("Looking for players. Bots join in %d if nobody comes" % maxi(ceili(fill - now), 0) if fill > 0.0 else "Waiting for a second player") if _state.open else "Give your friends the code %s, or send them the invite" % _state.code
+	elif _state.open and _people() == 1:
+		text = ("Nobody else is here right now. Starts with bots in %d" % maxi(ceili(_state.auto - now), 0)) if _state.auto > 0.0 else "Press ready for another round. Bots make room when somebody joins"
 	elif _state.auto > 0.0:
 		text = "Starts in %d, or as soon as everybody is ready" % maxi(ceili(_state.auto - now), 0)
 	else:

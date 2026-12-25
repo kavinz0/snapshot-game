@@ -6,6 +6,7 @@ import { fingerprint } from './entries.mjs';
 import modes from '../../data/match_modes.json' with { type: 'json' };
 import catalog from '../../data/objectives.json' with { type: 'json' };
 import themes from '../../data/themes.json' with { type: 'json' };
+import cast from '../../data/bots.json' with { type: 'json' };
 import subjects from '../../data/subjects.json' with { type: 'json' };
 
 export const PLAYERS = 8;
@@ -25,6 +26,7 @@ const LAG_EXCUSE = 0.4; // how much earlier than its arrival a claim may say it 
 const JAM_GRACE = 0.4; // what a disrupted player does before the news can have reached them counts
 const POSE_FLOATS = 15; // 12 for the transform, zoom, focus, flash
 const ZOOM_MAX = 6; // as in Framing.ZOOM_MAX
+const FOR_BOTS = ['shot', 'edit', 'submit']; // what a browser may say for a bot that it runs
 
 export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) || 'Photographer';
 const draw = (list) => list[randomInt(list.length)];
@@ -51,12 +53,16 @@ export class Room {
 		this.shared = []; // ids of the objectives that everybody has
 		this.taken = new Map(); // subject -> { by, until }: photographed, and out of reach for a while
 		this.emptySince = now();
+		this.fillAt = 0; // when bots take the free seats of a quick match
+		this.filled = false;
 	}
 
 	// --- people -------------------------------------------------------------------------------
 
 	connected() { return [...this.players.values()].filter((p) => p.link); }
 	playing() { return [...this.players.values()].filter((p) => p.in); }
+	bots() { return [...this.players.values()].filter((p) => p.bot); }
+	people() { return this.players.size - this.bots().length; }
 
 	join(link, { name, token, recent }) {
 		let p = [...this.players.values()].find((q) => q.token === token);
@@ -67,11 +73,9 @@ export class Room {
 			p.away = this.now() - (p.lostAt ?? this.now());
 			p.backlog = this.imagesFor(p);
 		} else {
+			if (this.players.size >= PLAYERS && this.phase === 'lobby') this.dismiss(this.bots().at(-1)); // a person goes first
 			if (this.players.size >= PLAYERS) return null;
-			const used = new Set([...this.players.values()].map((q) => q.slot));
-			let slot = 0;
-			while (used.has(slot)) slot++;
-			p = { id: randomUUID().slice(0, 8), token: randomUUID(), slot, name: this.freeName(cleanName(name)), ready: false, in: false };
+			p = { id: randomUUID().slice(0, 8), token: randomUUID(), slot: this.freeSlot(), name: this.freeName(cleanName(name)), ready: false, in: false };
 			p.recent = Array.isArray(recent) ? recent.slice(0, themes.again.length) : []; // played elsewhere
 			this.players.set(p.id, p);
 			p.link = link;
@@ -79,11 +83,22 @@ export class Room {
 		}
 		p.heard = this.now();
 		if (!this.players.get(this.host)?.link) this.host = p.id;
-		this.send(p, { t: 'welcome', id: p.id, token: p.token, slot: p.slot, kept: p.shots.map((s) => s.n), lost: p.lost, entered: p.entry?.done ? p.entry.n : 0 });
+		if (this.open && this.mayHaveBots() && !this.fillAt) this.fillAt = this.now() + this.config.bots.wait_seconds;
+		if (this.phase === 'lobby') this.seatBots();
+		this.send(p, { t: 'welcome', id: p.id, token: p.token, slot: p.slot, kept: p.shots.map((s) => s.n), lost: p.lost, entered: p.entry?.done ? p.entry.n : 0, bots: this.bots().filter((b) => b.in && b.by === p.id).map((b) => b.slot) });
 		this.tell();
 		if (this.phase === 'scoring') this.send(p, this.lockedMessage());
 		else if (this.phase === 'lobby' && this.results) this.send(p, this.results);
+		for (const b of this.bots()) if (b.by === p.id) this.handOut(b);
+		this.findHands();
 		return p;
+	}
+
+	freeSlot() {
+		const used = new Set([...this.players.values()].map((q) => q.slot));
+		let slot = 0;
+		while (used.has(slot)) slot++;
+		return slot;
 	}
 
 	freeName(name) {
@@ -104,6 +119,7 @@ export class Room {
 		p.lostAt = this.now();
 		if (this.host === p.id) this.host = this.connected()[0]?.id ?? p.id;
 		if (!this.connected().length) this.emptySince = this.now();
+		this.findHands();
 		this.tell();
 	}
 
@@ -113,6 +129,68 @@ export class Room {
 		else p.gone = true; // finished photos still count
 		this.tell();
 	}
+
+	// --- bots ---------------------------------------------------------------------------------
+
+	// A bot has a seat like anybody, but no connection: the browser of one of the players moves it,
+	// because only a browser can see the park. The rules below check it like a person. It never counts
+	// points, enters a photo for judging or plays ranked.
+	mayHaveBots() { return Boolean(this.config.bots) && !this.config.ranked; }
+
+	invite(tier) {
+		const names = new Set([...this.players.values()].map((p) => p.name));
+		const p = { id: randomUUID().slice(0, 8), token: randomUUID(), slot: this.freeSlot(), name: draw(cast.names.filter((n) => !names.has(n))), ready: true, bot: { tier, style: draw(Object.keys(cast.styles)) }, by: '', recent: [] };
+		this.enter(p, false);
+		p.ready = true;
+		this.players.set(p.id, p);
+	}
+
+	dismiss(p) { if (p) this.players.delete(p.id); }
+
+	// A quick match looks for people first. Then bots take the free seats, and give them back.
+	seatBots() {
+		if (!this.open || !this.mayHaveBots()) return;
+		if (!this.filled && this.fillAt && this.now() >= this.fillAt) this.filled = true;
+		if (!this.filled) return;
+		const want = Math.max(this.config.bots.seats - this.people(), 0), before = this.bots().length;
+		while (this.bots().length > want) this.dismiss(this.bots().at(-1));
+		while (this.bots().length < want) this.invite(this.config.bots.tiers[this.bots().length % this.config.bots.tiers.length]);
+		if (before !== want) this.tell();
+	}
+
+	// The host of a private match says which bots there should be; those that stay keep their name.
+	wishBots(of) {
+		const wanted = (Array.isArray(of) ? of : []).filter((t) => typeof t === 'string' && Object.hasOwn(cast.tiers, t)).slice(0, PLAYERS - this.people());
+		const here = this.bots(), missing = [];
+		for (const tier of wanted) {
+			const i = here.findIndex((b) => b.bot.tier === tier);
+			if (i >= 0) here.splice(i, 1); else missing.push(tier);
+		}
+		for (const b of here) this.dismiss(b);
+		for (const tier of missing) this.invite(tier);
+		this.tell();
+	}
+
+	// Every bot needs a browser that runs it: the one with the fewest. When that one goes away and
+	// somebody else is there, they carry on from what the server knows.
+	findHands() {
+		if (this.phase !== 'match') return;
+		const hands = this.connected().filter((p) => p.in);
+		if (!hands.length) return;
+		for (const b of this.bots()) {
+			if (!b.in || this.players.get(b.by)?.link) continue;
+			b.by = hands.reduce((a, p) => (this.runs(p) < this.runs(a) ? p : a)).id;
+			this.handOut(b);
+		}
+	}
+
+	runs(p) { return this.bots().filter((b) => b.by === p.id).length; }
+
+	handOut(b) {
+		if (this.phase === 'match' && b.in && !b.done) this.send(this.players.get(b.by), { t: 'take', slot: b.slot, name: b.name, ...b.bot, number: b.number, at: b.at && { x: b.at.x, z: b.at.z }, lost: b.lost, shots: b.shots.map(({ n, at, pose, on, small }) => ({ n, at, pose, on, seen: Boolean(small) })) });
+	}
+
+	botOf(p, slot) { return this.bots().find((b) => b.slot === slot && b.by === p.id); }
 
 	// --- time ---------------------------------------------------------------------------------
 
@@ -151,21 +229,32 @@ export class Room {
 		this.results = null;
 		for (const p of [...this.players.values()]) {
 			if (p.gone) this.players.delete(p.id);
-			else this.enter(p, Boolean(p.link));
+			else this.enter(p, Boolean(p.link || p.bot));
+			p.by = '';
 		}
 		this.tell();
+		this.findHands();
 	}
 
 	// Called twenty times a second. Each step can only move the match forward.
 	tick() {
 		const now = this.now();
 		if (this.phase === 'lobby') {
-			for (const p of [...this.players.values()]) if (!p.link && (p.gone || now - p.lostAt > LOBBY_GRACE)) { this.players.delete(p.id); this.tell(); }
-			const here = this.connected();
-			if (here.length < 2) { if (this.auto) { this.auto = 0; this.tell(); } }
+			for (const p of [...this.players.values()]) if (!p.link && !p.bot && (p.gone || now - p.lostAt > LOBBY_GRACE)) { this.players.delete(p.id); this.tell(); }
+			this.seatBots();
+			const here = this.connected(), alone = here.length === 1;
+			if (!here.length && this.open && this.fillAt) { // whoever comes next starts with a new search
+				this.fillAt = 0;
+				this.filled = false;
+				for (const b of this.bots()) this.dismiss(b);
+			}
+			if (!here.length || here.length + this.bots().length < 2) { if (this.auto) { this.auto = 0; this.tell(); } }
 			else if (here.every((p) => p.ready)) this.begin();
-			else if (this.open && !this.auto) { this.auto = now + AUTO_START; this.tell(); }
-			else if (this.auto && now >= this.auto) this.begin();
+			else if (this.open && !this.auto) {
+				if (alone && this.results) return; // nobody waits, so the next match is up to the player
+				this.auto = now + (alone ? this.config.bots.start_seconds : AUTO_START);
+				this.tell();
+			} else if (this.auto && now >= this.auto) this.begin();
 			return;
 		}
 		this.sendMoves();
@@ -202,15 +291,15 @@ export class Room {
 			const by = new Map();
 			for (const f of found) by.set(f.total, [...(by.get(f.total) ?? []), f]);
 			const best = [...by.values()].sort((a, b) => b.length - a.length || a[0].total - b[0].total)[0];
-			return { slot: p.slot, name: p.name, ...(best?.[0] ?? { total: 0, exact: 0, photos: [] }), sure: by.size <= 1 || best.length > found.length / 2 };
+			return { slot: p.slot, name: p.name, ...(p.bot && { bot: p.bot }), ...(best?.[0] ?? { total: 0, exact: 0, photos: [] }), sure: by.size <= 1 || best.length > found.length / 2 };
 		}).sort((a, b) => b.total - a.total || b.exact - a.exact);
 		let place = 0;
 		list.forEach((e, i) => { if (!i || e.exact !== list[i - 1].exact || e.total !== list[i - 1].total) place = i + 1; e.place = place; });
 		this.results = { t: 'results', match: this.match, list };
 		this.phase = 'lobby';
-		this.auto = this.open ? this.now() + RESULTS_TIME : 0;
+		this.auto = this.open && this.connected().length > 1 ? this.now() + RESULTS_TIME : 0;
 		this.send(null, this.results);
-		for (const p of this.players.values()) { p.in = false; if (!p.link) p.lostAt = Math.max(p.lostAt ?? 0, this.now()); }
+		for (const p of this.players.values()) { p.in = false; p.ready = Boolean(p.bot); if (!p.link) p.lostAt = Math.max(p.lostAt ?? 0, this.now()); }
 		this.tell();
 	}
 
@@ -218,10 +307,15 @@ export class Room {
 
 	hear(p, m) {
 		p.heard = this.now();
+		if (m.as !== undefined) {
+			p = FOR_BOTS.includes(m.t) ? this.botOf(p, m.as) : null;
+			if (!p) return;
+		}
 		switch (m.t) {
 			case 'ping': return this.send(p, { t: 'pong', c: m.c, s: this.now() });
 			case 'ready': if (this.phase === 'lobby') { p.ready = Boolean(m.on); this.tell(); } return;
-			case 'start': if (this.phase === 'lobby' && p.id === this.host && this.connected().length > 1) this.begin(); return;
+			case 'start': if (this.phase === 'lobby' && p.id === this.host && this.connected().length + this.bots().length > 1) this.begin(); return;
+			case 'bots': if (this.phase === 'lobby' && p.id === this.host && !this.open && this.mayHaveBots()) this.wishBots(m.of); return;
 			case 'theme': if (this.phase === 'lobby' && p.id === this.host && !this.open && (m.id === '' || playable(m.id, this.config.ranked))) { this.wish = m.id; this.tell(); } return;
 			case 'shot': return this.shot(p, m);
 			case 'flash': return this.flash(p, m);
@@ -322,7 +416,7 @@ export class Room {
 		let why = '';
 		if (this.phase !== 'match' || !p.in || time < this.config_countdown() || time > this.photoEnd() + p.extra) why = 'no match';
 		else if (p.shots.length + p.flashes >= CAMERA_USES) why = 'no camera uses left';
-		else if (!q || q === p || !q.link || !q.at || !p.at) why = 'nobody there';
+		else if (!q || q === p || !(q.link || q.bot) || !q.at || !p.at) why = 'nobody there';
 		else if (this.isJammed(p, time)) why = 'disrupted';
 		else if (time < p.rested) why = 'not ready yet';
 		else if (time < q.safe) why = 'still safe';
@@ -341,10 +435,10 @@ export class Room {
 	refuse(p, m) {
 		if (this.phase !== 'match' || !p.in) return 'no match';
 		if (p.shots.length + p.flashes >= CAMERA_USES) return 'no camera uses left';
-		const last = p.shots.at(-1);
+		const last = p.shots.at(-1), line = p.bot ? this.players.get(p.by) ?? p : p;
 		if (!Number.isInteger(m.n) || m.n <= p.number || m.n > NUMBERS) return 'wrong number';
 		// Photos taken while the connection was down arrive together when it is back.
-		const patience = 2.5 + (this.now() - (p.backAt ?? -99) < 5 ? p.away + 5 : 0);
+		const patience = 2.5 + (this.now() - (line.backAt ?? -99) < 5 ? line.away + 5 : 0);
 		if (!Number.isFinite(m.at) || m.at < this.config_countdown() || m.at > this.photoEnd() + p.extra + 0.1 || m.at > this.time() + 0.5 || m.at < this.time() - patience) return 'wrong time';
 		if (last && m.at - last.at < 0.3) return 'too fast';
 		if (this.isJammed(p, m.at)) return 'disrupted';
@@ -378,7 +472,15 @@ export class Room {
 
 	hearBinary(p, b) {
 		p.heard = this.now();
-		if (b[0] === 1 && b.length === 13 && this.phase === 'match' && p.in) {
+		if (b[0] === 5) { // where the bots of this browser are, all in one: seat, then the same as below
+			for (let i = 1; i + 13 <= b.length && i < 1 + 13 * PLAYERS; i += 13) {
+				const q = this.botOf(p, b[i]);
+				if (q) this.hearBinary(q, Buffer.concat([Buffer.from([1]), b.subarray(i + 1, i + 13)]));
+			}
+		} else if (b[0] === 6) { // a photo of a bot: seat, then the same as below
+			const q = this.botOf(p, b[1]);
+			if (q) this.hearBinary(q, Buffer.concat([Buffer.from([3]), b.subarray(2)]));
+		} else if (b[0] === 1 && b.length === 13 && this.phase === 'match' && p.in) {
 			const time = this.time();
 			const x = b.readInt16LE(1) / 100, z = b.readInt16LE(5) / 100;
 			if (p.at && Math.hypot(x - p.at.x, z - p.at.z) > 1.5 + TOP_SPEED * (time - p.at.time)) return; // nobody is that fast
@@ -390,7 +492,7 @@ export class Room {
 			if (!s || s.small) return;
 			s.small = Buffer.from(b);
 			s.small[0] = 4;
-			for (const q of this.playing()) if (q !== p) q.backlog.push([p, s]);
+			for (const q of this.playing()) if (q !== p && !q.bot) q.backlog.push([p, s]);
 		}
 	}
 
@@ -416,6 +518,7 @@ export class Room {
 	}
 
 	send(p, m) {
+		if (p?.bot) return this.players.get(p.by)?.link?.send(JSON.stringify({ ...m, as: p.slot }));
 		const text = JSON.stringify(m);
 		if (p) p.link?.send(text);
 		else for (const q of this.connected()) q.link.send(text);
@@ -424,9 +527,9 @@ export class Room {
 	// The whole state, so a client that missed something is right again after one message.
 	tell() {
 		this.send(null, {
-			t: 'room', code: this.code, open: this.open, entries: Boolean(this.entries), mode: this.config.id, host: this.host, phase: this.phase, auto: this.auto, now: this.now(),
+			t: 'room', code: this.code, open: this.open, entries: Boolean(this.entries), mode: this.config.id, host: this.host, phase: this.phase, auto: this.auto, fill: this.open && this.mayHaveBots() && !this.filled ? this.fillAt : 0, now: this.now(),
 			match: this.match, seed: this.seed, theme: this.theme, wish: this.wish, shared: this.shared, taken: Object.fromEntries([...this.taken].filter(([, v]) => v.until > this.time())), start: this.start,
-			players: [...this.players.values()].filter((p) => !p.gone).map((p) => ({ id: p.id, slot: p.slot, name: p.name, on: Boolean(p.link), ready: p.ready, in: p.in, done: p.done })),
+			players: [...this.players.values()].filter((p) => !p.gone).map((p) => ({ id: p.id, slot: p.slot, name: p.name, ...(p.bot && { bot: p.bot }), on: Boolean(p.link || p.bot), ready: p.ready, in: p.in, done: p.done })),
 		});
 	}
 }
