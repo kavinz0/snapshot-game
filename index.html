@@ -24,7 +24,7 @@ body { background: #0b0c0d; color: #fff; overflow: hidden; touch-action: none; -
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 <meta name="description" content="SNAPSHOT: ninety seconds, five photographs, one park. A photography speedrun in your browser.">
-	<link rel="preload" as="fetch" crossorigin href="e/d85698ef7ee6/index.wasm"><link rel="preload" as="fetch" crossorigin href="p/d27ce4c666d6.pck">
+	<link rel="preload" as="fetch" crossorigin href="e/d85698ef7ee6/index.wasm"><link rel="preload" as="fetch" crossorigin href="p/ee05eb432a6e.pck">
 </head>
 	<body>
 		<canvas id="canvas">Your browser does not support the canvas tag.</canvas>
@@ -40,7 +40,7 @@ body { background: #0b0c0d; color: #fff; overflow: hidden; touch-action: none; -
 // The bar counts downloaded bytes. The game then fills the rest itself while it prepares its files.
 const DOWNLOAD = 0.85;
 const status_ = document.getElementById('status'), text = document.getElementById('text'), fill = document.getElementById('fill');
-const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"e/d85698ef7ee6/index","mainPack":"p/d27ce4c666d6.pck","experimentalVK":false,"fileSizes":{"p/d27ce4c666d6.pck":10701776,"e/d85698ef7ee6/index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+const engine = new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"e/d85698ef7ee6/index","mainPack":"p/ee05eb432a6e.pck","experimentalVK":false,"fileSizes":{"p/ee05eb432a6e.pck":10841880,"e/d85698ef7ee6/index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
 const show = (share) => { window.snapshotShare = share; fill.style.transform = `translateX(${(share - 1) * 100}%)`; };
 const wrong = (why) => {
 	console.error(why);
