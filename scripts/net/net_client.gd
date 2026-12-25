@@ -8,7 +8,7 @@ extends Node
 
 signal joined ## in a room, the first time or again
 signal room_changed(room: Dictionary)
-signal message(m: Dictionary) ## locked, results, refused
+signal message(m: Dictionary) ## locked, results, refused; queue and cancelled while looking for a ranked match
 signal moves(list: Array) ## [{slot, time, at, yaw, pitch, flags}]
 signal picture(slot: int, number: int, small: Image)
 signal closed(why: String) ## for good; a short drop only changes `online`
@@ -26,6 +26,7 @@ static var speed := 1.0 ## tests let the clocks of the game and the server run f
 
 var url := default_url()
 var online := false
+var seeking := false ## for a ranked match: in the queue, or on the way from there into its room
 var room := {} ## the server's latest word on everything
 var id := ""
 var slot := -1
@@ -85,9 +86,32 @@ func enter(code: String, player_name: String) -> void:
 	_connect()
 
 
+## Looks for a ranked match. The server finds the others and says which room to go to. `queue` and
+## `cancelled` tell how it goes; from "joined" on it is a match like any other.
+func enter_ranked(player_name: String) -> void:
+	enter("#", player_name)
+	_hello.rank = Settings.code_for_rank()
+	seeking = true
+
+
+## A plain request to the match server. `then` gets the status, 0 without an answer, and what it said.
+static func ask(from: Node, where: String, body: Dictionary, then: Callable) -> void:
+	var r := HTTPRequest.new()
+	r.timeout = 10.0
+	from.add_child(r)
+	r.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, data: PackedByteArray) -> void:
+		r.queue_free()
+		var said: Variant = JSON.parse_string(data.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS else null
+		then.call(code if result == HTTPRequest.RESULT_SUCCESS else 0, said if said is Dictionary else {}))
+	if r.request(where, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(body)) != OK:
+		r.queue_free()
+		then.call(0, {})
+
+
 func leave() -> void:
 	if online:
 		say({"t": "leave"})
+	seeking = false
 	_wanted = false
 	online = false
 	_token = ""
@@ -170,7 +194,7 @@ func _lost() -> void:
 	_tries += 1
 	if not _wanted:
 		return
-	if _tries > TRIES or (_token == "" and _tries > 3):
+	if _tries > TRIES or (_token == "" and round_trip == 0.0 and _tries > 3):
 		_give_up("The match server cannot be reached")
 		return
 	_retry_at = _local() + minf(0.4 * pow(1.6, _tries - 1), 12.0)
@@ -181,8 +205,24 @@ func _lost() -> void:
 func _give_up(why: String) -> void:
 	_wanted = false
 	online = false
+	seeking = false
 	_socket = null
 	closed.emit(why)
+
+
+## Hangs up and says hello again at once, somewhere else: "#" is the queue.
+func _move_to(place: String) -> void:
+	_hello.room = place
+	_hello.look = place != "#"
+	_token = ""
+	id = ""
+	room = {}
+	online = false
+	seeking = true
+	_knocks = 0
+	_socket.close()
+	_socket = null
+	_retry_at = _local()
 
 
 func _process(_delta: float) -> void:
@@ -213,9 +253,9 @@ func _process(_delta: float) -> void:
 						_hear(m)
 				else:
 					_hear_bytes(data)
-			if _socket and online and _local() >= _ping_at:
+			if _socket and (online or seeking) and _local() >= _ping_at:
 				_ping_at = _local() + (PING_EVERY if _samples.size() >= 5 else 0.15)
-				say({"t": "ping", "c": _local()})
+				say({"t": "ping", "c": _local(), "trip": round_trip} if seeking else {"t": "ping", "c": _local()})
 				_still = 0.0
 			if _socket and _local() - _heard > SILENT: # the line is dead but nobody said so
 				_socket.close(-1)
@@ -245,6 +285,7 @@ func _hear(m: Dictionary) -> void:
 			_tries = 0
 			_knocks = 0
 			online = true
+			seeking = false
 			_ping_at = 0.0
 			_samples.clear()
 			joined.emit()
@@ -266,14 +307,28 @@ func _hear(m: Dictionary) -> void:
 			_offset = best[1]
 			var line := maxf(trip - _still, 0.001)
 			round_trip = line if round_trip == 0.0 else lerpf(round_trip, line, 0.25)
+		"queue":
+			_tries = 0
+			if m.has("looking"):
+				_hello.erase("left") # the match we left is over
+			message.emit(m)
+		"go":
+			_move_to(m.room)
+		"cancelled": # not enough of them came
+			_move_to("#")
+			message.emit(m)
 		"no":
+			if seeking and (m.why == "left" or (m.why == "room" and _knocks >= KNOCKS)): # not into that match; the queue says when the next one is possible
+				_hello.left = true
+				_move_to("#")
+				return
 			if m.why == "room" and _knocks < KNOCKS:
 				_knocks += 1
 				_socket.close()
 				_socket = null
 				_retry_at = _local() + randf_range(0.05, 0.17)
 				return
-			_give_up({"old": "There is a newer version. Reload the page.", "room": "That match is over" if _token != "" else "There is no match with that code", "full": "That match is full", "busy": "The match server is full. Try again soon."}.get(m.why, "The match server said no"))
+			_give_up({"old": "There is a newer version. Reload the page.", "room": "That match is over" if _token != "" else "There is no match with that code", "full": "That match is full", "left": "That match is over", "away": "Ranked play is not available right now", "busy": "The match server is full. Try again soon."}.get(m.why, "The match server said no"))
 		_:
 			message.emit(m)
 

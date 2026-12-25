@@ -18,6 +18,14 @@ var _star := "" ## explains the star behind a result, if there is one
 var _main_button: Button
 var _lines: Array[Control] = []
 var _portraits := Portraits.new()
+var _rank: PanelContainer ## what a ranked match did to this player's rank
+var _rank_badge := RankBadge.new(48.0)
+var _rank_title: Label
+var _rank_bar: ProgressBar
+var _rank_text: Label
+var _rank_change: Label
+var _parts: HBoxContainer
+var _told := {}
 
 
 func _ready() -> void:
@@ -46,6 +54,8 @@ func _ready() -> void:
 	_rows = UiKit.column(6)
 	_rows.size_flags_vertical = SIZE_EXPAND_FILL
 	page.add_child(_rows)
+	_rank = _build_rank()
+	page.add_child(_rank)
 	var foot := UiKit.row(12)
 	_note = UiKit.label("", 14, 480, UiKit.MUTED)
 	_note.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -62,6 +72,96 @@ func _ready() -> void:
 	page.add_child(foot)
 
 
+func _build_rank() -> PanelContainer:
+	var p := UiKit.panel(UiKit.box(UiKit.PANEL_SOLID, 12, 16, 5))
+	p.visible = false
+	var line := UiKit.row(16)
+	line.add_child(_rank_badge)
+	var words := UiKit.column(3)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.custom_minimum_size.x = 300
+	_rank_title = UiKit.label("", 18, 700)
+	words.add_child(_rank_title)
+	var progress := UiKit.row(10)
+	_rank_bar = ProgressBar.new()
+	_rank_bar.custom_minimum_size = Vector2(170, 7)
+	_rank_bar.size_flags_vertical = SIZE_SHRINK_CENTER
+	_rank_bar.show_percentage = false
+	_rank_bar.max_value = float(Rank.file().division_points)
+	_rank_bar.add_theme_stylebox_override("background", UiKit.flat(Color(1, 1, 1, 0.14), 3))
+	progress.add_child(_rank_bar)
+	_rank_text = UiKit.label("", 14, 580, UiKit.MUTED)
+	progress.add_child(_rank_text)
+	words.add_child(progress)
+	line.add_child(words)
+	_parts = UiKit.row(18)
+	_parts.size_flags_horizontal = SIZE_EXPAND_FILL
+	_parts.alignment = BoxContainer.ALIGNMENT_END
+	line.add_child(_parts)
+	_rank_change = UiKit.label("", 32, 760)
+	_rank_change.custom_minimum_size.x = 84
+	_rank_change.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_rank_change.size_flags_horizontal = SIZE_SHRINK_END | SIZE_EXPAND
+	line.add_child(_rank_change)
+	p.add_child(line)
+	return p
+
+
+## {} while the server is still saving. Every number here is the server's.
+func show_rank(m: Dictionary) -> void:
+	if not m.is_empty() and is_same(m, _told):
+		return
+	_told = m
+	var after := Rank.points_of(m, "after")
+	var before := Rank.points_of(m, "before")
+	_rank_badge.points = after
+	_rank_badge.visible = not m.is_empty() and not m.has("why")
+	_rank_change.text = ""
+	_parts.visible = false
+	_rank_bar.get_parent().visible = after >= 0
+	if m.is_empty():
+		_rank_title.text = "Saving your rank"
+	elif m.has("why"):
+		_rank_title.text = "Your new rank could not be saved, so nothing has changed" if m.why == "failed" else "The devices did not agree on a result, so nobody's rank changes"
+	elif after < 0:
+		_rank_title.text = "Placement match %d of %d" % [int(m.placement), int(Rank.file().placements)]
+	else:
+		_rank_title.text = {"placed": "Placed in %s", "promotion": "Promoted to %s", "demotion": "Down to %s", "shield": "%s, kept this once"}.get(m.step, "%s") % Rank.title(after)
+		_rank_text.text = Rank.progress(after)
+		_rank_bar.add_theme_stylebox_override("fill", UiKit.flat(Rank.color(after), 3))
+		var rr: int = Rank.of(after).rr
+		_rank_bar.visible = Rank.of(after).next != ""
+		_rank_bar.value = rr
+		if before >= 0:
+			_show_change(m, before, after)
+			if m.step == "" and is_visible_in_tree() and not Settings.reduced_effects:
+				_rank_bar.value = Rank.of(before).rr
+				create_tween().tween_property(_rank_bar, "value", float(rr), 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _show_change(m: Dictionary, before: int, after: int) -> void:
+	_rank_change.text = "%+d" % (after - before)
+	_rank_change.add_theme_color_override("font_color", UiKit.GREEN if after > before else UiKit.RED if after < before else UiKit.MUTED)
+	_parts.visible = true
+	for c in _parts.get_children():
+		_parts.remove_child(c)
+		c.queue_free()
+	var list := []
+	for key: String in ["result", "opponents", "photos", "objectives", "consistency"]:
+		list.append([key.capitalize(), int(m.parts[key])])
+	if after - before != int(m.change): # the division was kept, or there is nothing below
+		list.append(["Protected", after - before - int(m.change)])
+	for e: Array in list:
+		var one := UiKit.column(0)
+		one.alignment = BoxContainer.ALIGNMENT_CENTER
+		var value := UiKit.label("%+d" % e[1] if e[1] != 0 else "0", 16, 680, UiKit.MUTED if e[1] == 0 else UiKit.TEXT)
+		var what := UiKit.label(e[0], 12, 520, UiKit.MUTED)
+		for l: Label in [value, what]:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			one.add_child(l)
+		_parts.add_child(one)
+
+
 ## The line below the ranking, "" for the usual one.
 func hint(text: String) -> void:
 	_note.text = (ABOUT if text == "" else text) + _star
@@ -76,6 +176,10 @@ func show_ranking(ranking: Dictionary, rounds: Dictionary, me: int, theme := "")
 	if has(ranking):
 		return
 	_shown = ranking
+	var ranked := ranking.has("rated")
+	_rank.visible = ranked
+	_main_button.text = "Find another match" if ranked else "Back to the lobby"
+	show_rank({})
 	_theme.text = theme
 	_portraits.draw()
 	for c in _rows.get_children():
@@ -89,17 +193,17 @@ func show_ranking(ranking: Dictionary, rounds: Dictionary, me: int, theme := "")
 		if mine:
 			_heading.text = "You won the match" if e.place == 1 and list.size() > 1 else "You came %s of %d" % [["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"][int(e.place) - 1], list.size()]
 		unsure = unsure or not e.sure
-		var line := _line(e, rounds.get(int(e.slot), {}), mine)
+		var line := _line(e, rounds.get(int(e.slot), {}), mine, 1 if ranked and list.size() > 6 else 7)
 		_rows.add_child(line)
 		_lines.append(line)
 	_star = " * Two devices disagreed here, so the lower score stands." if unsure else ""
 	hint("")
 
 
-func _line(e: Dictionary, round_data: Dictionary, mine: bool) -> Control:
-	var box := UiKit.panel(UiKit.box(UiKit.RAISED if mine else UiKit.PANEL_SOLID, 12, 16, 7, UiKit.BLUE if mine else UiKit.LINE, 2 if mine else 1))
+func _line(e: Dictionary, round_data: Dictionary, mine: bool, pad: int) -> Control:
+	var box := UiKit.panel(UiKit.box(UiKit.RAISED if mine else UiKit.PANEL_SOLID, 12, 16, pad, UiKit.BLUE if mine else UiKit.LINE, 2 if mine else 1))
 	box.size_flags_vertical = SIZE_EXPAND_FILL
-	box.custom_minimum_size.y = 66
+	box.custom_minimum_size.y = 52 + 2 * pad
 	box.size_flags_stretch_ratio = 1.0
 	var r := UiKit.row(14)
 	box.add_child(r)
@@ -118,7 +222,9 @@ func _line(e: Dictionary, round_data: Dictionary, mine: bool) -> Control:
 	who.tooltip_text = who.text
 	who.mouse_filter = MOUSE_FILTER_STOP
 	names.add_child(who)
-	if e.has("bot"):
+	if e.get("gone", false):
+		names.add_child(UiKit.label("Left", 13, 600, UiKit.MUTED))
+	elif e.has("bot"):
 		names.add_child(UiKit.label("%s bot" % BotPersonality.file().tiers[e.bot.tier].title, 13, 600, UiKit.TIERS[e.bot.tier]))
 	elif mine:
 		names.add_child(UiKit.label("You", 13, 600, UiKit.MUTED))

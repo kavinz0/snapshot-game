@@ -6,6 +6,7 @@ signal resume
 signal restart
 signal quit_to_title
 signal forget_entries ## delete every photo this player entered for judging
+signal forget_rank ## delete rank and ranked matches
 
 var _heading: Label
 var _round_buttons: Array[Control] = []
@@ -14,10 +15,10 @@ var _restart: Button
 var _leave: Button
 var _graphics_note: Label
 var _controls := ControlsMenu.new()
-var _entries: Control
-var _entries_text: Label
-var _entries_button: Button
-var _sure := false
+var _entries := DeleteLine.new()
+var _entries_text := _entries.text
+var _entries_button := _entries.button
+var _rank := DeleteLine.new()
 
 
 func _ready() -> void:
@@ -56,11 +57,10 @@ func _ready() -> void:
 	var change := UiKit.button("Change keys", false, 15)
 	change.pressed.connect(func() -> void: _controls.open())
 	keys.add_child(change)
-	_entries = _line(col, "")
-	_entries_text = _entries.get_child(0)
-	_entries_button = UiKit.button("", false, 15)
-	_entries_button.pressed.connect(_forget)
-	_entries.add_child(_entries_button)
+	_entries.really.connect(func() -> void: forget_entries.emit())
+	col.add_child(_entries)
+	_rank.really.connect(func() -> void: forget_rank.emit())
+	col.add_child(_rank)
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 4
 	col.add_child(gap)
@@ -83,46 +83,34 @@ func _ready() -> void:
 	_controls.closed.connect(func() -> void: change.grab_focus())
 
 
-## `live`: a match with others goes on behind this menu.
-func open(in_round: bool, live := false) -> void:
+## `live`: a match with others goes on behind this menu, `ranked`: one that counts.
+func open(in_round: bool, live := false, ranked := false) -> void:
 	_heading.text = ("The match goes on" if live else "Paused") if in_round else "Settings"
 	_restart.visible = not live
-	_leave.text = "Leave the match" if live else "Leave to menu"
+	_leave.text = ("Leave and come last" if ranked else "Leave the match") if live else "Leave to menu"
 	_resume.text = "Resume" if in_round else "Done"
 	for b in _round_buttons:
 		b.visible = in_round
 	_note()
-	_entries.visible = Settings.entry_code != ""
-	_entries_text.text = "Photos you entered for judging"
-	_ask_entries()
+	_entries.offer("Photos you entered for judging", Settings.entry_code != "")
+	_rank.offer("Your rank and ranked matches", Settings.rank_code != "")
 	visible = true
 	_resume.grab_focus.call_deferred()
 
 
-func _ask_entries() -> void:
-	_sure = false
-	_entries_button.text = "Delete all"
-	_entries_button.visible = true
-	_entries_button.disabled = false
-
-
-func _forget() -> void:
-	if _sure:
-		_entries_button.text = "Deleting…"
-		_entries_button.disabled = true
-		forget_entries.emit()
-	else:
-		_sure = true
-		_entries_button.text = "Really delete all?"
-
-
 ## What the match server answered.
 func entries_gone(done: bool) -> void:
-	_ask_entries()
+	_tell(_entries, done, "Your entered photos are deleted" if done else "That did not work. Please try again")
+
+
+func rank_gone(why: String) -> void:
+	_tell(_rank, why == "", {"": "Your rank and matches are deleted", "in a match": "Not during a ranked match. Try again after it"}.get(why, "That did not work. Please try again"))
+
+
+func _tell(line: DeleteLine, done: bool, what: String) -> void:
 	if done and is_visible_in_tree():
 		_resume.grab_focus() # its button is about to go
-	_entries_button.visible = not done
-	_entries_text.text = "Your entered photos are deleted" if done else "That did not work. Please try again"
+	line.tell(what, done)
 
 
 func _unhandled_input(event: InputEvent) -> void:

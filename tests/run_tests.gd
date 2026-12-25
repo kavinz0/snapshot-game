@@ -1019,6 +1019,32 @@ func test_the_code_that_owns_the_entries() -> void:
 	check(Settings.entry_code == "", "tests start without")
 
 
+## The same cases as in web/match/rating.test.mjs: game and server have to mean the same rank.
+func test_ranks_have_the_names_of_the_server() -> void:
+	check(Rank.of(0) == {"tier": "bronze", "division": "III", "rr": 0, "next": "Bronze II"}, "0 is %s" % Rank.of(0))
+	check(Rank.of(778) == {"tier": "gold", "division": "II", "rr": 78, "next": "Gold I"}, "778 is %s" % Rank.of(778))
+	check(Rank.of(1799) == {"tier": "elite", "division": "I", "rr": 99, "next": "Apex"}, "1799 is %s" % Rank.of(1799))
+	check(Rank.of(2145) == {"tier": "apex", "division": "", "rr": 345, "next": ""}, "2145 is %s" % Rank.of(2145))
+	check(Rank.title(778) == "Gold II" and Rank.title(1900) == "Apex" and Rank.title(-1) == "Unranked", "names: %s, %s, %s" % [Rank.title(778), Rank.title(1900), Rank.title(-1)])
+	var tiers: Array = Rank.file().tiers
+	check(tiers.size() == 7 and tiers.all(func(t: String) -> bool: return Rank.COLORS.has(t) and MatchConfig.named(t).id == t and MatchConfig.named(t).ranked), "every tier has a colour and a timing")
+
+
+func test_the_code_for_ranked_play() -> void:
+	Settings.use_scratch()
+	check(Settings.rank_code == "", "a player who never looks for a ranked match has no code")
+	var code: String = Settings.code_for_rank()
+	check(RegEx.create_from_string("^[0-9a-f]{32}$").search(code) != null and Settings.code_for_rank() == code, "a random code, the same every time")
+	check(Settings.code_for_entries() != code, "another one than for judged photos, so nobody can match the two")
+	Settings.rank_code = ""
+	Settings._load()
+	check(Settings.rank_code == code, "it is still there after a restart")
+	Settings.forget_rank()
+	check(Settings.rank_code == "" and Settings.entry_code != "", "deleting it leaves the other one alone")
+	Settings.use_scratch()
+	check(Settings.rank_code == "", "tests start without")
+
+
 func test_wildlife_is_deterministic_and_in_place() -> void:
 	var data: ParkData = load("res://assets/parks/evergreen/park.res")
 	var a := Wildlife.new()

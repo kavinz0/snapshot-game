@@ -66,8 +66,9 @@ export class Queue {
 		if (!found) return mine.forEach((p) => p.say({ t: 'queue', away: true }));
 		for (const p of known) {
 			const code = found.rooms[p.owner];
-			if (code && p.left) p.say({ t: 'queue', busy: true });
-			else if (code) { this.remove(p.owner, p); p.say({ t: 'go', room: code }); }
+			if (!code) p.left = false; // the match they left is over
+			else if (p.left) p.say({ t: 'queue', busy: true });
+			else { this.remove(p.owner, p); p.say({ t: 'go', room: code }); }
 		}
 		const all = found.waiting.map((w) => ({ ...w, waited: w.waited * this.speed }));
 		for (const owners of groups(all)) if (owners.some((o) => this.waiting.has(o))) await this.open(owners, all);

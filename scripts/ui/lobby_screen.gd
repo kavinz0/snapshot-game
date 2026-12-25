@@ -3,6 +3,7 @@ extends Control
 ## Finding people to play with, and the room before a match: who is here, who is ready.
 
 signal enter(code: String, player_name: String)
+signal enter_ranked(player_name: String)
 signal ready_pressed(on: bool)
 signal start_pressed
 signal add_bot(tier: String) ## the host of a private match wants company
@@ -17,6 +18,19 @@ var _code: LineEdit
 var _error: Label
 var _entry: Control
 var _room: Control
+var _ranked: Control ## the way into ranked play, only when the server offers it
+var _ranked_button: Button
+var _rank_badges: Array[RankBadge] = []
+var _rank_title: Label
+var _rank_text: Label
+var _rank_points := -1
+var _queue: Control ## looking for a ranked match
+var _waited: Label
+var _looking: Label
+var _needed: Label
+var _seen := {} ## the server's latest word on the queue
+var _seen_at := 0
+var _copy: Button
 var _title: Label
 var _letters: Label
 var _mode: Label
@@ -51,8 +65,10 @@ func _ready() -> void:
 	p.add_child(both)
 	_entry = _build_entry()
 	_room = _build_room()
-	both.add_child(_entry)
-	both.add_child(_room)
+	_queue = _build_queue()
+	for page: Control in [_entry, _room, _queue]:
+		both.add_child(page)
+	_queue.visible = false
 
 
 func _field(hint: String, longest: int, width: float) -> LineEdit:
@@ -80,6 +96,8 @@ func _build_entry() -> Control:
 	_name.tooltip_text = "Other players in the match see this. Please do not use your full name."
 	_name.text_submitted.connect(func(_t: String) -> void: _go(_code.text if _code.text.length() == 4 else "*"))
 	col.add_child(_name)
+	_ranked = _build_ranked()
+	col.add_child(_ranked)
 	var two := UiKit.row(12)
 	var quick := UiKit.button("Quick match", true, 18)
 	quick.tooltip_text = "Play with anyone who is waiting right now. If nobody comes, bots take the free places"
@@ -115,6 +133,106 @@ func _build_entry() -> Control:
 	return col
 
 
+func _build_ranked() -> Control:
+	var p := UiKit.panel(UiKit.box(UiKit.INK, 12, 14, 9))
+	p.visible = false
+	var line := UiKit.row(14)
+	_rank_badges.append(RankBadge.new(46.0))
+	line.add_child(_rank_badges[0])
+	var words := UiKit.column(0)
+	words.size_flags_horizontal = SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	_rank_title = UiKit.label("", 19, 700)
+	_rank_text = UiKit.label("", 14, 540, UiKit.MUTED)
+	words.add_child(_rank_title)
+	words.add_child(_rank_text)
+	line.add_child(words)
+	_ranked_button = UiKit.button("Ranked match", false, 18)
+	_ranked_button.size_flags_vertical = SIZE_SHRINK_CENTER
+	_ranked_button.tooltip_text = "Against players of similar skill, without bots. The result changes your rank"
+	_ranked_button.pressed.connect(func() -> void:
+		_keep_name()
+		show_queue({})
+		enter_ranked.emit(_name.text))
+	line.add_child(_ranked_button)
+	p.add_child(line)
+	return p
+
+
+func _build_queue() -> Control:
+	var col := UiKit.column(14)
+	var head := UiKit.row(16)
+	_rank_badges.append(RankBadge.new(60.0))
+	head.add_child(_rank_badges[1])
+	var words := UiKit.column(0)
+	words.size_flags_horizontal = SIZE_EXPAND_FILL
+	words.add_child(UiKit.label("Looking for a ranked match", 26, 720))
+	words.add_child(UiKit.label("Players of similar skill, no bots, the same park and light for all", 15, 480, UiKit.MUTED))
+	head.add_child(words)
+	_waited = UiKit.label("", 34, 720)
+	head.add_child(_waited)
+	col.add_child(head)
+	_looking = UiKit.label("", 18, 600)
+	_needed = UiKit.label("", 15, 480, UiKit.MUTED)
+	for l: Label in [_looking, _needed]:
+		l.custom_minimum_size = Vector2(WIDTH, 26 if l == _looking else 66)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(l)
+	var stop := UiKit.button("Stop looking", false, 17)
+	stop.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	stop.pressed.connect(func() -> void: back.emit())
+	col.add_child(stop)
+	return col
+
+
+## What the server knows about this player, see Ranks.profile.
+func show_rank(profile: Dictionary) -> void:
+	_ranked.visible = profile.get("offered", false)
+	if not _ranked.visible:
+		return
+	var player: Dictionary = profile.player if profile.get("player") else {"points": null, "games": 0}
+	_rank_points = Rank.points_of(player)
+	for b in _rank_badges:
+		b.points = _rank_points
+	_rank_title.text = Rank.title(_rank_points)
+	_rank_title.add_theme_color_override("font_color", Rank.color(_rank_points) if _rank_points >= 0 else UiKit.TEXT)
+	_rank_text.text = Rank.progress(_rank_points) if _rank_points >= 0 else "Placement matches: %d/%d" % [int(player.games), int(profile.placements)]
+
+
+## How the search goes; {} before the server has said anything.
+func show_queue(m: Dictionary) -> void:
+	var fresh := not visible or not _queue.visible
+	visible = true
+	_state = {}
+	_entry.visible = false
+	_room.visible = false
+	_queue.visible = true
+	_seen = m
+	_seen_at = Time.get_ticks_msec()
+	_needed.text = ""
+	if m.get("busy", false):
+		_looking.text = "Your last match is still running"
+		_needed.text = "You left it, so you wait here until it is over. Then the search begins."
+	elif m.get("away", false):
+		_looking.text = "The server for ranked play does not answer"
+		_needed.text = "Still trying."
+	elif m.get("t", "") == "cancelled" or m.get("cancelled", false):
+		_looking.text = "Somebody did not arrive, so the match was called off"
+		_needed.text = "Nobody's rank has changed. Looking again."
+	elif not m.has("looking"):
+		_looking.text = "Connecting"
+	else:
+		var others := int(m.looking) - 1
+		var near := int(m.near) - 1
+		_looking.text = "Nobody else is looking right now" if others == 0 else ("%s looking, %s" % ["1 other is" if others == 1 else "%d others are" % others, ("not close to your skill yet" if others == 1 else "none of them close to your skill yet") if near == 0 else "close to your skill" if others == 1 else "%s of them close to your skill" % ("all" if near == others else str(near))])
+		_needed.text = "It takes %d players of similar skill." % int(m.need) + ("" if m.need <= 3 else " The longer it takes, the fewer are needed, but never fewer than 3.")
+		if m.waited >= 120.0:
+			_needed.text += " Few people are looking right now, so this can take a long time. A quick match starts at once, also with bots."
+	tick(0.0)
+	if fresh:
+		(_queue.get_child(-1) as Button).grab_focus.call_deferred()
+
+
 func _build_room() -> Control:
 	var col := UiKit.column(14)
 	var head := UiKit.row(16)
@@ -135,6 +253,7 @@ func _build_room() -> Control:
 		await get_tree().create_timer(1.6).timeout
 		copy.text = "Copy invite")
 	head.add_child(copy)
+	_copy = copy
 	col.add_child(head)
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -226,9 +345,13 @@ static func invited_to() -> String:
 	return code if code is String and code.length() == 4 else ""
 
 
-func _go(code: String) -> void:
+func _keep_name() -> void:
 	Settings.player_name = _name.text.strip_edges()
 	Settings.save()
+
+
+func _go(code: String) -> void:
+	_keep_name()
 	_error.add_theme_color_override("font_color", UiKit.MUTED)
 	_error.text = "Looking for the match" if code.length() == 4 else "Connecting"
 	for b in _buttons:
@@ -258,6 +381,7 @@ func open(room: Dictionary, me: String, code := "") -> void:
 	_me = me
 	_entry.visible = room.is_empty()
 	_room.visible = not room.is_empty()
+	_queue.visible = false
 	if room.is_empty():
 		fail("")
 		if code != "":
@@ -266,7 +390,10 @@ func open(room: Dictionary, me: String, code := "") -> void:
 			(_name if _name.text == "" else _buttons[2 if code != "" else 0]).grab_focus.call_deferred()
 		return
 	var c := MatchConfig.named(room.mode)
-	_title.text = "Quick match" if room.open else "Private match"
+	var ranked: bool = room.has("guests")
+	_title.text = "Ranked match" if ranked else "Quick match" if room.open else "Private match"
+	for part: Control in [_letters, _copy, _theme.get_parent(), _ready_button, _start]:
+		part.visible = not ranked # nobody has a say in a ranked match
 	_letters.text = room.code
 	if fresh:
 		_portraits.draw()
@@ -289,9 +416,11 @@ func open(room: Dictionary, me: String, code := "") -> void:
 			s.out.tooltip_text = "Send %s away" % who.name
 		elif not who.is_empty():
 			note = ["Coming back", UiKit.AMBER] if not who.on else (["Playing", UiKit.MUTED] if room.phase != "lobby" and who.in else (["Ready", UiKit.GREEN] if who.ready else ["Host", UiKit.MUTED] if who.id == room.host else ["", UiKit.MUTED]))
+		if ranked and not who.is_empty() and who.on:
+			note = [Rank.title(Rank.points_of(who)), Rank.color(Rank.points_of(who))]
 		s.note.text = note[0]
 		s.note.add_theme_color_override("font_color", note[1])
-	_invite_row.visible = room.host == me and not room.open and room.phase == "lobby" and room.players.size() < 8
+	_invite_row.visible = room.host == me and not room.open and not ranked and room.phase == "lobby" and room.players.size() < 8
 	var here := _here()
 	if here > _heard and not fresh:
 		Sfx.play("select", -6.0)
@@ -302,11 +431,15 @@ func open(room: Dictionary, me: String, code := "") -> void:
 	_ready_button.disabled = waiting
 	var wish := MatchTheme.named(room.wish)
 	_theme.text = "Theme: %s" % (wish.title if wish else "a surprise")
-	_theme_button.visible = room.host == me and not room.open and not waiting
-	_start.visible = room.host == me and not waiting
+	_theme_button.visible = room.host == me and not room.open and not waiting and not ranked
+	_start.visible = room.host == me and not waiting and not ranked
 	_start.disabled = here < 2
 	if fresh:
 		_ready_button.grab_focus.call_deferred()
+
+
+func _since() -> float:
+	return _seen.waited + (Time.get_ticks_msec() - _seen_at) / 1000.0 * NetClient.speed
 
 
 func _here() -> int:
@@ -326,10 +459,17 @@ func _mine() -> Dictionary:
 
 ## `now` is the server's clock.
 func tick(now: float) -> void:
+	if _queue.visible:
+		_waited.visible = _seen.has("waited")
+		if _waited.visible: # counts on between two messages
+			_waited.text = "%d:%02d" % [int(_since()) / 60, int(_since()) % 60]
 	if _state.is_empty():
 		return
 	var text := ""
-	if _state.phase != "lobby":
+	if _state.has("guests"):
+		var missing := int(_state.guests) - _here()
+		text = "Starts in %d" % maxi(ceili(_state.auto - now), 0) if _state.auto > 0.0 else "Waiting for %d more" % missing
+	elif _state.phase != "lobby":
 		var c := MatchConfig.named(_state.mode)
 		var left: float = _state.start + c.countdown + c.photo_seconds + c.edit_seconds - now
 		text = "A match is running. You play in the next one, in about %s" % MatchConfig.clock_text(maxf(left, 0.0) + 5.0)

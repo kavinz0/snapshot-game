@@ -5,7 +5,7 @@ extends Node
 
 signal gone(done: bool)
 
-var url := "http" + NetClient.default_url().trim_prefix("ws") ## the match server also answers plain requests
+var url := "http" + NetClient.default_url().trim_prefix("ws")
 
 
 func _init() -> void:
@@ -13,18 +13,7 @@ func _init() -> void:
 
 
 func forget() -> void:
-	var ask := HTTPRequest.new()
-	ask.timeout = 10.0
-	add_child(ask)
-	ask.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
-		ask.queue_free()
-		_end(result == HTTPRequest.RESULT_SUCCESS and code == 200))
-	if ask.request(url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify({"forget": Settings.entry_code})) != OK:
-		ask.queue_free()
-		_end(false)
-
-
-func _end(done: bool) -> void:
-	if done:
-		Settings.forget_entries()
-	gone.emit(done)
+	NetClient.ask(self, url, {"forget": Settings.entry_code}, func(status: int, _m: Dictionary) -> void:
+		if status == 200:
+			Settings.forget_entries()
+		gone.emit(status == 200))

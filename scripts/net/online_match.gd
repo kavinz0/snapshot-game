@@ -15,6 +15,7 @@ var lobby: LobbyScreen
 var board: MatchBoard
 var playing := false ## a match with others is running on this device
 var ranking := {} ## the official result, once it is there
+var rank_news := {} ## what a ranked match did to this player's rank
 
 var _main: Main
 var _number := -1 ## which match of this room
@@ -65,6 +66,8 @@ func build(ui: Node) -> void:
 	lobby = LobbyScreen.new()
 	lobby.visible = false
 	lobby.enter.connect(func(code: String, player_name: String) -> void: net.enter(code, player_name))
+	lobby.enter_ranked.connect(func(player_name: String) -> void: net.enter_ranked(player_name))
+	_main.ranks.changed.connect(func() -> void: lobby.show_rank(_main.ranks.profile))
 	lobby.ready_pressed.connect(func(on: bool) -> void: net.say({"t": "ready", "on": on}))
 	lobby.start_pressed.connect(func() -> void: net.say({"t": "start"}))
 	lobby.add_bot.connect(func(tier: String) -> void: _wish_bots(tier))
@@ -101,7 +104,15 @@ func show_lobby() -> void:
 	_end()
 	_main.go_title()
 	_main.title.visible = false
-	lobby.open(net.room, net.id)
+	if is_ranked(): # that room is done; the next match is with others
+		net.enter_ranked(Settings.player_name)
+		lobby.show_queue({})
+	else:
+		lobby.open(net.room, net.id)
+
+
+func is_ranked() -> bool:
+	return net.room.has("guests")
 
 
 func leave() -> void:
@@ -142,7 +153,7 @@ func _on_room(room: Dictionary) -> void:
 		_begin(room)
 	elif playing or _main.results.visible or board.visible:
 		_tell_results()
-	else:
+	elif not room.get("over", false):
 		lobby.open(room, net.id)
 		_main.title.visible = false
 	for slot: int in _others: # whoever lost the connection stands still, then disappears
@@ -160,6 +171,7 @@ func _begin(room: Dictionary) -> void:
 	_number = int(room.match)
 	_entered = 0
 	ranking = {}
+	rank_news = {}
 	_locked = {}
 	_pictures.clear()
 	_rounds.clear()
@@ -221,6 +233,13 @@ func _on_message(m: Dictionary) -> void:
 		_bot_hears(m)
 		return
 	match m.t:
+		"queue", "cancelled":
+			if not playing:
+				lobby.show_queue(m)
+		"rank":
+			rank_news = m
+			_main.ranks.look()
+			_tell_results()
 		"take":
 			if playing:
 				_run_bot(m)
@@ -640,6 +659,8 @@ func _tell_results() -> void:
 		var first := not board.has(ranking)
 		board.show_ranking(ranking, _rounds, net.slot, _main.round_state.theme.title if _main.round_state.theme else "")
 		board.hint(MatchBoard.TO_JUDGES if offered and _entered == 0 else "")
+		if not rank_news.is_empty():
+			board.show_rank(rank_news)
 		_main.results.match_button("See the ranking", true)
 		if first and _main.results.visible and not _main.results.revealing() and not _main.results.asking():
 			open_board()

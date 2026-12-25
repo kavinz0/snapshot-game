@@ -27,6 +27,7 @@ var finder_view: Viewfinder
 var title: TitleScreen
 var pause: PauseMenu
 var entries := Entries.new()
+var ranks := Ranks.new()
 var editor: EditScreen
 var results: ResultsScreen
 var roll: PhotoRollView
@@ -165,6 +166,9 @@ func _build_front() -> void:
 	add_child(entries)
 	pause.forget_entries.connect(entries.forget)
 	entries.gone.connect(pause.entries_gone)
+	add_child(ranks)
+	pause.forget_rank.connect(ranks.forget)
+	ranks.gone.connect(pause.rank_gone)
 	loading = LoadingScreen.new()
 	loading.back.connect(func() -> void:
 		loading.leave()
@@ -469,9 +473,11 @@ func _open_editor() -> void:
 
 
 func open_online(code := "") -> void:
+	ranks.look()
 	enter_map(func() -> void:
 		title.visible = false
-		online.lobby.open({}, "", code))
+		online.lobby.open({}, "", code)
+		online.lobby.show_rank(ranks.profile))
 
 
 ## The player sends in their photos before the clock runs out.
@@ -571,7 +577,7 @@ func _pause() -> void:
 	player.active = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Sfx.hold_music(not live)
-	pause.open(true, live)
+	pause.open(true, live, live and online.is_ranked())
 
 
 func _resume() -> void:

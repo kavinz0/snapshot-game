@@ -610,6 +610,7 @@ func _online() -> void:
 			lobby.open(alone, "0")
 			lobby.tick(1.0)
 			check(lobby._status.text.contains("Bots join in 14") == (fill > 0.0), "alone: %s" % lobby._status.text)
+		await _ranked_lobby(lobby, people, size)
 		lobby.free()
 		var board := MatchBoard.new()
 		view.add_child(board)
@@ -633,15 +634,100 @@ func _online() -> void:
 			check("lower" in board._note.text and "judging" in board._note.text, "the star is still explained: " + board._note.text)
 			board.hint("")
 			check("judging" not in board._note.text and "lower" in board._note.text, "without a hint it is as before")
+			await _ranked_board(board, list, rounds, size)
 		board.free()
 		for live: bool in [false, true]:
 			var menu := PauseMenu.new()
 			view.add_child(menu)
 			Settings.entry_code = "ab".repeat(16)
-			menu.open(true, live)
+			Settings.rank_code = "cd".repeat(16)
+			menu.open(true, live, live)
 			await _audit_online(menu, size, "menu in a match" if live else "pause menu")
+			check(("last" in menu._leave.text) == live, "whoever leaves a ranked match is told what it costs: " + menu._leave.text)
 			menu.free()
 			Settings.entry_code = ""
+			Settings.rank_code = ""
+
+
+## Looking for a ranked match, and its room.
+func _ranked_lobby(lobby: LobbyScreen, people: Array, size: Vector2i) -> void:
+	lobby.open({}, "")
+	lobby.show_rank({"offered": false})
+	check(not lobby._ranked.visible, "a server without a database offers no ranked play")
+	var player := {"points": 778, "games": 40}
+	for p: Variant in [null, {"points": null, "games": 2}, player]:
+		lobby.show_rank({"offered": true, "placements": 5, "player": p})
+		await _audit_online(lobby, size, "the way into ranked play")
+		check(lobby._ranked.visible and lobby._rank_text.text == ("78 / 100 RR" if p == player else "Placement matches: %d/5" % (2 if p else 0)), "%s: %s" % [lobby._rank_title.text, lobby._rank_text.text])
+	var asked := []
+	lobby.enter_ranked.connect(func(who: String) -> void: asked.append(who))
+	lobby._name.text = "Mira"
+	lobby._ranked_button.pressed.emit()
+	check(asked == ["Mira"], "the button looks for a match")
+	for m: Array in [
+		[{"waited": 0, "looking": 1, "near": 1, "need": 8}, ["Nobody else"], ["8"]],
+		[{"waited": 20, "looking": 5, "near": 3, "need": 6}, ["4 others are looking", "2 of them"], ["6"]],
+		[{"waited": 40, "looking": 4, "near": 4, "need": 4}, ["3 others are looking, all of them close"], []],
+		[{"waited": 200, "looking": 2, "near": 1, "need": 3}, ["1 other is looking", "not close"], ["3", "long time"]],
+		[{"busy": true}, ["still running"], []],
+		[{"away": true}, ["does not answer"], []],
+		[{"cancelled": true}, ["called off"], []]]:
+		lobby.show_queue(m[0])
+		await _audit_online(lobby, size, "looking for a ranked match")
+		check(lobby._queue.visible and not lobby._entry.visible and not lobby._room.visible, "the queue has its own page")
+		check(m[1].all(func(t: String) -> bool: return t in lobby._looking.text) and m[2].all(func(t: String) -> bool: return t in lobby._needed.text), "%s / %s" % [lobby._looking.text, lobby._needed.text])
+	lobby.show_queue({"waited": 75, "looking": 1, "near": 1, "need": 3})
+	lobby.tick(0.0)
+	check(lobby._waited.text == "1:15", "and says how long it has been: " + lobby._waited.text)
+	var eight := people.duplicate(true)
+	for i in eight.size():
+		eight[i].erase("bot")
+		eight[i].merge({"name": "WWWWWWWWWWWWWWWW", "points": null if i == 2 else 1499 - i * 100, "on": i < 6}, true)
+	var room := {"code": "ABCDEFGH", "open": false, "guests": 8, "over": false, "mode": "diamond", "host": "0", "phase": "lobby", "auto": 0.0, "now": 0.0, "match": 0, "seed": 1, "start": 0.0, "wish": "", "theme": "", "players": eight.slice(0, 6)}
+	lobby.open(room, "0")
+	lobby.tick(1.0)
+	await _audit_online(lobby, size, "a ranked room")
+	check(lobby._title.text == "Ranked match" and "2 more" in lobby._status.text, "%s: %s" % [lobby._title.text, lobby._status.text])
+	check(lobby._slots[0].note.text == "Diamond I" and lobby._slots[2].note.text == "Unranked", "everybody's rank: %s, %s" % [lobby._slots[0].note.text, lobby._slots[2].note.text])
+	check(not (lobby._ready_button.visible or lobby._start.visible or lobby._theme_button.visible or lobby._letters.visible or lobby._copy.visible or lobby._invite_row.visible), "nothing to decide, and no code to hand on")
+	room.auto = 5.0
+	lobby.open(room, "0")
+	lobby.tick(1.0)
+	check(lobby._status.text == "Starts in 4", lobby._status.text)
+	room.erase("guests")
+	room.phase = "lobby"
+	lobby.open(room, "0")
+	check(lobby._ready_button.visible and lobby._start.visible and lobby._letters.visible and lobby._copy.visible, "an ordinary room afterwards has everything again")
+
+
+## The rank below the ranking, for everything the server can say.
+func _ranked_board(board: MatchBoard, list: Array, rounds: Dictionary, size: Vector2i) -> void:
+	check(not board._rank.visible, "no rank in a match that is not ranked")
+	list[-1].gone = true
+	await _frames(2)
+	board.show_ranking({"list": list, "rated": true}, rounds, 0)
+	check(board._rank.visible and "Saving" in board._rank_title.text, board._rank_title.text)
+	await _audit_online(board, size, "ranked, saving")
+	check(board._lines[-1].find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "Left"), "whoever left is marked")
+	var parts := {"result": -20, "opponents": -12, "photos": -4, "objectives": -3, "consistency": 2}
+	for m: Array in [
+		[{"placement": 2, "before": null, "after": null, "change": null, "parts": null, "step": ""}, "Placement match 2 of 5", ""],
+		[{"placement": 5, "before": null, "after": 640, "change": null, "parts": null, "step": "placed"}, "Placed in Gold III", ""],
+		[{"placement": 0, "before": 778, "after": 799, "change": 21, "parts": parts, "step": ""}, "Gold II", "+21"],
+		[{"placement": 0, "before": 790, "after": 811, "change": 21, "parts": parts, "step": "promotion"}, "Promoted to Gold I", "+21"],
+		[{"placement": 0, "before": 1500, "after": 1478, "change": -22, "parts": parts, "step": "demotion"}, "Down to Diamond I", "-22"],
+		[{"placement": 0, "before": 1210, "after": 1200, "change": -28, "parts": parts, "step": "shield"}, "Diamond III", "-10"],
+		[{"placement": 0, "before": 2300, "after": 2321, "change": 21, "parts": parts, "step": ""}, "Apex", "+21"],
+		[{"why": "failed"}, "could not be saved", ""], [{"why": "open"}, "did not agree", ""]]:
+		board.show_rank(m[0])
+		await _audit_online(board, size, "ranked, " + m[1])
+		check(m[1] in board._rank_title.text and board._rank_change.text == m[2], "%s %s" % [board._rank_title.text, board._rank_change.text])
+		check(board._parts.visible == (m[2] != ""), "with what it is made of")
+	check(board._main_button.text == "Find another match", board._main_button.text)
+	list[-1].erase("gone")
+	board.show_ranking({"list": list}, rounds, 0)
+	await _frames(2)
+	check(not board._rank.visible and board._main_button.text == "Back to the lobby", "the next ordinary match has none")
 
 
 ## Every theme with the longest objectives it can ask for, alone and online.
@@ -862,8 +948,23 @@ func _deleting() -> void:
 	menu.entries_gone(true)
 	check(asked[0] == 2 and not menu._entries_button.visible and "deleted" in menu._entries_text.text, "and success too: " + menu._entries_text.text)
 	check(view.gui_get_focus_owner() != null and view.gui_get_focus_owner().is_visible_in_tree(), "the keyboard still has a place")
-	menu.free()
 	Settings.entry_code = ""
+	menu.open(false)
+	check(not menu._rank.visible, "never played ranked, nothing to delete")
+	var ranked := [0]
+	menu.forget_rank.connect(func() -> void: ranked[0] += 1)
+	Settings.rank_code = "cd".repeat(16)
+	menu.open(false)
+	check(menu._rank.visible and "rank" in menu._rank.text.text.to_lower() and not menu._entries.visible, menu._rank.text.text)
+	menu._rank.button.pressed.emit()
+	menu._rank.button.pressed.emit()
+	check(ranked[0] == 1 and asked[0] == 2, "the rank has a question of its own")
+	menu.rank_gone("in a match")
+	check("match" in menu._rank.text.text and menu._rank.button.visible, menu._rank.text.text)
+	menu.rank_gone("")
+	check("deleted" in menu._rank.text.text and not menu._rank.button.visible, menu._rank.text.text)
+	menu.free()
+	Settings.rank_code = ""
 
 
 ## The stars in the editor: they follow the edit, keep up with a moving slider, and agree with the

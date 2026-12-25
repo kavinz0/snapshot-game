@@ -17,6 +17,7 @@ var soft_flash := false ## a disruption is an even veil instead of static
 var challenge_day := "" ## the day that challenge_best belongs to
 var challenge_best := 0
 var player_name := "" ## what others in a match see
+var rank_code := "" ## random; whoever has it has the rank. Another one than entry_code, so nobody can match the two
 var entry_code := "" ## random; whoever has it owns the photos entered for judging. "" before the first one
 
 var presets: Array[Dictionary] = Presets.defaults()
@@ -187,6 +188,7 @@ func use_scratch() -> void:
 	challenge_day = ""
 	challenge_best = 0
 	entry_code = ""
+	rank_code = ""
 	Album.folder = OS.get_temp_dir().path_join("snapshot_album_%d/" % OS.get_process_id()) # tests run side by side
 	_bind()
 
@@ -244,15 +246,30 @@ func played_theme(id: String) -> void:
 
 ## Stands for this player where photos are judged, instead of a name. Made up when it is first needed.
 func code_for_entries() -> String:
-	if entry_code == "":
-		entry_code = Crypto.new().generate_random_bytes(16).hex_encode()
+	return _code_for("entry_code")
+
+
+## Stands for this player in ranked play. Made up with the first search for a match.
+func code_for_rank() -> String:
+	return _code_for("rank_code")
+
+
+func _code_for(what: String) -> String:
+	if get(what) == "":
+		set(what, Crypto.new().generate_random_bytes(16).hex_encode())
 		save()
-	return entry_code
+	return get(what)
 
 
 ## After their entries were deleted. The next one gets a new code, so nothing connects the two.
 func forget_entries() -> void:
 	entry_code = ""
+	save()
+
+
+## After everything about this player in ranked play was deleted.
+func forget_rank() -> void:
+	rank_code = ""
 	save()
 
 
@@ -276,4 +293,4 @@ func record_round(total: int) -> String:
 
 
 func _saved() -> Array[String]:
-	return ["mouse_sensitivity", "invert_y", "camera_motion", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile", "player_name", "soft_flash", "challenge_day", "challenge_best", "entry_code"]
+	return ["mouse_sensitivity", "invert_y", "camera_motion", "reduced_effects", "volume", "effects_volume", "music_volume", "graphics_profile", "player_name", "soft_flash", "challenge_day", "challenge_best", "entry_code", "rank_code"]

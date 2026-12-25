@@ -139,6 +139,11 @@ test('while the last match runs there is no second one', async (t) => {
 	await m.store.release(m.rooms[0].code);
 	await m.two.step();
 	assert.equal(left.last('queue').looking, 1);
+	for (let n = 11; n <= 17; n++) await m.add(m.one, n);
+	await m.one.step(); // the other copy finds the next match for them
+	assert.equal(m.rooms.length, 2);
+	await m.two.step();
+	assert.deepEqual(left.last('go'), { t: 'go', room: m.rooms[1].code }, 'and gets into the next one, wherever it is');
 });
 
 test('without the database everybody hears that ranked play is away', async (t) => {
