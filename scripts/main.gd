@@ -95,6 +95,8 @@ func _ready() -> void:
 		title.skip()
 		open_online(code)
 	elif PerfTest.requested():
+		if not OS.has_feature("web"): # loading waits for drawn frames, too
+			add_child(load("res://scripts/dev/hidden_window.gd").new())
 		title.skip()
 		enter_map(func() -> void: add_child(PerfTest.new(self)))
 	elif RedrawTest.requested():

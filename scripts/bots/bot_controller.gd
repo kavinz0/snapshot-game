@@ -9,6 +9,8 @@ const VIEWS := 1 ## places imagined in one tick
 const NEAR := 0.45 ## metres that count as arrived
 const STUCK := 0.35 ## seconds without getting closer
 
+static var _last_thought := -1 ## the step in which one of the bots on this device last made up its mind
+
 var slot := 0
 var is_like: BotPersonality
 var rng := RandomNumberGenerator.new()
@@ -86,7 +88,8 @@ func _physics_process(delta: float) -> void:
 	if photography.thinking:
 		photography.step(VIEWS)
 	_think_in -= delta
-	if _think_in <= 0.0:
+	if _think_in <= 0.0 and _last_thought != Engine.get_physics_frames(): # the others wait for the next step
+		_last_thought = Engine.get_physics_frames()
 		_think_in = is_like.think * rng.randf_range(0.85, 1.15)
 		eyes.look(camera.pose().xform.origin, body.yaw, body.pitch, decisions.target)
 		if thinking:

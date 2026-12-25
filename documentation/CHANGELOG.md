@@ -1,15 +1,23 @@
 # Changelog
 
-## Next
+## 0.10.0 (25 December 2026): Movement and bots
 
 Added
+- Bots for casual matches in three tiers and six styles. They have the body, camera and clock of a player, see only what is in front of them, and never learn the points of a photo. They are always labeled as bots
+- A quick match looks for people first. After 15 seconds bots take the free places, and they make room when somebody joins
+- The host of a private match can add Casual, Skilled or Expert bots
 - Walking slowly, starts and stops that take a moment, a view that breathes when you stand still
 - Steps that sound like the ground they land on, your own and those of others nearby
 - Others jump, land, slide, lean, walk backwards and turn their heads, and move along curves
 - "Camera movement" in the settings: full, half or off. It replaces the switch "Head bob" and keeps what you had chosen
 
+Changed
+- After a match with bots alone the next one starts when you are ready, not by itself
+
 Fixed
 - Others held their arms backwards while photographing
+- "Slow connection" appeared when the device itself had stopped for a moment, for example in a hidden tab
+- Your own name was cut in the ranking. "You" now stands below it
 
 ## 0.9.0 (23 December 2026): Entries for judging
 

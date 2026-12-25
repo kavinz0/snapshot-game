@@ -27,11 +27,14 @@ func choose(objectives: Array[Objective], known: Dictionary, from: Vector3, now:
 			open.append(i)
 	if open.is_empty():
 		return {}
+	var suits := {} # objective index -> its subjects, sorted out once and not at every step of every order
+	for i in open:
+		suits[i] = _suitable(objectives[i], known, free)
 	if _like.route == "whole" and open.size() > 1:
-		return _shortest_round(open, objectives, known, from, free)
+		return _shortest_round(open, objectives, suits, from)
 	var best := {}
 	for i in open:
-		var c := _best_subject(objectives[i], known, from, free)
+		var c := _best_subject(objectives[i], suits[i], from)
 		if c.is_empty():
 			continue
 		c.index = i
@@ -42,34 +45,41 @@ func choose(objectives: Array[Objective], known: Dictionary, from: Vector3, now:
 	return best
 
 
-func _best_subject(o: Objective, known: Dictionary, from: Vector3, free: Callable) -> Dictionary:
-	var best := {}
+## The known subjects that this objective accepts and that are within reach: [{id, at, extra, moves}].
+func _suitable(o: Objective, known: Dictionary, free: Callable) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
 	for id: String in known:
 		var k: Dictionary = known[id]
-		if not o.accepts(k.subject.kind) or (o.contested and not free.call(id)):
-			continue
-		var way := Vector2(k.at.x - from.x, k.at.z - from.z).length()
-		var cost: float = way / PACE * (1.0 + _like.likes.far)
-		cost += (0.0 if k.sure else LOOKING) + k.tried * LOOKING
-		if best.is_empty() or cost < best.cost:
-			best = {"id": id, "cost": cost, "at": k.at}
-	if best.is_empty():
+		if o.accepts(k.subject.kind) and (not o.contested or free.call(id)):
+			out.append({"id": id, "at": k.at, "extra": (0.0 if k.sure else LOOKING) + k.tried * LOOKING, "moves": k.subject.moves})
+	return out
+
+
+func _best_subject(o: Objective, suitable: Array[Dictionary], from: Vector3) -> Dictionary:
+	var one := {}
+	var least := INF
+	for k in suitable:
+		var cost: float = Vector2(k.at.x - from.x, k.at.z - from.z).length() / PACE * (1.0 + _like.likes.far) + k.extra
+		if cost < least:
+			least = cost
+			one = k
+	if one.is_empty():
 		return {}
-	best.cost += TRICKY[o.rule]
-	best.cost -= _like.likes.animal if known[best.id].subject.moves else 0.0
+	var best := {"id": one.id, "cost": least + TRICKY[o.rule], "at": one.at}
+	best.cost -= _like.likes.animal if one.moves else 0.0
 	best.cost -= _like.likes.ruled if o.rule != Objective.Rule.SHOW else 0.0
 	best.cost -= _like.likes.shared if o.shared else 0.0
 	return best
 
 
 ## Tries every order of the open objectives, at most 120.
-func _shortest_round(open: Array[int], objectives: Array[Objective], known: Dictionary, from: Vector3, free: Callable) -> Dictionary:
+func _shortest_round(open: Array[int], objectives: Array[Objective], suits: Dictionary, from: Vector3) -> Dictionary:
 	var best := {"cost": INF}
-	_go_on(open, objectives, known, from, free, 0.0, 1.0, {}, best)
+	_go_on(open, objectives, suits, from, 0.0, 1.0, {}, best)
 	return best.first if best.has("first") else {}
 
 
-func _go_on(open: Array[int], objectives: Array[Objective], known: Dictionary, at: Vector3, free: Callable, cost: float, weight: float, first: Dictionary, best: Dictionary) -> void:
+func _go_on(open: Array[int], objectives: Array[Objective], suits: Dictionary, at: Vector3, cost: float, weight: float, first: Dictionary, best: Dictionary) -> void:
 	if cost >= best.cost + 60.0: # likes can lower it again, but not by more
 		return
 	if open.is_empty():
@@ -78,12 +88,12 @@ func _go_on(open: Array[int], objectives: Array[Objective], known: Dictionary, a
 			best.first = first
 		return
 	for i in open:
-		var c := _best_subject(objectives[i], known, at, free)
+		var c := _best_subject(objectives[i], suits[i], at)
 		var rest := open.duplicate()
 		rest.erase(i)
 		if c.is_empty():
-			_go_on(rest, objectives, known, at, free, cost + 40.0, weight, first, best)
+			_go_on(rest, objectives, suits, at, cost + 40.0, weight, first, best)
 			continue
 		c.index = i
 		# What is done early is certain, so a liking counts most for the first steps.
-		_go_on(rest, objectives, known, c.at, free, cost + c.cost * weight, weight * 0.97, first if not first.is_empty() else c, best)
+		_go_on(rest, objectives, suits, c.at, cost + c.cost * weight, weight * 0.97, first if not first.is_empty() else c, best)

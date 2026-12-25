@@ -66,7 +66,8 @@ func can_stand(p: Vector2) -> bool:
 
 
 func wet(p: Vector2) -> bool:
-	return can_stand(p) and _grid.get_point_weight_scale(_cell(p)) == WADING
+	var c := _cell(p)
+	return _grid.region.has_point(c) and _data.ways[c.y * int(ParkData.SIZE) + c.x] == 2
 
 
 ## The nearest place to `p` where somebody can stand.
@@ -109,9 +110,18 @@ func straight(a: Vector2, b: Vector2) -> bool:
 	var n := ceili(a.distance_to(b) / 0.5)
 	var side := (b - a).normalized().orthogonal() * 0.35
 	var dry := not wet(a)
+	# Reads the map directly: this runs hundreds of times for one way.
+	var ways := _data.ways
+	var wide := int(ParkData.SIZE)
+	var at := a + Vector2.ONE * ParkData.SIZE * 0.5
+	var step := (b - a) / maxi(n, 1)
 	for i in range(1, n + 1):
-		var p := a.lerp(b, float(i) / n)
-		if not can_stand(p + side) or not can_stand(p - side) or (dry and i < n and wet(p)):
+		var p := at + step * i
+		var left := p + side
+		var right := p - side
+		if ways[int(left.y) * wide + int(left.x)] == 0 or ways[int(right.y) * wide + int(right.x)] == 0:
+			return false
+		if dry and i < n and ways[int(p.y) * wide + int(p.x)] == 2:
 			return false
 	return true
 

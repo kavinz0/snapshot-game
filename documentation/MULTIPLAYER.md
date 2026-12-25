@@ -1,6 +1,6 @@
 # Multiplayer
 
-Two to eight players run through the same park at the same time, share two objectives, have three of their own and are ranked together. Play it at https://play-snapshot.vercel.app.
+Two to eight players, people or labeled bots, run through the same park at the same time, share two objectives, have three of their own and are ranked together. Play it at https://play-snapshot.vercel.app.
 
 ## Parts
 
@@ -28,7 +28,7 @@ Every match is 8 s with the theme, 3 s of countdown, 90 s of photography and 120
 
 ## A match
 
-1. **Lobby.** Quick match, a new private match, or a friend's four-letter code. An invite link carries the code. It starts when everybody is ready, when the host presses Start now, or in a quick match after 20 s. The host of a private match can ask for a theme.
+1. **Lobby.** Quick match, a new private match, or a friend's four-letter code. An invite link carries the code. It starts when everybody is ready, when the host presses Start now, or in a quick match after 20 s. If nobody comes, bots join a quick match after 15 s. The host of a private match can ask for a theme.
 2. **Theme.** The server draws it when the match starts: not one the room or its players had lately, unless the host asked for one. Everybody sees it with their objectives for eight seconds.
 3. **Photography.** Ten positions a second, 13 bytes each. Others are drawn a quarter of a second in the past, between two known positions, so uneven arrival does not show.
 4. **Each photo** sends its time, position, direction, zoom and focus, and a 128 × 72 copy. The server checks the time, the number of uses, the pace and the distance from the last known position.
@@ -65,6 +65,22 @@ Rules and numbers: [GAMEPLAY_SYSTEMS.md](GAMEPLAY_SYSTEMS.md). The messages:
 Whoever comes back after a lost connection hears which photos arrived (`kept`), which were lost (`lost`) and what is out of reach (`taken`).
 
 `data/subjects.json` tells the server where each animal lives, so it can refuse a claim from the other end of the park. After moving animals, write it again: `tools/gd.sh 60 --headless res://tests/run_tests.tscn -- write-subjects`.
+
+## Bots
+
+What they are and why they are fair: [BOTS.md](BOTS.md). The messages:
+
+| Message | From | Says |
+| --- | --- | --- |
+| `room` with `fill`, players with `bot` | server, to all | When bots will come, and who is one, with tier and style |
+| `bots` with `of` | host of a private match | The tiers of all bots that should be there |
+| `take` | server | Run this bot: its place, name, tier, style and, if it has played already, its photos and where it stood |
+| `shot`, `edit`, `submit` with `as` | player | The same as for a player, for the bot in this place |
+| `lost`, `refused` with `as` | server | What a player would hear, for this bot |
+| Bytes that begin with 5 | player | Where all bots of this device are, ten times a second |
+| Bytes that begin with 6 | player | The small copy of a bot's photo |
+
+The server believes messages about a bot only from the browser that runs it. After one person has played alone with bots, the next match waits until that person is ready.
 
 ## Entries for judging
 
@@ -129,5 +145,6 @@ Not built, on purpose. `match_modes.json` already holds the six proposed tiers a
 | --- | --- |
 | `cd web && npm test` | Whole matches in the room code, on a clock the test moves |
 | `node tools/net_test.mjs 4` | Five real copies of the game play one match at four times speed, about a minute. One loses the line, one quits, one is late, one is too late. `1` plays it in real time |
+| `node tools/bot_net_test.mjs 4` | Four real copies: people and bots in one match, a bot that is handed over, and one person alone with bots |
 | `node tools/net_load.mjs wss://… 8 20` | Simulated players against any server: lag, loss, data |
 | `tools/shots_online.sh out` | Five windows play a real match and it is photographed |

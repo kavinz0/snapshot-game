@@ -762,6 +762,52 @@ func test_the_last_words_of_the_server_are_heard() -> void:
 	c.free()
 
 
+## The first answer of a server that needs `far` ms, to a client whose own device stops for `stall` ms.
+func _first_trip(far: int, stall: int) -> float:
+	var listener := TCPServer.new()
+	check(listener.listen(0, "127.0.0.1") == OK, "a port is free")
+	var client := NetClient.new()
+	client.url = "ws://127.0.0.1:%d" % listener.get_local_port()
+	client.enter("ABCD", "Ana")
+	var server := WebSocketPeer.new()
+	var due := 0
+	var answer := ""
+	for i in 1000:
+		if listener.is_connection_available():
+			server.accept_stream(listener.take_connection())
+		server.poll()
+		while server.get_available_packet_count() > 0:
+			var m: Dictionary = JSON.parse_string(server.get_packet().get_string_from_utf8())
+			if m.t == "hello":
+				server.send_text(JSON.stringify({"t": "welcome", "token": "x", "id": "1", "slot": 0, "kept": [], "lost": []}))
+			elif m.t == "ping" and answer == "":
+				answer = JSON.stringify({"t": "pong", "c": m.c, "s": 0.0})
+				due = Time.get_ticks_msec() + far
+				if stall > 0:
+					server.send_text(answer)
+					server.poll()
+					OS.delay_msec(stall)
+		if answer != "" and stall == 0 and Time.get_ticks_msec() >= due:
+			server.send_text(answer)
+			server.poll()
+			due += 1000000
+		client._process(0.0)
+		if client.round_trip > 0.0:
+			break
+		OS.delay_msec(2)
+	var trip := client.round_trip
+	listener.stop()
+	client.free()
+	return trip
+
+
+func test_a_device_that_stops_is_not_a_slow_line() -> void:
+	var trip := _first_trip(500, 0)
+	check(trip > 0.45, "a server far away is slow: %.2f s" % trip)
+	trip = _first_trip(0, 700)
+	check(trip > 0.0 and trip < 0.1, "a hidden tab or a slow frame is not: %.2f s" % trip)
+
+
 ## How long until somebody who moves like this has reached a speed, in seconds.
 func _until_speed(from: Vector3, goal: Vector3, done: Callable, rate := 60) -> float:
 	var v := from
@@ -895,6 +941,21 @@ func test_ways_through_the_park() -> void:
 		check(blocked == 0, "that leads through no tree")
 	var over := nav.path(Vector2(2, -46), Vector2(34, -30))
 	check(nav.length(over) < 50.0 and not Array(over).any(func(p: Vector2) -> bool: return nav.wet(p)), "over the bridge, with dry feet: %.0f m" % nav.length(over))
+	var pond := Vector2(3, -3)
+	check(nav.wet(nav.nearest(pond)) and not nav.wet(spawn), "it knows what is water")
+	var wet_steps := 0
+	var straightened := 0
+	for i in 24: # between two dry places around the lake, never through it to save a corner
+		var a := nav.nearest(pond + Vector2(44, 0).rotated(TAU * i / 24.0))
+		var b := nav.nearest(pond + Vector2(44, 0).rotated(TAU * (i + 3) / 24.0))
+		var way := nav.path(a, b)
+		if nav.wet(a) or nav.wet(b) or way.size() < 2 or Array(way).any(func(p: Vector2) -> bool: return nav.wet(p)):
+			continue
+		straightened += 1
+		for k in range(1, way.size()):
+			for n in 20:
+				wet_steps += 1 if nav.wet(way[k - 1].lerp(way[k], n / 20.0)) else 0
+	check(straightened > 6 and wet_steps == 0, "%d ways between dry corners, %d steps in the water" % [straightened, wet_steps])
 	var round_lake := nav.path(Vector2(-26, 30), Vector2(33, 30))
 	check(nav.length(round_lake) < 90.0, "along the shore: %.0f m" % nav.length(round_lake))
 	check(nav.path(spawn, Vector2(3, -3)).size() > 1, "into the lake, if it has to be")

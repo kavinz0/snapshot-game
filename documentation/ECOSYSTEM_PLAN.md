@@ -19,11 +19,11 @@ Written 25 December 2026, before any code of this part. What exists stays; each 
 
 ## Order
 
-1. Audit (this page)
-2. Natural movement
-3. One Casual bot
-4. Skilled and Expert bots
-5. Bots in casual matches
+1. Audit (this page). **Done**
+2. Natural movement. **Done** in 0.10.0
+3. One Casual bot. **Done** in 0.10.0
+4. Skilled and Expert bots. **Done** in 0.10.0
+5. Bots in casual matches. **Done** in 0.10.0, see [BOTS.md](BOTS.md)
 6. Ranked rating and matchmaking
 7. Ranks on every screen
 8. Community rounds and themes

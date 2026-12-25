@@ -33,7 +33,7 @@ var kept: Array = [] ## numbers of the photos that the server has, as of the las
 var lost: Array = [] ## {n, id, by}: photos of a subject that somebody else got first
 var bots: Array = [] ## places of the bots that this device runs, as of the last time we joined
 var entered := 0 ## number of the photo entered for judging, as of the last time we joined
-var round_trip := 0.0 ## seconds
+var round_trip := 0.0 ## seconds on the line, without the time this device itself stood still
 
 var _socket: WebSocketPeer
 var _token := ""
@@ -43,6 +43,8 @@ var _tries := 0
 var _knocks := 0
 var _retry_at := 0.0
 var _ping_at := 0.0
+var _looked := 0.0 ## when we last looked for answers
+var _still := 0.0 ## the longest time without looking, since the last ping
 var _heard := 0.0
 var _greeted := false
 var _offset := 0.0 ## server time minus this device's time
@@ -188,6 +190,8 @@ func _process(_delta: float) -> void:
 		if _wanted and _retry_at > 0.0 and _local() >= _retry_at:
 			_connect()
 		return
+	_still = maxf(_still, _local() - _looked)
+	_looked = _local()
 	_socket.poll()
 	match _socket.get_ready_state():
 		WebSocketPeer.STATE_OPEN:
@@ -212,6 +216,7 @@ func _process(_delta: float) -> void:
 			if _socket and online and _local() >= _ping_at:
 				_ping_at = _local() + (PING_EVERY if _samples.size() >= 5 else 0.15)
 				say({"t": "ping", "c": _local()})
+				_still = 0.0
 			if _socket and _local() - _heard > SILENT: # the line is dead but nobody said so
 				_socket.close(-1)
 				_lost()
@@ -259,7 +264,8 @@ func _hear(m: Dictionary) -> void:
 					best = s
 			_best_trip = best[0]
 			_offset = best[1]
-			round_trip = trip if round_trip == 0.0 else lerpf(round_trip, trip, 0.25)
+			var line := maxf(trip - _still, 0.001)
+			round_trip = line if round_trip == 0.0 else lerpf(round_trip, line, 0.25)
 		"no":
 			if m.why == "room" and _knocks < KNOCKS:
 				_knocks += 1

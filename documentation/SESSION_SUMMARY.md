@@ -1,17 +1,19 @@
 # Session summary
 
-Last updated 23 December 2026. Entries for judging, version 0.9.0.
+Last updated 25 December 2026. Movement and bots, version 0.10.0.
 
 ## State
 
-Playable at https://play-snapshot.vercel.app, alone or with up to eight players. Every round has a theme, shown before the clock starts. After an online match a player can enter one photo for judging; this is built and closed, because the site has no database key yet. A round is 90 seconds of photography and 120 seconds of editing, then results and one ranking for everyone. All timings and difficulties are in `data/match_modes.json`, which the game and the match server both read.
+Playable at https://play-snapshot.vercel.app, alone or with up to eight players. When nobody else is looking for a quick match, bots take the free places; they are labeled everywhere and play by the rules of a player ([BOTS.md](BOTS.md)). Every round has a theme, shown before the clock starts. After an online match a player can enter one photo for judging; this is built and closed, because the site has no database key yet. A round is 90 seconds of photography and 120 seconds of editing, then results and one ranking for everyone. All timings and difficulties are in `data/match_modes.json`, which the game and the match server both read.
 
 Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds finished milestones and is what the website shows. `development` and `feature/*` are for work in progress. The tested browser build lives on the branch `web-build`.
 
 ## Checked
 
-- `tools/test.sh`: all parts pass, the full 3:30 match among them. Match server: 43 of 43. The fifteen situations of the brief: [GAMEPLAY_SYSTEMS.md](GAMEPLAY_SYSTEMS.md).
+- `tools/test.sh`: all parts pass, the full 3:30 match among them. Match server: 58 of 58. The fifteen situations of the brief: [GAMEPLAY_SYSTEMS.md](GAMEPLAY_SYSTEMS.md).
 - `node tools/net_test.mjs 1`: five copies of the game play a real 3:30 match. Same objective sets, animals, captures, phases and ranking everywhere. Late, dropped, quitting and too-late players are handled, and a second match starts clean. Two of them enter a photo into a stand-in database, and one deletes it again.
+- `node tools/bot_net_test.mjs 4`: three people and five bots in one match, one person leaves and their bots go on elsewhere, both others count the same points. One person alone gets three labeled bots after 15 seconds.
+- Bots: ten rounds a tier with a referee for pace, places and camera; what they cannot see; real pictures and points of every tier.
 - The rules and access rights of the real table, with `supabase/tests/entries.sql`.
 - In the browser build: a match joined by invite, a photo entered, the page loaded again and the entry deleted from the main menu, with a stand-in database.
 - A whole online round in the browser build with three simulated players, on this computer. Joining and starting a match on the live site.
@@ -26,6 +28,7 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 - A controller in real hands. A round itself still needs mouse and keyboard.
 - Loading time on a slow connection or a slow computer.
 - A real Chromebook, or any Intel or ARM graphics chip. Whether a photo drawn again looks the same there: open `/?redraw` on one.
+- Whether bots are fun to play against. No person has played a whole match with them yet.
 - Eight people at eight computers. The most so far is five real copies of the game, or 16 simulated players.
 - School networks. Some block WebSockets; solo rounds work without them.
 - Mouse capture in normal Chrome. The test pane refuses it, so only the fallback was seen working.
@@ -39,11 +42,14 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 - Good photos score close together, 82 to 94 without an edit.
 - Water seen from close above shows oily-looking ripples. Wood and stone facing away from the sun are dark.
 - Wildlife does not react to players. Squirrels and birds are missing (Stage 5).
+- One run in six of the redraw test found one pixel in one of eleven pictures off by 7 of 255. Four runs after it were exact. The cause is unknown.
+- On a computer busy with other work, `net_test` at four times speed misses its limit for the positions of others (61 to 65 cm instead of 55; 40 to 43 on a quiet one).
+- A device runs the bots it was given. In a hidden browser tab they stand still with it.
 - Test windows drawn exactly on top of each other run very slowly on macOS. Give parallel runs different positions.
 
 ## Not built yet, on purpose
 
-- Ranked play. The tiers are in the configuration, closed until the owner approves.
+- Ranked play, community rounds, voting, gallery and rewards: steps 6 to 12 of [ECOSYSTEM_PLAN.md](ECOSYSTEM_PLAN.md). They need the database key and the owner's decision on how a player is recognised.
 - The power-ups Wildlife Whisperer and Lucky Moment. Both need the animals of Stage 5.
 - Choosing a map. There is only one.
 - The theme Life in Motion. It needs birds or running animals.
@@ -62,6 +68,7 @@ Repository: https://github.com/kavinz0/snapshot-game (public). `main` holds fini
 
 ## Next
 
-1. Themed competition with community judging: steps 1 to 3 of [COMPETITION_SYSTEM.md](COMPETITION_SYSTEM.md) are built. The owner sets the database key, first for preview deployments only. Opening entries to everybody needs advice on children's data first. Step 4, judging, needs a yes.
-2. [PLAN_COMPETITION.md](PLAN_COMPETITION.md) part B, the FIELDLINK wrist device. Part C, the home screen, became the main menu.
-3. Stage 5: wildlife, weather, sound.
+1. Step 6 of [ECOSYSTEM_PLAN.md](ECOSYSTEM_PLAN.md), ranked rating and matchmaking, after the owner's decisions.
+2. Themed competition with community judging: steps 1 to 3 of [COMPETITION_SYSTEM.md](COMPETITION_SYSTEM.md) are built. The owner sets the database key, first for preview deployments only. Opening entries to everybody needs advice on children's data first. Step 4, judging, needs a yes.
+3. [PLAN_COMPETITION.md](PLAN_COMPETITION.md) part B, the FIELDLINK wrist device. Part C, the home screen, became the main menu.
+4. Stage 5: wildlife, weather, sound.

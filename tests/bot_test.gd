@@ -110,6 +110,25 @@ func _senses() -> void:
 	b.camera.autofocus()
 	await _tick(6)
 	check(b.camera.hunting(), "and focusing takes time as well")
+
+	# Several on one device must not stop its picture.
+	# 1.5 ms alone, up to 2.9 beside other work; sorting anew for every photo took 12.
+	var fastest := INF
+	for i in 20:
+		var t := Time.get_ticks_usec()
+		b.planner.choose(b.round_state.objectives, b.eyes.known, b.body.global_position, main.director.now, b.within_reach)
+		fastest = minf(fastest, (Time.get_ticks_usec() - t) / 1000.0)
+	check(fastest < 4.0, "planning a whole round takes %.1f ms" % fastest)
+	for i in 3:
+		crew.add(2 + i, "casual", "explorer", 6 + i).thinking = false
+	await _tick(2)
+	for c in crew.bots:
+		c._think_in = 0.0
+	await _tick(2) # the signal comes before the step
+	var thought := crew.bots.filter(func(c: BotController) -> bool: return c._think_in > 0.0).size()
+	check(thought in [1, 2], "of four that want to think at once, %d did after two steps" % thought)
+	await _tick(4)
+	check(crew.bots.all(func(c: BotController) -> bool: return c._think_in > 0.0), "and soon all of them had their turn")
 	crew.clear()
 
 

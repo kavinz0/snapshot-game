@@ -532,27 +532,10 @@ func shot_online() -> void:
 	main.power_ups.changed.emit()
 	await _stand(-27.0, 27.0, Vector3(spot.x, main.park.data.height_at(spot.x, spot.y), spot.y))
 	await _save("online-power-ups")
-	for o in main.round_state.objectives:
-		for s in main._all:
-			if o.accepts(s.kind) and not o.done() and main.director.left() > 4.0:
-				var away := Vector3(7.0 if s.half.length() < 1.5 else 15.0, 0, 0)
-				var from := main.player.position
-				await _stand(s.global_position.x + away.x, s.global_position.z, s.global_position)
-				await _wait(from.distance_to(main.player.position) / 12.0) # the server refuses photos from people who jump across the park
-				for i in 12:
-					var at := s.global_position + away.rotated(Vector3.UP, TAU * i / 12.0)
-					if main.park.data.height_at(at.x, at.z) > 0.15:
-						await _stand(at.x, at.z, s.global_position, 2.0)
-						if main._finder.look(main.camera.pose(), main._all).any(func(x: Dictionary) -> bool: return o.judge(x, main.camera.pose(), main.park.data) == ""):
-							await main.shoot()
-							break
-	main.camera.set_raised(false)
+	await _photograph_all()
 	while not main.editor.visible:
 		await get_tree().process_frame
-	var ed := main.editor.session
-	for i in 5:
-		if ed.photos[i]:
-			ed.edits[i].set_look(Settings.presets[i % 3].look)
+	_edit_all()
 	await _wait(1.0)
 	main.submit()
 	while main.director.phase != MatchDirector.Phase.REVIEW or main.results.revealing():
@@ -584,6 +567,96 @@ func shot_online() -> void:
 	await _wait(0.4)
 	await _save("online-entry-settings")
 	main.pause.visible = false
+	on.leave()
+
+
+## Walks from subject to subject, no faster than anybody can, until every objective has its photo.
+func _photograph_all() -> void:
+	for o in main.round_state.objectives:
+		for s in main._all:
+			if o.accepts(s.kind) and not o.done() and main.director.left() > 4.0:
+				var away := Vector3(7.0 if s.half.length() < 1.5 else 15.0, 0, 0)
+				var from := main.player.position
+				await _stand(s.global_position.x + away.x, s.global_position.z, s.global_position)
+				await _wait(from.distance_to(main.player.position) / 12.0) # the server refuses photos from people who jump across the park
+				for i in 12:
+					var at := s.global_position + away.rotated(Vector3.UP, TAU * i / 12.0)
+					if main.park.data.height_at(at.x, at.z) > 0.15:
+						await _stand(at.x, at.z, s.global_position, 2.0)
+						if main._finder.look(main.camera.pose(), main._all).any(func(x: Dictionary) -> bool: return o.judge(x, main.camera.pose(), main.park.data) == ""):
+							await main.shoot()
+							break
+	main.camera.set_raised(false)
+
+
+func _edit_all() -> void:
+	var ed := main.editor.session
+	for i in 5:
+		if ed.photos[i]:
+			ed.edits[i].set_look(Settings.presets[i % 3].look)
+
+
+## The room of a private match, with the buttons for bots. Started by tools/shots_bots.sh.
+func shot_bots_lobby() -> void:
+	var on := main.online
+	var lobby := on.lobby
+	main.unattended = true
+	main.open_online()
+	await _wait(0.4)
+	lobby._name.text = "Ana"
+	lobby._go("")
+	while on.net.room.is_empty():
+		await get_tree().process_frame
+	await _wait(0.6)
+	await _save("bots-private")
+	for tier: String in ["casual", "skilled", "expert"]:
+		lobby.add_bot.emit(tier)
+		await _wait(0.5)
+	await _save("bots-invited")
+	on.leave()
+	await _wait(0.5)
+
+
+## A quick match for one person: nobody comes, so bots do. At real speed.
+func shot_bots() -> void:
+	var on := main.online
+	var lobby := on.lobby
+	main.unattended = true
+	main.open_online()
+	lobby._name.text = "Ana"
+	lobby._go("*")
+	while on.net.room.is_empty():
+		await get_tree().process_frame
+	await _wait(1.0)
+	await _save("bots-searching")
+	while on.net.room.players.size() < 2:
+		await get_tree().process_frame
+	await _wait(1.0)
+	await _save("bots-joined")
+	while main.director.phase != MatchDirector.Phase.PHOTOGRAPHY:
+		await get_tree().process_frame
+	await _wait(1.2)
+	for i in 4: # what the bots do, seen from a few steps behind them
+		var who: RemotePlayer = on._others.values()[i % on._others.size()]
+		var until := main.director.now + 4.0
+		while main.director.now < until:
+			var behind := who.position + (main.player.position - who.position).normalized() * 4.0
+			main.player.place(Vector3(behind.x, main.park.data.height_at(behind.x, behind.z), behind.z), main.player.yaw)
+			_turn_to(who.chest())
+			await get_tree().process_frame
+		await _save("bots-park-%d" % (i + 1))
+	await _wait(3.0)
+	await _photograph_all()
+	while not main.editor.visible:
+		await get_tree().process_frame
+	_edit_all()
+	await _wait(12.0) # the photos of the bots are developed now
+	main.submit()
+	while main.director.phase != MatchDirector.Phase.REVIEW or main.results.revealing() or not on.ranking.has("list"):
+		await get_tree().process_frame
+	on.open_board()
+	await _wait(3.0)
+	await _save("bots-ranking")
 	on.leave()
 
 

@@ -111,7 +111,7 @@ func _line(e: Dictionary, round_data: Dictionary, mine: bool) -> Control:
 	names.size_flags_horizontal = SIZE_EXPAND_FILL
 	names.size_flags_vertical = SIZE_SHRINK_CENTER
 	r.add_child(names)
-	var who := UiKit.label(e.name + ("  (you)" if mine else ""), 19, 660)
+	var who := UiKit.label(e.name, 19, 660)
 	who.custom_minimum_size.x = 150
 	who.clip_text = true
 	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -120,6 +120,8 @@ func _line(e: Dictionary, round_data: Dictionary, mine: bool) -> Control:
 	names.add_child(who)
 	if e.has("bot"):
 		names.add_child(UiKit.label("%s bot" % BotPersonality.file().tiers[e.bot.tier].title, 13, 600, UiKit.TIERS[e.bot.tier]))
+	elif mine:
+		names.add_child(UiKit.label("You", 13, 600, UiKit.MUTED))
 	var photos: Array = round_data.get("photos", [])
 	for i in RoundRules.OBJECTIVES:
 		r.add_child(_photo(photos[i] if i < photos.size() else null, int(e.photos[i]) if i < e.photos.size() else 0))

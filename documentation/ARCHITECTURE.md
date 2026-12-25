@@ -49,6 +49,7 @@ tools/bake  ->  assets/parks/evergreen/*.res  ->  EvergreenPark  ->  the running
 | Recipes | `photography/photo_recipe.gd`, `Main.redraw()` | Everything needed to draw a photo again: 224 bytes |
 | Entries for judging | `ui/results/entry_question.gd`, `net/online_match.gd`, `net/entries.gd`, `web/match/entries.mjs` | One photo per player and match. The server saves its own record of it. `entries.gd` deletes, and works without a park or a match |
 | Power-ups | `powerups/power_ups.gd` | Where they lie, what is carried, what each changes |
+| Bots | `scripts/bots/`, `data/bots.json` | A player without a person, see [BOTS.md](BOTS.md) |
 | Online | `scripts/net/`, `web/match/` | See [MULTIPLAYER.md](MULTIPLAYER.md) |
 | Animals | `scripts/wildlife/` | Position is a formula of the match clock |
 | Screens | `scripts/ui/` | Built from `ui_kit.gd` |

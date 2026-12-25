@@ -12,11 +12,13 @@ Needs Godot 4.7.2 at `/Applications/Godot.app`, or set `GODOT` to its path. Pyth
 | `tools/publish_web.sh` | Packs that build and publishes it, see below |
 | `node web/serve.mjs 8061` | The packed website and the match server on this computer |
 | `node tools/net_test.mjs 4` | Five copies of the game play one online match, about a minute. `1` for real speed. A theme as the second word plays that theme |
+| `node tools/bot_net_test.mjs 4` | Three people and five bots in one match, then one person alone, about a minute |
 | `npm test --prefix web` | Tests of the match server |
 | `node tools/stand_in_database.mjs 8095` | A stand-in for the database that forgets everything. Start the server with `SUPABASE_URL=http://127.0.0.1:8095 SUPABASE_SECRET_KEY=test` to try entries on this computer |
 | `tools/perf.sh quality` | Repeatable stress run (`performance`, `balanced`, `quality`) |
 | `tools/shots.sh out 1366x768 vista camera` | Real screenshots; names are the `shot_` functions in `scripts/dev/screenshot_driver.gd`. Set `AT=x,y` to run several side by side |
 | `tools/shots_online.sh out` | Photographs a real five-player match, about four and a half minutes |
+| `tools/shots_bots.sh out` | Photographs a real quick match with bots, about three and a half minutes |
 | `node tools/redraw_test.mjs` | Draws eleven photos from their recipes in the game and in two browsers and compares them |
 | `tools/shots.sh assets/themes 960x540 theme_pictures` | Takes the pictures of the themes again |
 | `tools/gd.sh 600 res://scenes/dev/themes.tscn` | Every theme and everything known about it |
@@ -32,6 +34,7 @@ In the game, press the key left of 1 (or F3) for the performance overlay. In a b
 - `tests/edit_test.gd`: sends real key and mouse events to the editing and results screens, presses every button, and checks that nothing overlaps, is cut off or leaves the screen at six window sizes, with the longest texts the game can produce.
 - `tests/menu_test.gd`: startup, every page of the menu with keys and controller, loading with a frame after every step, a missing map file, the album and the daily challenge.
 - `tests/net_test.gd`: one player of an online match, started five times by `tools/net_test.mjs`. It compares objectives, animals, phase times, positions and rankings between them.
+- `tests/bot_test.gd`: what bots cannot see or do, and rounds of every tier with a referee (`-- senses`, `-- rounds casual 1 6`, `-- points expert 1 4` with real pictures in a window). `tests/bot_net_test.gd` is one person of the online match with bots.
 - `web/match/room.test.mjs`: the match server's rules, including attempts to cheat it. `entries.test.mjs`: what may be entered and what reaches the database.
 - `supabase/tests/entries.sql`: run it in the SQL editor of the database. It checks the rules and access rights of the table and undoes everything it wrote.
 - `tests/redraw_test.gd`: a photo drawn again from its recipe is the same picture, whatever the graphics profile and wherever the player stands.

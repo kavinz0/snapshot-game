@@ -6,7 +6,8 @@ extends Node
 ##   browser: open the game with ?perf or ?perf=performance
 ## Seven other players run circles around the camera and every duck is out of reach, like the
 ## busiest online match; at the last stop the camera is disrupted. Add "alone"
-## (native: a third word, browser: &alone) to leave them out and see what they cost.
+## (native: a third word, browser: &alone) to leave them out and see what they cost, or "bots" to have
+## this device also think for seven bots, the most one can be asked to run.
 
 const STOPS := [
 	["spawn", -6.0, 47.0, false], ["dock", -7.0, 22.0, true], ["garden", 51.0, 6.0, false],
@@ -17,6 +18,12 @@ const SECONDS_PER_STOP := 1.2
 
 var main: Main
 var report := {}
+var crew: BotCrew
+var _thinking := []
+var _walking := []
+var _stopped := false
+var _bots := 0
+var _uncovered := 0 ## frames in which the window was on the screen. Below 1, the frame rates mean little
 var _others: Array[RemotePlayer] = []
 var _clock := 0.0
 var _next_move := 0.0
@@ -35,10 +42,10 @@ static func _option() -> String:
 	return ""
 
 
-static func _alone() -> bool:
+static func _asked(word: String) -> bool:
 	if OS.has_feature("web"):
-		return bool(JavaScriptBridge.eval("new URLSearchParams(location.search).has('alone')", true))
-	return "alone" in OS.get_cmdline_user_args()
+		return bool(JavaScriptBridge.eval("new URLSearchParams(location.search).has('%s')" % word, true))
+	return word in OS.get_cmdline_user_args()
 
 
 static func requested() -> bool:
@@ -55,7 +62,14 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main._had_mouse = false
 	main.player.active = false
-	if not _alone():
+	if _asked("bots"):
+		crew = BotCrew.new(main)
+		add_child(crew)
+		for i in 7:
+			var b := crew.add(i + 1, ["casual", "skilled", "expert"][i % 3], BotPersonality.styles()[i % 6], 100 + i)
+			b.set_physics_process(false) # called below, with a watch in hand
+			b.body.set_physics_process(false)
+	if not _asked("alone"):
 		for i in 7:
 			_others.append(RemotePlayer.new(i + 1, "Player %d" % (i + 2), load(EvergreenPark.DIR + "light.res")))
 			main.world.add_child(_others[i])
@@ -72,7 +86,6 @@ func _ready() -> void:
 			main.interference.start(600.0)
 		await _settle(12)
 		var samples := PackedFloat32Array()
-		var script_ms := 0.0
 		var t := 0.0
 		while t < SECONDS_PER_STOP:
 			var before := Time.get_ticks_usec()
@@ -80,7 +93,7 @@ func _ready() -> void:
 			var dt := (Time.get_ticks_usec() - before) / 1e6
 			t += dt
 			samples.append(dt)
-			script_ms += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+			_uncovered += 1 if DisplayServer.window_can_draw() else 0
 			main.player.yaw = t / SECONDS_PER_STOP * TAU
 			peak_calls = maxi(peak_calls, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 			peak_tris = maxi(peak_tris, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
@@ -88,27 +101,32 @@ func _ready() -> void:
 		var s := PerfOverlay.stats(samples)
 		stops.append({"stop": stop[0], "fps": snappedf(s.average_fps, 0.1), "low": snappedf(s.low_1_fps, 0.1), "worst_ms": snappedf(s.worst_ms, 0.1)})
 	main.interference.stop()
-	var shots := []
+	var shots := [] # where no duck is, because one out of reach refuses the photo
+	main.player.place(Vector3(20.0, main.park.data.height_at(20.0, 62.0) + 0.05, 62.0), 0.0)
 	main.camera.set_raised(true, true)
 	for i in 3:
-		await _settle(25)
+		while main._exposing or main.director.now < main._next_shot + 0.1:
+			await get_tree().process_frame
 		var worst := 0.0
+		var had := main.round_state.photos.size()
 		main.shoot()
-		for f in 6:
+		while main.round_state.photos.size() == had and main._exposing:
 			var before := Time.get_ticks_usec()
 			await get_tree().process_frame
 			worst = maxf(worst, (Time.get_ticks_usec() - before) / 1000.0)
 		shots.append(snappedf(worst, 0.1))
+	var developing := await _developing()
 	var editing := await _editing()
 	var results := await _results()
 	var total := PerfOverlay.stats(all)
 	report = {
-		"profile": Graphics.profile, "players": _others.size() + 1, "internal": str(Graphics.internal_size()), "window": str(get_window().size),
-		"gpu": RenderingServer.get_video_adapter_name(), "os": OS.get_name(), "frames": all.size(),
+		"profile": Graphics.profile, "players": _others.size() + 1, "bots": _bots,
+		"bot_ms": _spread(_thinking), "bot_body_ms": _spread(_walking), "internal": str(Graphics.internal_size()), "window": str(get_window().size),
+		"gpu": RenderingServer.get_video_adapter_name(), "os": OS.get_name(), "frames": all.size(), "uncovered": snappedf(float(_uncovered) / all.size(), 0.01),
 		"average_fps": snappedf(total.average_fps, 0.1), "low_1_fps": snappedf(total.low_1_fps, 0.1), "worst_ms": snappedf(total.worst_ms, 0.1),
 		"peak_draw_calls": peak_calls, "peak_triangles": peak_tris,
 		"video_mb": roundi(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
-		"shutter_worst_ms": shots, "editing": editing, "results": results, "stops": stops,
+		"shutter_worst_ms": shots, "developing": developing, "editing": editing, "results": results, "stops": stops,
 	}
 	print("[perf] ", JSON.stringify(report))
 	if not OS.has_feature("web"):
@@ -127,6 +145,47 @@ func _process(delta: float) -> void:
 			_others[i].heard({"time": _clock, "at": here, "yaw": -turn + PI, "pitch": 0.0, "flags": 1 if i % 3 == 0 else 0})
 	for r in _others:
 		r.draw_at(_clock, delta)
+
+
+## What all bots together need in one of the 60 steps per second.
+static func _spread(ms: Array) -> Dictionary:
+	if ms.is_empty():
+		return {}
+	ms.sort()
+	return {"mean": snappedf(ms.reduce(func(a: float, b: float) -> float: return a + b, 0.0) / ms.size(), 0.01), "p99": snappedf(ms[int(ms.size() * 0.99)], 0.01), "most": snappedf(ms[-1], 0.01)}
+
+
+func _physics_process(delta: float) -> void:
+	if crew == null or crew.bots.is_empty() or _stopped:
+		return
+	var a := Time.get_ticks_usec()
+	for b in crew.bots:
+		b._physics_process(delta)
+	var c := Time.get_ticks_usec()
+	for b in crew.bots:
+		b.body._physics_process(delta)
+	_thinking.append((c - a) / 1000.0)
+	_walking.append((Time.get_ticks_usec() - c) / 1000.0)
+
+
+## The photos of the bots, developed one after another while the player edits.
+func _developing() -> Dictionary:
+	if crew == null:
+		return {}
+	_stopped = true
+	_bots = crew.bots.size()
+	var samples := PackedFloat32Array()
+	var n := 0
+	for b in crew.bots:
+		for p in b.round_state.photos:
+			main.develop_small(p)
+			for f in 8:
+				var before := Time.get_ticks_usec()
+				await get_tree().process_frame
+				samples.append((Time.get_ticks_usec() - before) / 1e6)
+			n += 1
+	crew.clear()
+	return {"photos": n, "worst_ms": snappedf(PerfOverlay.stats(samples).worst_ms, 0.1)} if n else {}
 
 
 ## The editor under load: a slider moving on every frame, then a new photo or preset every few.
@@ -176,8 +235,8 @@ func _results() -> Dictionary:
 	var score := RoundScore.of(r.selection(), r.objectives, 5.0)
 	var out := {"counting_ms": snappedf((Time.get_ticks_usec() - before) / 1000.0, 0.1)}
 	main.director.enter(MatchDirector.Phase.TITLE)
-	main._show_world(false)
 	main.title.visible = false
+	main._show_world(false) # last: a hidden menu shows the park
 	main.results.visible = true
 	main.results.open(r, score, 5.0, 0.0, "")
 	var samples := PackedFloat32Array()

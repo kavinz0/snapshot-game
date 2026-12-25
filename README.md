@@ -16,7 +16,7 @@ SNAPSHOT is a first-person photography speedrun for browsers and Chromebooks, ma
 
 ## Status
 
-Stages 1 to 4 of 7 and shared objectives work: 90 seconds of photography, 120 seconds of editing, then scores, alone or online for two to eight players, with themes, a main menu, a gallery of your own photos, a daily challenge, six power-ups, contested animals and a way to disrupt rivals. Entering a photo for judging is built but not open yet, and the judging itself does not exist. Ranked play, weather and progression do not exist yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
+Stages 1 to 4 of 7 and shared objectives work: 90 seconds of photography, 120 seconds of editing, then scores, alone, online for two to eight players, or against labeled bots of three tiers, with themes, a main menu, a gallery of your own photos, a daily challenge, six power-ups, contested animals and a way to disrupt rivals. Entering a photo for judging is built but not open yet, and the judging itself does not exist. Ranked play, weather and progression do not exist yet. See [SESSION_SUMMARY.md](documentation/SESSION_SUMMARY.md) for what is finished, what is not, and what comes next.
 
 It has not been tested on a real Chromebook.
 
@@ -25,6 +25,8 @@ Repository: https://github.com/kavinz0/snapshot-game
 ## Play it
 
 In a browser: https://play-snapshot.vercel.app. The first visit loads about 17 MB, later visits almost nothing.
+
+Choose Play, Play online, then Quick match. If nobody else is looking, bots take the free places after 15 seconds.
 
 To play with friends, choose Play, Play online, then New private match, and send them the invite or the four letters.
 
@@ -107,6 +109,8 @@ Six lie beside the paths, in the same places every round and the same for every 
 - [DEVELOPMENT.md](documentation/DEVELOPMENT.md): commands, tests, how to change the park
 - [PERFORMANCE.md](documentation/PERFORMANCE.md): budgets, measurements and what they do not prove
 - [MULTIPLAYER.md](documentation/MULTIPLAYER.md): how matches, lag and disconnects are handled
+- [BOTS.md](documentation/BOTS.md): what the computer players can and cannot do
+- [ECOSYSTEM_PLAN.md](documentation/ECOSYSTEM_PLAN.md): bots, ranks and community rounds, step by step
 - [DESIGN.md](documentation/DESIGN.md): colours, type and interface rules
 - [SPEC.md](documentation/SPEC.md): the game brief, condensed
 - [AUDIT.md](documentation/AUDIT.md): what was checked before the first line of code

@@ -155,9 +155,13 @@ func _build_room() -> Control:
 		r.add_child(who)
 		var note := UiKit.label("", 14, 580, UiKit.MUTED)
 		r.add_child(note)
-		var out := UiKit.button("Remove", false, 13)
+		var out := UiKit.button("×", false, 17)
+		out.custom_minimum_size = Vector2(44, 38)
+		for state: String in ["normal", "hover", "pressed", "disabled"]:
+			var tight: StyleBoxFlat = out.get_theme_stylebox(state).duplicate()
+			tight.set_content_margin_all(4)
+			out.add_theme_stylebox_override(state, tight)
 		out.size_flags_vertical = SIZE_SHRINK_CENTER
-		out.tooltip_text = "Send this bot away"
 		out.pressed.connect(func() -> void: drop_bot.emit(i))
 		r.add_child(out)
 		box.add_child(r)
@@ -281,8 +285,8 @@ func open(room: Dictionary, me: String, code := "") -> void:
 		var note: Array = ["", UiKit.MUTED]
 		s.out.visible = who.has("bot") and room.host == me and not room.open and room.phase == "lobby"
 		if who.has("bot"):
-			note = ["" if s.out.visible else BotPersonality.file().tiers[who.bot.tier].title, UiKit.TIERS[who.bot.tier]]
-			s.name.text = "%s · %s" % [OnlineMatch.named(who), BotPersonality.file().tiers[who.bot.tier].title] if s.out.visible else OnlineMatch.named(who)
+			note = [BotPersonality.file().tiers[who.bot.tier].title, UiKit.TIERS[who.bot.tier]]
+			s.out.tooltip_text = "Send %s away" % who.name
 		elif not who.is_empty():
 			note = ["Coming back", UiKit.AMBER] if not who.on else (["Playing", UiKit.MUTED] if room.phase != "lobby" and who.in else (["Ready", UiKit.GREEN] if who.ready else ["Host", UiKit.MUTED] if who.id == room.host else ["", UiKit.MUTED]))
 		s.note.text = note[0]

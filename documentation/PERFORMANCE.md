@@ -4,6 +4,27 @@ Target: 60 frames per second on a low-end Chromebook.
 
 **This target is not proven. SNAPSHOT has never run on a Chromebook.** Every number here comes from an Apple M2 Mac, which is many times faster. The numbers are good for comparing two builds, and for nothing else.
 
+## Version 0.10.0, 25 December 2026
+
+Browser build in the Claude desktop app's Chromium pane on the M2, 1366 × 768, `?perf=performance`, eight players, limited to 60 FPS. With `&bots` this device also thinks for seven bots, the most one can be asked to run. A quick match asks for three at most. Two runs each, one after the other.
+
+| | Without bots | Running seven bots |
+| --- | --- | --- |
+| Park, average | 60.0 and 60.0 FPS (screen limit) | 60.0 and 60.0 FPS (screen limit) |
+| Park, slowest 1% | 56.5 and 56.2 FPS | 50.4 and 50.7 FPS |
+| Park, worst frame | 17.7 and 17.9 ms | 21.0 and 20.1 ms |
+| All seven bots, per step of 16.7 ms | | 1.4 ms on average, at worst 4.0 ms for the bodies and 3.9 ms for thinking |
+| Developing the bots' photos during editing, worst frame | | 18.9 and 17.7 ms |
+| Peak draw calls | 299 | 299 |
+| Peak triangles | 176,516 | 176,516 |
+| Video memory | 85 MB | 85 MB |
+
+Without bots the park is as fast as in 0.8.0. Seven bots cost two to three milliseconds in the slowest frames. A slow Chromebook would feel that more, and nobody has tried.
+
+The desktop stress run now says how much of the time its window was visible (`uncovered`). Below 1.0 its frame rates mean nothing, because macOS does not draw covered windows. Earlier shutter times from fast computers may have measured only the first photo; now every photo is waited for.
+
+First visit 17.0 MB.
+
 ## Version 0.8.0, 23 December 2026
 
 Browser builds one after the other on the same Mac: the live website (0.7.0) and the new build. Chrome without a window, on the M2's graphics chip, 1366 × 768, `?perf=performance`, eight players, limited to 60 FPS. Two runs of 0.7.0, three of 0.8.0.
@@ -69,7 +90,7 @@ First visit: 16.0 MB (engine 6.6 MB, game 9.4 MB). Later visits load only the pa
 
 | | Budget | Now |
 | --- | --- | --- |
-| Draw calls in the park | 350 | 331 with eight players |
+| Draw calls in the park | 350 | 331 with eight players, bots or people |
 | Draw calls while editing | 250 | 194 |
 | Draw calls on the results screen | 250 | 98 |
 | Triangles | 200,000 | 179,000 |

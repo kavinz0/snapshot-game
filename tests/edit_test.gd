@@ -587,17 +587,47 @@ func _online() -> void:
 			lobby.open(room, "0")
 			lobby.tick(1.0)
 			await _audit_online(lobby, size, "a full lobby, " + phase)
+		room.phase = "lobby"
+		for i in range(2, people.size()): # one seat is free, so the host can still ask for more
+			people[i].bot = {"tier": ["casual", "skilled", "expert"][i % 3], "style": "wildlife"}
+			people[i].merge({"name": "Exposure", "on": true}, true)
+		room.players = people.slice(0, 7)
+		for open: bool in [false, true]:
+			room.open = open
+			lobby.open(room, "0")
+			lobby.tick(1.0)
+			await _audit_online(lobby, size, "a lobby with bots, " + ("anyone" if open else "the host"))
+			var says := lobby._slots[3]
+			check(says.name.text == "Exposure (bot)" and says.note.text == "Casual", "a bot says so in its seat: %s %s" % [says.name.text, says.note.text])
+			var needs: float = says.name.get_theme_font("font").get_string_size(says.name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, says.name.get_theme_font_size("font_size")).x
+			check(says.name.size.x >= needs, "with room for all of it: %.0f of %.0f" % [says.name.size.x, needs])
+			check(lobby._invite_row.visible != open and says.out.visible != open, "only the host of a private match chooses them")
+		var alone := room.duplicate()
+		alone.players = [people[0]]
+		alone.open = true
+		for fill: float in [15.0, 0.0]:
+			alone.fill = fill
+			lobby.open(alone, "0")
+			lobby.tick(1.0)
+			check(lobby._status.text.contains("Bots join in 14") == (fill > 0.0), "alone: %s" % lobby._status.text)
 		lobby.free()
 		var board := MatchBoard.new()
 		view.add_child(board)
+		people[0].name = "Photographer" # what the game calls somebody who types nothing
 		for n: int in [8, 2]:
 			var list := []
 			var rounds := {}
 			for i in n:
 				list.append({"slot": i, "name": people[i].name, "place": i + 1, "total": 510 - i, "exact": 0.0, "photos": [100, 100, 100, 100, 100], "sure": i != 1})
+				if people[i].has("bot"):
+					list[i].bot = people[i].bot
 				rounds[i] = {"photos": _photos([2] if i == 1 else [])}
 			board.show_ranking({"list": list}, rounds, 0)
 			await _audit_online(board, size, "ranking of %d" % n)
+			for line: Control in board._lines:
+				for who: Label in line.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text.begins_with("Photographer")):
+					var wide: float = who.get_theme_font("font").get_string_size(who.text, HORIZONTAL_ALIGNMENT_LEFT, -1, who.get_theme_font_size("font_size")).x
+					check(who.size.x >= wide, "your name is not cut: \"%s\", %.0f of %.0f" % [who.text, who.size.x, wide])
 			board.hint(MatchBoard.TO_JUDGES)
 			await _audit_online(board, size, "ranking of %d with the way to the judges" % n)
 			check("lower" in board._note.text and "judging" in board._note.text, "the star is still explained: " + board._note.text)
